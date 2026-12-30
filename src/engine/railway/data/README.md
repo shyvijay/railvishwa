@@ -1,0 +1,5 @@
+# Data provenance
+
+- corridor.json: OpenStreetMap contributors, ODbL 1.0 (https://opendatacommons.org/licenses/odbl/1-0/), copyright and attribution https://www.openstreetmap.org/copyright. Derived data released under ODbL 1.0. Extract date 2026-12-31. Connected graph routes derived from bounded Overpass extracts; other extracts timed out, so their sections are station-anchor approximations. No claim of authoritative route assignment, precise railway chainage or exact track selection.
+- elevation.json: NASA/USGS SRTM v3 30 m elevation data via https://www.opentopodata.org/datasets/srtm/; 1,750 valid samples (250 cross-sections, 7 offsets). These are terrain surface samples, not rail-head heights. Rendering interpolates them at a coarser scale, with sparse coverage farther from track.
+- Offline preprocessing scripts are in scripts/geo-processing. Raw Overpass extracts are not included; rerunning source queries requires respecting their public instance usage policies. No API requests at runtime.
