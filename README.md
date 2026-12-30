@@ -33,3 +33,11 @@ Upward-facing terrain triangles, continuous heightfield seams, mesh-aligned vege
 - An elevation/slope snow mask is available for future alpine routes, explicitly disabled on Deccan Queen.
 
 No live GPS, real terrain source, video export, or external paid resources are included. The view is a real-time simulation, not prerecorded video.
+
+### Phase 2 — Geospatial corridor (partial coverage)
+
+- Approximately 79.8 km of connected OpenStreetMap railway graph geometry: Kamshet–Lonavala–Khandala–part of Bhor Ghat, Kalyan–Thane–Dadar. Other sections use station-anchored approximate connectors and retain procedural scenery.
+- 1,750 SRTM elevation samples across 250 cross-sections and seven lateral offsets; rendered heights are interpolated, not a 30 m resolution terrain raster.
+- A source-labelled corridor map, simulated position and surface elevation, fixed-size terrain tile and rail chunk pools, and coach/cab alignment to curved track.
+- The railway graph path is not an authoritative operational track or verified train itinerary. Distances remain illustrative demo chainage. Bridge and tunnel tags are preserved, but their structures have not been reconstructed. Terrain is cut visually around the track; grades are not surveyed.
+- Attribution: © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL 1.0; [SRTM NASA/USGS via OpenTopoData](https://www.opentopodata.org/datasets/srtm/). See [data provenance](src/engine/railway/data/README.md). No runtime network or paid services required.

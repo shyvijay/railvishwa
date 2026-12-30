@@ -60,10 +60,10 @@ function matrices(list:{x:number;y:number;z:number;s:number;angle?:number;stretc
  list.forEach((p,i)=>Matrix.Compose(p.stretch??new Vector3(p.s,p.s,p.s),Quaternion.RotationAxis(Vector3.Up(),p.angle??0),new Vector3(p.x,p.y,p.z)).copyToArray(buf,i*16));
  return buf;
 }
-function instances(mesh:Mesh,list:Parameters<typeof matrices>[0]){
+export function instances(mesh:Mesh,list:Parameters<typeof matrices>[0]){
  mesh.isVisible=list.length>0;mesh.thinInstanceSetBuffer('matrix',matrices(list),16,true);if(list.length)mesh.thinInstanceRefreshBoundingInfo();
 }
-function makeTree(scene:Scene,variant:number,detail:boolean,trunk:StandardMaterial,foliage:StandardMaterial){
+export function makeTree(scene:Scene,variant:number,detail:boolean,trunk:StandardMaterial,foliage:StandardMaterial){
  const pieces:Mesh[]=[];
  const core=MeshBuilder.CreateCylinder('trunk-source',{height:3.8,diameterTop:.15,diameterBottom:.44,tessellation:7},scene);core.position.y=1.9;core.material=trunk;pieces.push(core);
  for(let i=0;i<4;i++){
@@ -128,7 +128,7 @@ export function createWorld(scene:Scene,low:boolean){
    const stones=Array.from({length:low?26:54},(_,i)=>{const seed=index*919+i*23;const x=(noise(seed)>.5?1:-1)*(4.5+noise(seed+1)*60),z=noise(seed+3)*CHUNK,scale=.18+noise(seed+4)*.75;return {x,y:surface(x,z)+scale*.18,z,s:scale,angle:noise(seed+7)*6.28,stretch:new Vector3(scale*1.6,scale*.7,scale)};});
    instances(c.rocks,stones);
  }
- return {update(meters:number,_km:number,elapsed=0){
+ return {setEnabled(enabled:boolean){chunks.forEach(c=>c.root.setEnabled(enabled));},update(meters:number,_km:number,elapsed=0){
    flow.update(elapsed);
    const base=Math.floor(meters/CHUNK);
    if(base!==lastBase){

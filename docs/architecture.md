@@ -30,3 +30,11 @@ Actual rail alignment and DEM, terrain tile streaming, detailed GLB rolling stoc
 
 ## Phase 1.2 cinematic modules
 `cinematic/procedural.ts` provides seeded 3D noise, domain warping, a constrained collapse grid for vegetation, a slope/elevation snow mask, and periodic dual-phase flow advection. `atmosphere.ts` builds and caches lighting-specific sky textures from approximate scattering and sampled volumetric density. `water.ts` creates an illustrative stream and updates a shared flow texture at bounded frequency. `cloth.ts` simulates a pinned curtain on the Cinematic preset. `scene.ts` applies lighting and moves the aerial camera farther back with a narrower field of view for telephoto perspective. Geographic features remain illustrative.
+
+## Phase 2 geographic modules
+
+- `railway/geography.ts`: projected local coordinates, source-qualified segments, distance/chainage conversion, interpolated terrain and smoothed non-surveyed rail height, local relative poses.
+- `terrain/geoworld.ts`: fixed 250 m square terrain tile pool and 120 m rail chunk pool; mesh-aligned vegetation and curved track rendering. Only mapped sections activate the geographic world; other sections retain the procedural visual engine.
+- `train/coach.ts`: per-coach relative position and yaw; cab camera follows the locomotive. No measured suspension, track superelevation or certified rolling stock.
+- `components/RouteMap.tsx`: solid mapped lines and dashed approximate connectors, with simulated train marker.
+- `scripts/geo-processing/`: offline data preparation, no public service calls during playback. See data provenance for partial coverage.

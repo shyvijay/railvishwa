@@ -1,5 +1,7 @@
 import {Engine,WebGPUEngine,Scene,Color3,Color4,Vector3,FreeCamera,HemisphericLight,DirectionalLight,ShadowGenerator,MeshBuilder,Mesh,StandardMaterial,RawTexture,Texture} from '@babylonjs/core';
 import {createWorld} from './terrain/world';
+import {createGeoWorld} from './terrain/geoworld';
+import {segmentAtKm} from './railway/geography';
 import {createTrain} from './train/coach';
 import {makeAtmosphere,LIGHTING,rgb,type Lighting} from './cinematic/atmosphere';
 import {createCurtain} from './cinematic/cloth';
@@ -23,7 +25,7 @@ export async function createSimulation(canvas:HTMLCanvasElement,quality:Quality)
  const sky=new HemisphericLight('sky',new Vector3(.2,1,.3),scene);sky.intensity=.64;sky.groundColor=new Color3(.32,.39,.29);
  const sun=new DirectionalLight('sun',new Vector3(-.62,-.85,.42),scene);sun.position.set(35,55,-25);sun.intensity=1.24;sun.diffuse=new Color3(1,.93,.78);
  const camera=new FreeCamera('journey',new Vector3(.85,2.47,0),scene);camera.minZ=.035;camera.maxZ=1800;camera.fov=1.01;scene.activeCamera=camera;
- const world=createWorld(scene,quality==='low');const train=createTrain(scene);const curtain=createCurtain(scene,train.interior,quality==='high');
+ const world=createWorld(scene,quality==='low');const geoWorld=createGeoWorld(scene,quality==='low');const train=createTrain(scene);const curtain=createCurtain(scene,train.interior,quality==='high');
  // A bounded shadow frustum avoids paying for kilometres of distant scenery.
  const shadow=new ShadowGenerator(quality==='low'?512:1024,sun);
  sun.shadowFrustumSize=86;sun.shadowMinZ=1;sun.shadowMaxZ=150;
@@ -42,9 +44,13 @@ export async function createSimulation(canvas:HTMLCanvasElement,quality:Quality)
    if(v==='aerial'){camera.position.copyFrom(telephoto?new Vector3(68,35,-70):new Vector3(24,15,-25));camera.setTarget(new Vector3(0,2,2));camera.fov=telephoto?.43:1.06;}
  }
  setView('passenger');
- let lighting:Lighting='day';
+ let lighting:Lighting='day',wasMapped=false;
  return {backend,engine,scene,setView,setTelephoto,update(km:number,elapsed:number,mode:Lighting){
-   world.update(km*1000,km,elapsed);curtain.update(elapsed);
+   const mapped=segmentAtKm(km).source==='osm';
+   if(mapped!==wasMapped){world.setEnabled(!mapped);geoWorld.setEnabled(mapped);wasMapped=mapped;train.setAlignment();setView(view);}
+   if(mapped){const result=geoWorld.update(km);train.setAlignment(result.carriage);
+    if(view==='locomotive'){const p=result.carriage(20),c=Math.cos(p.yaw),s=Math.sin(p.yaw);camera.position.set(p.x-.53*c+7.45*s,p.y+2.52,p.z+.53*s+7.45*c);camera.setTarget(new Vector3(camera.position.x+65*s,camera.position.y-.07,camera.position.z+65*c));}
+   }else world.update(km*1000,km,elapsed);curtain.update(elapsed);
    if(view==='passenger')camera.position.y=2.47+Math.sin(elapsed*5.2)*.009;
    if(mode!==lighting){lighting=mode;const p=LIGHTING[mode];skyMat.emissiveTexture=skyTexture(mode);scene.clearColor=new Color4(...p.horizon,1);scene.fogColor=rgb(p.fog);sky.intensity=p.ambient;sun.diffuse=rgb(p.sun);sun.intensity=p.direct;
     // Low-angle warm mountain highlights evoke alpenglow; no snow on this route.

@@ -124,6 +124,10 @@ export function createTrain(scene:Scene){
      if(merged){merged.name=group.name+' / '+material.name;merged.setParent(group);merged.isPickable=false;}
    }
  }
+ const alignment=root.getChildTransformNodes(true).map(group=>({group,offset:group.position.z}));
+ function setAlignment(resolve?: (offset:number)=>{x:number;y:number;z:number;yaw:number}){
+  for(const {group,offset} of alignment){const p=resolve?.(offset)??{x:0,y:0,z:offset,yaw:0};group.position.set(p.x,p.y,p.z);group.rotation.y=p.yaw;}
+ }
  setView('passenger');
- return {root,interior,setView};
+ return {root,interior,setView,setAlignment};
 }
