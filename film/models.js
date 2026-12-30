@@ -1,0 +1,53 @@
+import { rng, noise } from './alpine.js';
+const PI = Math.PI;
+export class Geo {
+  constructor() { this.v = []; }
+  tri(a, b, c, col, m) { const u = [0, 1, 2].map(i => b[i] - a[i]), v = [0, 1, 2].map(i => c[i] - a[i]); let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; const l = Math.hypot(...n) || 1; n = n.map(x => x / l); for (const p of [a, b, c]) this.v.push(...p, ...n, ...col, m); return this; }
+  quad(a, b, c, d, col, m) { return this.tri(a, b, c, col, m).tri(a, c, d, col, m); }
+  // box centred in x,z, standing on y; top may be tapered / shifted
+  box(x, y, z, w, h, d, col, m = 0, tw = 1, td = 1) { const X = w / 2, Z = d / 2, p = (sx, sz, t) => [x + sx * X * (t ? tw : 1), y + (t ? h : 0), z + sz * Z * (t ? td : 1)]; const c = [[-1, -1], [1, -1], [1, 1], [-1, 1]]; for (let i = 0; i < 4; i++) { const [a, b] = c[i], [e, f] = c[(i + 1) % 4]; this.quad(p(a, b, 0), p(e, f, 0), p(e, f, 1), p(a, b, 1), col, m); } this.quad(p(-1, -1, 1), p(1, -1, 1), p(1, 1, 1), p(-1, 1, 1), col, m); this.quad(p(-1, -1, 0), p(1, -1, 0), p(1, 1, 0), p(-1, 1, 0), col, m); return this; }
+  lathe(x, y, z, prof, n, col, m = 0, sq = 0) { for (let k = 0; k + 1 < prof.length; k++) for (let i = 0; i < n; i++) { const P = (q, a) => { const t = a / n * 2 * PI + PI / n, s = sq ? 1 / Math.pow(Math.abs(Math.cos(t)) ** sq + Math.abs(Math.sin(t)) ** sq, 1 / sq) : 1; return [x + prof[q][0] * s * Math.cos(t), y + prof[q][1], z + prof[q][0] * s * Math.sin(t)]; }; this.quad(P(k, i), P(k, i + 1), P(k + 1, i + 1), P(k + 1, i), col, m); } return this; }
+  gable(x, y, z, w, d, h, over, col, ends) { // ridge along x, with tile courses
+    const X = w / 2 + (ends ? over : 0), Z = d / 2 + over, y0 = y - over * h / (d / 2), t = .16;
+    for (const s of [-1, 1]) { const N = 7; for (let i = 0; i < N; i++) { const a = i / N, b = (i + 1) / N, za = z + s * Z * (1 - a), zb = z + s * Z * (1 - b), ya = y0 + (h + y - y0) * a + .10, yb = y0 + (h + y - y0) * b; this.quad([x - X, ya, za], [x + X, ya, za], [x + X, yb, zb], [x - X, yb, zb], col.map(c => c * (.8 + .4 * (i % 2))), 0); this.quad([x - X, ya - t, za], [x + X, ya - t, za], [x + X, ya, za], [x - X, ya, za], col.map(c => c * .5), 0); } }
+    this.box(x, y + h - .08, z, 2 * X, .22, .34, col.map(c => c * .7), 0);
+    for (const s of [-1, 1]) this.tri([x + s * w / 2, y, z - d / 2], [x + s * w / 2, y, z + d / 2], [x + s * w / 2, y + h, z], [.6, .55, .46], 7); return this; }
+  blob(x, y, z, r, sy, col, m, seed, n = 9, amp = .3) { const p = (i, j) => { const a = i / n * 2 * PI, b = (j / (n >> 1) - .5) * PI, d = [Math.cos(b) * Math.cos(a), Math.sin(b), Math.cos(b) * Math.sin(a)], k = r * (1 + amp * noise(d[0] * 1.9 + seed * 3.1 + 40, d[1] * 1.9 + d[2] * 1.7 + seed)); return [x + d[0] * k, y + d[1] * k * sy, z + d[2] * k]; }; for (let j = 0; j < n >> 1; j++) for (let i = 0; i < n; i++) { const f = .75 + .5 * ((i * 7 + j * 5 + seed * 3) % 9) / 9 * (.4 + j / (n >> 1)); this.quad(p(i, j), p((i + 1) % n, j), p((i + 1) % n, j + 1), p(i, j + 1), col.map(c => c * f), m); } return this; }
+  get data() { return new Float32Array(this.v); }
+}
+const TILE = [.27, .085, .040], WALL = [.55, .50, .42], WOOD = [.09, .05, .03], STONE = [.20, .18, .165], DIRT = [.21, .145, .09], LEAF = [.045, .075, .022];
+function house(w, storeys, joinL, joinR, seed) {
+  const g = new Geo(), H = 3 * storeys, d = 7, X = w / 2; g.box(0, -1.2, -.6, w + .5, 1.7, d + .5, STONE, 0); g.box(0, .5, -.6, w, H, d, WALL, 7);
+  const z = d / 2 - .6; for (let s = 0; s < storeys; s++) { const y = .5 + s * 3; for (const x of [-X * .62, -X * .22, X * .22, X * .62]) { if (s === 0 && x === X * .22) { g.box(x, y, z + .02, 1.1, 2.1, .12, WOOD, 0); continue; } g.box(x, y + .9, z + .01, 1.2, 1.35, .10, WOOD, 0); g.box(x, y + 1.0, z + .05, .92, 1.12, .10, [.03, .03, .03], 8); g.box(x, y + 1.0, z + .12, .06, 1.12, .04, WOOD, 0); } for (const q of [-1, 1]) if (!(q < 0 ? joinL : joinR)) { g.box(q * X, y + 1, -.8, .12, 1.1, .9, [.03, .03, .03], 8); } }
+  g.box(0, .3, z + 1.1, w, .22, 2.2, STONE, 0); for (const x of [-X + .3, -X / 3, X / 3, X - .3]) g.box(x, .5, z + 2, .16, 2.2, .16, WOOD, 0);                       // verandah
+  g.quad([-X, 2.62, z + 2.4], [X, 2.62, z + 2.4], [X, 3.35, z], [-X, 3.35, z], TILE, 0); g.box(0, 2.5, z + 2.4, w, .14, .1, WOOD, 0);
+  g.gable(0, .5 + H, -.6, w, d, 2.5, .8, TILE, !(joinL && joinR)); g.box(X * .3, 2.75, z + 1.2, .16, .2, .16, [1, 1, 1], 9); return g;
+}
+function lane(ends) { const g = new Geo(); g.box(0, -.3, 0, 4, .42, 4, DIRT, 0); const e = { N: [0, -4.25, 4, 4.5], S: [0, 4.25, 4, 4.5], E: [4.25, 0, 4.5, 4], W: [-4.25, 0, 4.5, 4] }; for (const k of ends) { const [x, z, w, d] = e[k]; g.box(x, -.3, z, w, .42, d, DIRT, 0); } g.box(2.5, 0, 2.5, .13, 4.4, .13, [.05, .05, .055], 2); g.box(2.2, 4.3, 2.5, .8, .1, .1, [.05, .05, .055], 2); g.lathe(1.85, 4.02, 2.5, [[.05, .3], [.2, .12], [.15, 0]], 8, [1, 1, 1], 9); return g; }
+export function broadleaf(near, seed = 1) { const g = new Geo(), n = near ? 10 : 5; g.lathe(0, -1, 0, [[.42, 0], [.26, 2.6], [.20, 4]], near ? 6 : 3, [.07, .05, .035], 0); const r = rng(seed * 77); g.blob(0, 5.4, 0, 2.5, .8, LEAF, 10, seed, n, .8); if (near) for (let i = 0; i < 5; i++) { const a = i * 2.4 + seed; g.blob(Math.cos(a) * 1.9, 4.5 + r() * 1.7, Math.sin(a) * 1.9, 1.35 + r() * .7, .8, LEAF.map(c => c * (.8 + r() * .6)), 10, seed + i, 8, .8); } return g; }
+export function conifer(near, seed = 1) { const g = new Geo(), T = near ? 11 : 3, n = near ? 14 : 5, r = rng(seed); if (near) g.lathe(0, -1, 0, [[.24, 0], [.05, 10]], 5, [.06, .045, .035], 0); for (let k = 0; k < T; k++) { const f = k / T, y = 1.1 + f * 10.4, R = (1 - f) ** .85 * 2.7 + .12, h = near ? 1.9 * (1 - f * .4) : 4.6 * (1 - f * .3), o = r() * 6; for (let i = 0; i < n; i++) { const p = q => { const a = q / n * 2 * PI + o, k2 = near ? (q % 2 ? .52 : 1) * (.82 + .36 * noise(q * 1.7 + k * 3.1, seed)) : 1; return [Math.cos(a) * R * k2, y - (near ? .45 * R * (q % 2 ? .2 : 1) : 0), Math.sin(a) * R * k2]; }; const s = .75 + .5 * r(); g.tri(p(i), p((i + 1) % n === 0 && n % 2 === 0 ? n : i + 1), [0, y + h, 0], [.022 * s, .040 * s, .030 * s], 10); } } return g; }
+export function tiles() {
+  const o = { house: house(9, 1, 0, 0, 1), tall: house(8.4, 2, 0, 0, 2), rowL: house(12, 2, 0, 1, 3), rowM: house(13, 2, 1, 1, 4), rowR: house(12, 1, 1, 0, 5), straight: lane('NS'), corner: lane('NE'), tee: lane('NES'), cross: lane('NESW'), end: lane('S') };
+  for (const [k, s] of [['rowL', .5], ['rowR', -.5]]) for (let i = 0; i < o[k].v.length; i += 10) o[k].v[i] += s;
+  const add = (g, t, x, z, s) => { for (let i = 0; i < t.v.length; i += 10) { const q = t.v.slice(i, i + 10); q[0] = q[0] * s + x; q[1] *= s; q[2] = q[2] * s + z; for (const a of q) g.v.push(a); } };
+  o.trees = new Geo(); add(o.trees, broadleaf(true, 2), -2.6, -1.5, 1.05); add(o.trees, broadleaf(true, 5), 3, 2.6, .75); o.trees.blob(1, .3, -3.6, 1.1, .7, LEAF, 10, 4);
+  o.snow = new Geo(); for (let i = -5; i < 6; i += 1.1) o.snow.box(0, -.25, i, 11, .4, .45, [.12, .11, .04], 0); o.snow.lathe(3.2, 0, 2.5, [[1.5, 0], [1.6, 1.3], [.1, 3]], 9, [.32, .22, .09], 0);
+  const t = o.temple = new Geo(); t.box(0, -1, 0, 11, 1.9, 11, STONE, 0); t.box(0, .9, -1.6, 5, 3.4, 5, [.46, .42, .37], 0); t.lathe(0, 4.3, -1.6, [[2.5, 0], [2.55, .5], [2.2, 2], [2.25, 2.3], [1.75, 4], [1.8, 4.3], [1.15, 6], [1.2, 6.2], [.5, 7.2], [.62, 7.5], [.2, 8.1], [.28, 8.5], [0, 9.3]], 16, [.50, .45, .39], 0, 5); t.box(0, .9, 2.4, 4.4, 2.9, 3.2, [.44, .40, .35], 0, 1, 1); t.lathe(0, 3.8, 2.4, [[2.3, 0], [1.7, .8], [.3, 1.7], [0, 2.4]], 12, [.46, .42, .36], 0, 5); t.box(0, 1, 4.02, 1.5, 2.2, .1, [1, 1, 1], 9);
+  t.lathe(3.8, .9, 4.2, [[.7, 0], [.55, 1], [.42, 4], [.25, 5]], 10, STONE, 0); for (let k = 0; k < 5; k++) for (let i = 0; i < 6; i++) { const a = i / 6 * 2 * PI + k * .5, R = .68 - k * .07; t.box(3.8 + Math.cos(a) * R, 1.7 + k * .8, 4.2 + Math.sin(a) * R, .13, .16, .13, [1, 1, 1], 9); }   // deepmala, the lamp tower
+  return o;
+}
+export function station(len) { const g = new Geo(); g.box(0, -1.2, 0, len, 1.95, 7, [.30, .28, .26], 11); g.box(0, .75, 3.35, len, .03, .3, [.7, .55, .08], 0); for (let x = -len / 2 + 14; x < len / 2 - 10; x += 7) { for (const z of [-1.5, 1.2]) g.box(x, .75, z, .18, 3.4, .18, [.10, .16, .13], 2); g.box(x + 3.5, 4.0, 0, .9, .10, .22, [1, 1, 1], 9); }
+  const L = len - 24; g.quad([-L / 2, 4.15, 3], [L / 2, 4.15, 3], [L / 2, 4.95, -.2], [-L / 2, 4.95, -.2], TILE, 0); g.quad([-L / 2, 4.15, -3.2], [L / 2, 4.15, -3.2], [L / 2, 4.95, -.2], [-L / 2, 4.95, -.2], TILE, 0); g.box(0, 4.05, 3, L, .22, .08, [.35, .30, .2], 0); return g; }
+export function mast() { const g = new Geo(); g.box(-3.1, -1, 0, .26, 8.2, .22, [.33, .35, .36], 2); g.box(-1.5, 6.55, 0, 3.2, .07, .07, [.33, .35, .36], 2); g.box(-1.7, 5.65, 0, 2.8, .06, .06, [.33, .35, .36], 2); g.box(-3, 5.6, 0, .3, 1.1, .12, [.25, .08, .05], 0); return g; }
+export const sleeper = () => new Geo().box(0, -.05, 0, 2.72, .2, .25, [.36, .34, .32], 11);
+export const rock = s => new Geo().blob(0, 0, 0, 1, .7, [.085, .08, .078], 0, s, 12, .8);
+export function viaduct(poses, ground) { // poses: [{x,y,z,h}] every 24 m
+  const g = new Geo(), C = [.36, .345, .33];
+  for (let k = 0; k + 1 < poses.length; k++) { const a = poses[k], b = poses[k + 1], dx = b.x - a.x, dz = b.z - a.z, L = Math.hypot(dx, dz), t = [dx / L, dz / L], P = (u, y, w) => [a.x + t[0] * u - t[1] * w, a.y + y, a.z + t[1] * u + t[0] * w], W = 3.1;
+    const Q = (u0, u1, y0, y1, w0, w1) => { const c = [P(u0, y0, w0), P(u1, y0, w0), P(u1, y0, w1), P(u0, y0, w1), P(u0, y1, w0), P(u1, y1, w0), P(u1, y1, w1), P(u0, y1, w1)]; for (const f of [[0, 1, 5, 4], [2, 3, 7, 6], [1, 2, 6, 5], [3, 0, 4, 7], [4, 5, 6, 7], [0, 1, 2, 3]]) g.quad(...f.map(i => c[i]), C, 11); };
+    Q(0, L, -1.5, -.35, -W, W); for (const s of [-1, 1]) { Q(0, L, -.35, .45, s * W - .15, s * W + .15); Q(0, L, -1.75, -1.45, s * (W + .18) - .2, s * (W + .18) + .2); }
+    const r = L / 2 - 1.7, N = 14, sp = -1.9 - r * .95; const Y = u => sp + .95 * Math.sqrt(Math.max(0, r * r - (u - L / 2) ** 2)); const us = [0]; for (let i = 0; i <= N; i++) us.push(L / 2 - r * Math.cos(i / N * PI)); us.push(L);
+    for (let i = 0; i + 1 < us.length; i++) { const u = us[i], v = us[i + 1], yu = i === 0 ? sp : Y(u), yv = i + 2 === us.length ? sp : Y(v); for (const s of [-1, 1]) g.quad(P(u, yu, s * 2.7), P(v, yv, s * 2.7), P(v, -1.5, s * 2.7), P(u, -1.5, s * 2.7), C, 11); g.quad(P(u, yu, -2.7), P(v, yv, -2.7), P(v, yv, 2.7), P(u, yu, 2.7), C.map(c => c * .8), 11); }
+    const gy = Math.min(ground(a.x, a.z), a.y) - a.y - 5; Q(-1.7, 1.7, gy, sp, -2.7, 2.7); Q(-2.0, 2.0, sp - .5, sp, -3, 3); Q(-2.2, 2.2, gy, Math.min(gy + 7.5, sp - 1), -3.3, 3.3); }
+  return g;
+}
