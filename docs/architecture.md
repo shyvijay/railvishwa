@@ -3,7 +3,7 @@
 - **app/**: metadata, page and responsive styles.
 - **components/Journey.tsx**: dashboard, controls, renderer lifecycle and state.
 - **engine/railway/route.ts**: illustrative route metadata, range validation and segment classification. Replace with an independently licensed geographic provider in Phase 2.
-- **engine/simulation/clock.ts**: deterministic speed and progression; separate from rendering. Live data integration must add a timestamped source and freshness indicator, never reinterpret this simulation as GPS.
+- **engine/status/**: timetable, clock (Now or Replay), estimated position and speed, and daylight. Status does not depend on the renderer. A live source must supply a `LiveReport` with its observation time; without a fresh one the interface says timetable estimate, never live.
 - **engine/scene.ts**: Babylon.js WebGPU initialization with WebGL fallback, camera presets, lighting and cleanup.
 - **engine/terrain/world.ts**: bounded rolling procedural chunks and two graphics presets.
 - **engine/train/coach.ts**: original procedural coach and rolling stock. Later replace with licensed or custom GLB assets.
