@@ -19,3 +19,11 @@
 
 ## Next phases
 Actual rail alignment and DEM, terrain tile streaming, detailed GLB rolling stock, station/tunnel modelling, verified live train data adapter, weather, audio and device benchmarking.
+
+## Phase 1.1 regression coverage
+- Terrain triangle winding is checked for upward-facing normals.
+- Seam height agrees between neighboring chunks; placement uses mesh triangle interpolation.
+- Chunk slot ownership uses modulo indexing and only repopulates newly entering chunks.
+- Thin instances batch sleepers and trees; static rolling stock meshes are merged by material.
+- Explicit seek sequence separates UI position display from the simulation clock.
+- Visual review still required with the actual browser renderer, in all camera modes.

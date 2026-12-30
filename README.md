@@ -17,3 +17,7 @@ Three cameras (passenger window, locomotive-front view, aerial), pause/restart/s
 Linear track and approximate landscape, simplified coach geometry, no station models or real terrain datasets; no actual GPS, train search, weather, audio, or live tracking. Night lighting is stylized. GPU/mobile performance has not been benchmarked. Phase 2 replaces illustrative routes with licensed geographic geometry.
 
 See [architecture](docs/architecture.md) for module boundaries and review checks.
+
+### Phase 1.1 visual corrections
+
+Upward-facing terrain triangles, continuous heightfield seams, mesh-aligned vegetation placement, GPU-instanced concrete sleepers/trees/rocks, a bounded tile ring, improved coach and instrumented cab, procedural surface textures, atmospheric sky and bounded shadow maps. Models remain original procedural approximations, not photogrammetry or a verified Deccan Queen asset. CPU/NullEngine tests do not establish GPU FPS or visual approval.

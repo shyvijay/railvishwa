@@ -9,24 +9,25 @@ export default function Journey(){
  const canvas=useRef<HTMLCanvasElement>(null),sim=useRef<Sim|null>(null),viewer=useRef<HTMLDivElement>(null);
  const [km,setKm]=useState(65.4),[playing,setPlaying]=useState(true),[rate,setRate]=useState(1),[view,setView]=useState<View>('passenger'),[night,setNight]=useState(false),[quality,setQuality]=useState<Quality>('low'),[backend,setBackend]=useState('Loading engine'),[error,setError]=useState('');
  const state=useRef({km,playing,rate,view,night});state.current={km,playing,rate,view,night};
+ const seekRequest=useRef<{km:number;id:number}>({km:65.4,id:0});
  useEffect(()=>{let cancelled=false;let stopResize=()=>{};setBackend('Loading engine');setError('');
   import('../engine/scene').then(async({createSimulation})=>{if(cancelled||!canvas.current)return;
    const s=await createSimulation(canvas.current,quality);if(cancelled){s.dispose();return;}sim.current=s;setBackend(s.backend);s.setView(state.current.view);
-   let distance=state.current.km,last=performance.now(),ui=0,elapsed=0,lastPublished=distance;
+   let distance=state.current.km,last=performance.now(),ui=0,elapsed=0,lastSeek=seekRequest.current.id;
    const resize=()=>s.engine.resize();const observer=new ResizeObserver(resize);observer.observe(canvas.current);stopResize=()=>observer.disconnect();
    s.engine.runRenderLoop(()=>{const now=performance.now(),dt=Math.min(.12,(now-last)/1000);last=now;
-    const v=state.current;if(Math.abs(v.km-lastPublished)>1e-6){distance=v.km;lastPublished=v.km;}
+    const v=state.current;if(seekRequest.current.id!==lastSeek){distance=seekRequest.current.km;lastSeek=seekRequest.current.id;}
     distance=advance(distance,dt,v.rate,v.playing);if(v.playing)elapsed+=dt; s.update(distance,elapsed,v.night);s.scene.render();
-    if(now-ui>180){lastPublished=distance;setKm(distance);ui=now;if(distance>=route.distance)setPlaying(false);}
+    if(now-ui>180){setKm(distance);ui=now;if(distance>=route.distance)setPlaying(false);}
    });
   }).catch(e=>{if(!cancelled){setError(e instanceof Error?e.message:'Graphics initialization failed');setBackend('Unavailable');}});
   return()=>{cancelled=true;stopResize();sim.current?.dispose();sim.current=null;};
  },[quality]);
  useEffect(()=>{sim.current?.setView(view);},[view]);
  const leg=currentLeg(km),progress=km/route.distance*100;
- function seek(value:number){const next=clampKm(value);state.current.km=next;setKm(next);}
+ function seek(value:number){const next=clampKm(value);seekRequest.current={km:next,id:seekRequest.current.id+1};state.current.km=next;setKm(next);}
  return <main className="shell">
- <header className="header"><a className="brand" href="/" aria-label="RailVishwa home"><span className="brandmark">R<span>╱</span></span><span>RailVishwa <small>रेलविश्व</small></span></a><span className="tag">PHASE 01 / VIRTUAL JOURNEY</span><span className="mode"><i/> SIMULATED</span></header>
+ <header className="header"><a className="brand" href="/" aria-label="RailVishwa home"><span className="brandmark">R<span>╱</span></span><span>RailVishwa <small>रेलविश्व</small></span></a><span className="tag">PHASE 1.1 / VIRTUAL JOURNEY</span><span className="mode"><i/> SIMULATED</span></header>
  <section className="intro"><div><p className="eyebrow">THE WESTERN GHATS EXPRESS EXPERIENCE</p><h1>A window to the journey.</h1><p>Deccan Queen · Pune to Mumbai · Virtual route preview</p></div><div className="train-id"><small>TRAIN NO.</small><strong>12124</strong></div></section>
  <div className="workspace">
  <section className="viewer-card" aria-label="Railway simulator">
@@ -45,6 +46,6 @@ export default function Journey(){
  </aside>
  </div>
  <section className="playback"><button className="play" onClick={()=>{if(km>=route.distance){seek(0);setPlaying(true);}else setPlaying(!playing);}} aria-label={playing?'Pause simulation':'Play simulation'}>{playing?'Ⅱ':'▶'}</button><div className="slider-wrap"><label htmlFor="seek">Journey progress <span>{Math.round(progress)}%</span></label><input id="seek" type="range" min="0" max={route.distance} step=".1" value={km} onChange={e=>seek(Number(e.target.value))}/></div><div className="rate" aria-label="Playback speed">{[1,2,5,10].map(r=><button key={r} aria-pressed={rate===r} className={rate===r?'active':''} onClick={()=>setRate(r)}>{r}×</button>)}</div><button className="reset" onClick={()=>seek(0)}>↺ Restart</button></section>
- <footer><span>RailVishwa · Built for virtual exploration</span><span>Phase 1 · Procedural terrain, not a live camera</span></footer>
+ <footer><span>RailVishwa · Built for virtual exploration</span><span>Phase 1.1 · Procedural terrain, not a live camera</span></footer>
  </main>;
 }
