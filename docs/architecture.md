@@ -27,3 +27,6 @@ Actual rail alignment and DEM, terrain tile streaming, detailed GLB rolling stoc
 - Thin instances batch sleepers and trees; static rolling stock meshes are merged by material.
 - Explicit seek sequence separates UI position display from the simulation clock.
 - Visual review still required with the actual browser renderer, in all camera modes.
+
+## Phase 1.2 cinematic modules
+`cinematic/procedural.ts` provides seeded 3D noise, domain warping, a constrained collapse grid for vegetation, a slope/elevation snow mask, and periodic dual-phase flow advection. `atmosphere.ts` builds and caches lighting-specific sky textures from approximate scattering and sampled volumetric density. `water.ts` creates an illustrative stream and updates a shared flow texture at bounded frequency. `cloth.ts` simulates a pinned curtain on the Cinematic preset. `scene.ts` applies lighting and moves the aerial camera farther back with a narrower field of view for telephoto perspective. Geographic features remain illustrative.

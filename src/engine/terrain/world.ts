@@ -1,5 +1,7 @@
 import {Scene, MeshBuilder, StandardMaterial, TransformNode, Mesh, VertexData, Matrix, Quaternion, Vector3, Color3, VertexBuffer} from '@babylonjs/core';
 import {mat,textured,noise} from './materials';
+import {warpDomain,fbm,biomeWave,snowMask} from '../cinematic/procedural';
+import {createFlowWater,streamCenter,streamLevel,streamWeight,updateWaterMesh} from '../cinematic/water';
 export {mat} from './materials';
 export const CHUNK=120;
 export function box(scene:Scene,parent:TransformNode,name:string,w:number,h:number,d:number,x:number,y:number,z:number,material:StandardMaterial){
@@ -10,15 +12,19 @@ export function terrainHeight(x:number,z:number){
  const side=Math.abs(x);const w=side<5?0:smooth(5,44,side);
  const km=z/1000,ghat=smooth(54,62,km)*(1-smooth(97,106,km));
  const ridge=1-Math.exp(-Math.max(0,side-10)/140);
- const broad=(Math.sin(z*.0029+x*.005)*.5+Math.cos(z*.0015-x*.006)*.5);
- const rolling=6+3.4*Math.sin(z*.015+x*.033)+1.9*Math.cos(z*.023-x*.046);
+ const [wx,wz]=warpDomain(x,z);
+ const broad=(Math.sin(wz*.0029+wx*.005)*.5+Math.cos(wz*.0015-wx*.006)*.5);
+ const rolling=6+3.4*Math.sin(wz*.015+wx*.033)+1.9*Math.cos(wz*.023-wx*.046);
  // Broad asymmetric ridges and valleys, smoothly blended into the illustrative route.
  const mountain=(x<0?112:76)*ridge*(.78+.23*Math.sin(z*.0019+x*.012)) + ridge*32*broad;
- const erosion=3*Math.sin(x*.07+z*.035)+1.3*Math.cos(z*.08-x*.06);
- return -.22+w*(rolling+ghat*(mountain+erosion));
+ const erosion=3*Math.sin(wx*.07+wz*.035)+1.3*Math.cos(wz*.08-wx*.06)+(fbm(wx*.018,3,wz*.018)-.5)*8;
+ const base=-.22+w*(rolling+ghat*(mountain+erosion));
+ // This is an illustrative stream, not a mapped river. Broad cut preserves the rail bed.
+ const cut=(1-smooth(25,43,Math.abs(x-streamCenter(z))))*streamWeight(z)*smooth(5,12,Math.abs(x));
+ return base*(1-cut)+Math.min(base,streamLevel(z)-.65)*cut;
 }
 export function terrainGeometry(index:number,low:boolean){
- const columns=low?34:48,rows=low?20:30,width=1600;
+ const columns=low?40:48,rows=low?20:30,width=1600;
  const positions:number[]=[],indices:number[]=[],colors:number[]=[],normals:number[]=[],uvs:number[]=[];
  const xs=Array.from({length:columns+1},(_,i)=>{const n=i/columns*2-1;return Math.sign(n)*Math.pow(Math.abs(n),2.65)*width/2;});
  const zs=Array.from({length:rows+1},(_,j)=>j/rows*CHUNK);
@@ -27,7 +33,9 @@ export function terrainGeometry(index:number,low:boolean){
    const moisture=.5+.5*Math.sin(z*.018+x*.044)*Math.cos(z*.011-x*.059);
    const rock=smooth(55,105,h)*(.2+.65*noise(Math.round(x*3)+Math.round(z*3)*17));
    const green=Color3.Lerp(new Color3(.44,.47,.27),new Color3(.27,.43,.22),moisture);
-   const tone=Color3.Lerp(green,new Color3(.38,.34,.29),rock);
+   const groundTone=Color3.Lerp(green,new Color3(.38,.34,.29),rock);
+   const slopeY=1; // Alpine routes may supply measured slope; snow is disabled here.
+   const tone=Color3.Lerp(groundTone,new Color3(.91,.94,.96),snowMask(h,slopeY,2200,false));
    const shade=.88+.12*noise(Math.round(x*9)+Math.round(z*9)*19);
    colors.push(tone.r*shade,tone.g*shade,tone.b*shade,1);
  }
@@ -53,7 +61,7 @@ function matrices(list:{x:number;y:number;z:number;s:number;angle?:number;stretc
  return buf;
 }
 function instances(mesh:Mesh,list:Parameters<typeof matrices>[0]){
- mesh.thinInstanceSetBuffer('matrix',matrices(list),16,true);mesh.thinInstanceRefreshBoundingInfo();
+ mesh.isVisible=list.length>0;mesh.thinInstanceSetBuffer('matrix',matrices(list),16,true);if(list.length)mesh.thinInstanceRefreshBoundingInfo();
 }
 function makeTree(scene:Scene,variant:number,detail:boolean,trunk:StandardMaterial,foliage:StandardMaterial){
  const pieces:Mesh[]=[];
@@ -82,7 +90,8 @@ export function createWorld(scene:Scene,low:boolean){
  const prototypes=leaves.map((l,i)=>makeTree(scene,i,!low,trunk,l));
  const stone=mat(scene,'basalt rock','#59584e',.03);
  const rockPrototype=MeshBuilder.CreateIcoSphere('rock-template',{radius:1,subdivisions:1,flat:true},scene);rockPrototype.material=stone;rockPrototype.isVisible=false;
- const chunks:Array<{root:TransformNode;land:Mesh;trees:Mesh[][];rocks:Mesh;index:number}>=[];
+ const flow=createFlowWater(scene,!low);
+ const chunks:Array<{root:TransformNode;land:Mesh;trees:Mesh[][];rocks:Mesh;water:Mesh;index:number}>=[];
  const count=low?9:13;
  for(let i=0;i<count;i++){
    const root=new TransformNode('terrain-chunk',scene);
@@ -101,21 +110,26 @@ export function createWorld(scene:Scene,low:boolean){
    instances(mast,[20,60,100].map(z=>({x:-4,y:3.4,z,s:1})));instances(arm,[20,60,100].map(z=>({x:-1.9,y:6.7,z,s:1})));
    const trees=prototypes.map((pair,v)=>pair.map((proto,j)=>{const m=proto.clone('tree-'+v+'-'+j,root)!;m.isVisible=true;m.isPickable=false;return m;}));
    const rocks=rockPrototype.clone('rocks',root)!;rocks.isVisible=true;rocks.isPickable=false;
-   chunks.push({root,land,trees,rocks,index:Number.NaN});
+   const water=new Mesh('illustrative stream / flow map',scene);water.parent=root;water.material=flow.material;water.isPickable=false;water.setEnabled(false);
+   chunks.push({root,land,trees,rocks,water,index:Number.NaN});
  }
  let lastBase=Number.NaN;
  function populate(c:typeof chunks[number],index:number){
-   c.index=index;const {data,surface}=terrainGeometry(index,low);data.applyToMesh(c.land,true);
+   c.index=index;const {data,surface}=terrainGeometry(index,low);data.applyToMesh(c.land,true);updateWaterMesh(c.water,index,CHUNK);
+   const cover=biomeWave(8,6,index);
    const batches:Array<Parameters<typeof matrices>[0]>=Array.from({length:3},()=>[]);
    for(let i=0;i<(low?108:205);i++){
      const seed=index*2927+i*37,sign=noise(seed)>.5?1:-1,x=sign*(7+Math.pow(noise(seed+1),1.4)*302),z=noise(seed+3)*CHUNK,s=.55+noise(seed+5)*1.4;
-     batches[i%3].push({x,y:surface(x,z)-.12,z,s,angle:noise(seed+7)*Math.PI*2});
+     const cellX=Math.min(7,Math.max(0,Math.floor((x+310)/620*8))),cellZ=Math.min(5,Math.floor(z/CHUNK*6));const biome=cover[cellZ*8+cellX];
+     if(biome==='rock'||(biome==='meadow'&&noise(seed+11)<.62)||Math.abs(x-streamCenter(index*CHUNK+z))<10&&streamWeight(index*CHUNK+z)>.96)continue;
+     batches[i%3].push({x,y:surface(x,z)-.12,z,s:s*(biome==='scrub'?.55:1),angle:noise(seed+7)*Math.PI*2});
    }
    c.trees.forEach((pair,i)=>pair.forEach(m=>instances(m,batches[i])));
    const stones=Array.from({length:low?26:54},(_,i)=>{const seed=index*919+i*23;const x=(noise(seed)>.5?1:-1)*(4.5+noise(seed+1)*60),z=noise(seed+3)*CHUNK,scale=.18+noise(seed+4)*.75;return {x,y:surface(x,z)+scale*.18,z,s:scale,angle:noise(seed+7)*6.28,stretch:new Vector3(scale*1.6,scale*.7,scale)};});
    instances(c.rocks,stones);
  }
- return {update(meters:number,_km:number){
+ return {update(meters:number,_km:number,elapsed=0){
+   flow.update(elapsed);
    const base=Math.floor(meters/CHUNK);
    if(base!==lastBase){
      for(let index=base-3;index<base+count-3;index++){const slot=((index%count)+count)%count,c=chunks[slot];if(c.index!==index)populate(c,index);}

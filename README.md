@@ -21,3 +21,15 @@ See [architecture](docs/architecture.md) for module boundaries and review checks
 ### Phase 1.1 visual corrections
 
 Upward-facing terrain triangles, continuous heightfield seams, mesh-aligned vegetation placement, GPU-instanced concrete sleepers/trees/rocks, a bounded tile ring, improved coach and instrumented cab, procedural surface textures, atmospheric sky and bounded shadow maps. Models remain original procedural approximations, not photogrammetry or a verified Deccan Queen asset. CPU/NullEngine tests do not establish GPU FPS or visual approval.
+
+### Phase 1.2 cinematic rendering
+
+- Domain-warped procedural terrain and seeded wave-function-collapse vegetation zones.
+- Approximate single-scattering sky colors plus ray-integrated 3D cloud density baked into a sky texture (4 or 8 samples; not dynamic real-time volumetric clouds).
+- Day, Golden hour (warm ridge highlights), Blue hour and Night lighting.
+- Optional longer focal-length aerial camera with increased camera distance.
+- Dual-phase animated procedural flow texture on an illustrative stream, not a geographically mapped river.
+- High/Cinematic preset animates a pinned Verlet curtain; Balanced keeps it static.
+- An elevation/slope snow mask is available for future alpine routes, explicitly disabled on Deccan Queen.
+
+No live GPS, real terrain source, video export, or external paid resources are included. The view is a real-time simulation, not prerecorded video.
