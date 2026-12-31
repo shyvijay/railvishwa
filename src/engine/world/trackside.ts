@@ -1,7 +1,8 @@
 import {Color3,DynamicTexture,Mesh,MeshBuilder,VertexBuffer,VertexData,type BaseTexture,type Material,type Scene,type StandardMaterial,type TransformNode} from '@babylonjs/core';
 import {poseAtMeters,metersAtKm,kmAtMeters,totalGeometryM} from '../railway/geography';
 import {spans,tunnelAt,bridgeAt} from '../railway/structures';
-import {route} from '../railway/route';
+import {chosen,inGhats,inCity} from '../railway/active';
+import {stationGap} from './stations';
 import {lastTrack} from './corridor';
 import {random} from './noise';
 import {fill,type Spot} from './plants';
@@ -10,12 +11,12 @@ import type {Land} from './land';
 // Tunnel and bridge lengths are read from the map; everything else is placed by a repeatable pattern.
 export type Kind='signal'|'post'|'board'|'whistle'|'hut'|'gate'|'auto'|'truck'|'car'|'bike'|'cow'|'stack'|'pylon'|'stone';
 export type Item={kind:Kind;m:number;side:number;/** Turn from the direction of travel. */turn:number;text?:string;tint?:[number,number,number];s?:number};
-const stations=route.points.map(p=>metersAtKm(p.km)),nearStation=(m:number,d:number)=>stations.some(s=>Math.abs(s-m)<d);
+const nearStation=(m:number,d:number)=>stationGap(m)<d;
 const clear=(m:number,margin=30)=>!tunnelAt(m,margin)&&!bridgeAt(m,margin);
 export const SIGNALS=1020;
 /** Level crossings on the two-track plains, where a road would cross on the level. */
 export const crossings:number[]=[];
-for(let k=2;k*2900<metersAtKm(134);k++){const m=k*2900+Math.floor(random(k,7,11)()*900)+30,km=kmAtMeters(m);if((km<61||km>95)&&!nearStation(m,900)&&clear(m,150))crossings.push(m);}
+for(let k=2;k*2900<totalGeometryM;k++){const m=k*2900+Math.floor(random(k,7,11)()*900)+30,km=kmAtMeters(m);if(!inCity(km)&&!inGhats(km,1,1)&&!nearStation(m,900)&&clear(m,150))crossings.push(m);}
 export const crossingAt=(m:number,margin:number)=>crossings.find(c=>Math.abs(c-m)<margin);
 export const boards=spans.filter(s=>s.kind==='tunnel'||s.to-s.from>30).map(s=>({m:s.from-26,text:`${s.kind==='tunnel'?'बोगदा  TUNNEL':'पूल  BRIDGE'}|${Math.round(s.to-s.from)} m`}));
 const PYLONS=280;
@@ -23,16 +24,16 @@ const PYLONS=280;
 export function itemsBetween(from:number,to:number):Item[]{
  const out:Item[]=[],each=(step:number,offset:number,f:(m:number,k:number)=>void)=>{for(let k=Math.ceil((from-offset)/step);k*step+offset<to;k++){const m=k*step+offset;if(m>40&&m<totalGeometryM-40)f(m,k);}};
  each(SIGNALS,330,m=>{if(clear(m)&&!nearStation(m,230)&&!crossingAt(m,14))out.push({kind:'signal',m,side:-3.5,turn:0,s:1.22},{kind:'signal',m:m+9,side:lastTrack(m+9)+3.5,turn:Math.PI,s:1.22});});
- // Kilometres are counted from Mumbai, as on the real line.
- for(let km=Math.ceil(kmAtMeters(Math.max(0,from)));km<=191&&metersAtKm(km)<to;km++){const m=metersAtKm(km)+14;if(m>=from&&m<to&&clear(m,4)&&!nearStation(m,190)&&!crossingAt(m,10))out.push({kind:'post',m,side:-3.9,turn:0,text:String(192-km)});}
+ // Kilometres are counted from Mumbai.
+ for(let km=Math.ceil(kmAtMeters(Math.max(0,from)));km<=Math.ceil(kmAtMeters(totalGeometryM))-1&&metersAtKm(km)<to;km++){const m=metersAtKm(km)+14;if(m>=from&&m<to&&clear(m,4)&&!nearStation(m,190)&&!crossingAt(m,10))out.push({kind:'post',m,side:-3.9,turn:0,text:String(chosen?km+chosen.info.posts:192-km)});}
  for(const b of boards)if(b.m>=from&&b.m<to&&clear(b.m,0))out.push({kind:'board',m:b.m,side:-4.7,turn:0,s:1.4,text:b.text});
  for(const w of [...crossings.map(c=>c-420),...spans.filter(s=>s.kind==='tunnel').map(s=>s.from-320)])if(w>=from&&w<to&&clear(w,4)&&!nearStation(w,190))out.push({kind:'whistle',m:w,side:-3.8,turn:0,s:1.3,text:'सी/फा|W/L'});
  for(const c of crossings)if(c>=from&&c<to){const r=random(Math.round(c),3,5),R=lastTrack(c);
   out.push({kind:'gate',m:c+3.6,side:-5.2,turn:-Math.PI/2},{kind:'gate',m:c-3.6,side:R+5.2,turn:Math.PI/2},{kind:'hut',m:c+11,side:R+8.5,turn:-Math.PI/2});
   for(const e of [-1,1]){let d=8.6;const n=2+Math.floor(r()*3);for(let i=0;i<n;i++){const kind=(['auto','car','truck','bike','bike'] as const)[Math.floor(r()*5)],long={auto:3,car:4.2,truck:7.6,bike:2.2}[kind],tint=([[.80,.16,.10],[.86,.87,.86],[.15,.30,.55],[.93,.52,.12],[.32,.34,.36]] as [number,number,number][])[Math.floor(r()*5)];
    out.push({kind,m:c-e*1.7+(r()-.5)*.5,side:e<0?-(d+long/2):R+d+long/2,turn:e<0?Math.PI/2:-Math.PI/2,tint});d+=long+1.2;}}}
- each(PYLONS,90,(m)=>{if(kmAtMeters(m)<133&&!nearStation(m,500))out.push({kind:'pylon',m,side:pylonSide(m),turn:0});});
- each(170,60,(m,k)=>{const r=random(k,41,3),km=kmAtMeters(m);if(km>134||nearStation(m,700)||!clear(m,60)||crossingAt(m,40))return;const plain=km<60||km>94,q=r(),e=r()<.7?1:-1,at=(d:number)=>e>0?lastTrack(m)+d:-d;
+ each(PYLONS,90,(m)=>{if(!inCity(kmAtMeters(m),-1)&&!nearStation(m,500))out.push({kind:'pylon',m,side:pylonSide(m),turn:0});});
+ each(170,60,(m,k)=>{const r=random(k,41,3),km=kmAtMeters(m);if(inCity(km)||nearStation(m,700)||!clear(m,60)||crossingAt(m,40))return;const plain=!inGhats(km),q=r(),e=r()<.7?1:-1,at=(d:number)=>e>0?lastTrack(m)+d:-d;
   if(q<.42){const n=2+Math.floor(r()*4),d=9+r()*17;for(let i=0;i<n;i++)out.push({kind:'cow',m:m+r()*22,side:at(d+r()*13),turn:r()*6.28,s:.88+r()*.2,tint:([[.93,.90,.83],[.62,.42,.27],[.24,.21,.20],[.80,.72,.60]] as [number,number,number][])[Math.floor(r()*4)]});}
   else if(plain&&q<.68){const d=22+r()*30;for(let i=0;i<1+Math.floor(r()*3);i++)out.push({kind:'stack',m:m+i*6.5,side:at(d+r()*5),turn:r()*6,s:.8+r()*.5});}
   else if(q>.88)out.push({kind:'hut',m,side:at(9+r()*3),turn:e>0?-Math.PI/2:Math.PI/2});});

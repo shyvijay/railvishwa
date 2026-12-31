@@ -1,10 +1,11 @@
 import {route,clampKm} from '../railway/route';
+import {chosen,inGhats,inCity} from '../railway/active';
 import {stops,START,END,type Stop} from './timetable';
 
 // Estimated running between two timetabled stops: section speeds with gentle starts and
 // stops, scaled so each leg takes exactly its timetabled duration. Not observed speeds.
 type Leg={from:Stop;to:Stop;step:number;v:number[];t:number[]};
-const sectionKmh=(km:number)=>km>=60&&km<100?48:km>=138?75:105;
+const sectionKmh=(km:number)=>chosen?inGhats(km)?chosen.info.id==='11003'?chosen.info.vmax:50:inCity(km)?75:chosen.info.vmax:km>=60&&km<100?48:km>=138?75:105;
 function buildLeg(from:Stop,to:Stop):Leg{
   const metres=(to.km-from.km)*1000,n=Math.ceil(metres/100),step=metres/n;
   const v=Array.from({length:n+1},(_,i)=>sectionKmh(from.km+i*step/1000)/3.6);

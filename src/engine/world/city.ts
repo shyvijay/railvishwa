@@ -1,8 +1,10 @@
 import {Color3,Mesh,type Scene,type TransformNode,type Material,type StandardMaterial} from '@babylonjs/core';
-import {poseAtMeters,metersAtKm} from '../railway/geography';
+import {poseAtMeters,metersAtKm,totalGeometryM} from '../railway/geography';
 import {tunnelAt,bridgeAt} from '../railway/structures';
 import {lastTrack,outside} from './corridor';
-import {stationMeters,type Land} from './land';
+import type {Land} from './land';
+import {stationGap} from './stations';
+import {chosen} from '../railway/active';
 import {crossingAt} from './trackside';
 import {onTerminus,CSMT} from './stationplan';
 import {fill,type Spot} from './plants';
@@ -18,7 +20,7 @@ const paint:RGB[]=[[.36,.56,.60],[.78,.62,.38],[.66,.40,.30],[.48,.58,.38],[.74,
 /** Walls and homes for a stretch, without looking at the ground: whether it is town is checked when they are placed. */
 export function edgesBetween(from:number,to:number):Edge[]{
  const out:Edge[]=[];
- for(let k=Math.ceil(from/PANEL);k*PANEL<to;k++){const m=k*PANEL;if(m<0||m>CSMT.m-330||tunnelAt(m,12)||bridgeAt(m,10)||crossingAt(m,12)||stationMeters.some(s=>Math.abs(s.m-m)<185))continue;
+ for(let k=Math.ceil(from/PANEL);k*PANEL<to;k++){const m=k*PANEL;if(m<0||m>totalGeometryM||Math.abs(m-CSMT.m)<330||tunnelAt(m,12)||bridgeAt(m,10)||crossingAt(m,12)||stationGap(m)<185)continue;
   for(const e of [-1,1]){const r=random(k,e+5,911),at=(d:number)=>e>0?lastTrack(m)+d:-d,crowd=noise(m/210,e*7.3,57);
    // Now and then a panel has fallen, where people have made a path.
    if(r()>.045)out.push({kind:'wall',m,side:at(WALL),turn:e>0?0:Math.PI,tint:(g=>[g,g*.98,g*.93] as RGB)(.72+.2*noise(m/40,e*3,58)+.08*r())});
@@ -78,7 +80,7 @@ export function createCity(scene:Scene,root:TransformNode,land:Land,mats:{solid:
   const lists:Record<Place['kind'],Spot[]>={lamp:[],car:[],auto:[]};for(const t of tiles.values())for(const s of t)if(s.kind==='lamp'||Math.hypot(s.x-x,s.z-z)<(low?300:700))lists[s.kind].push({x:s.x-x,y:s.y-y,z:s.z-z,s:1,a:s.a,r:s.tint[0],g:s.tint[1],b:s.tint[2]});
   for(const k of ['lamp','car','auto'] as const){show(body[k],lists[k]);place(body[k],x,z,y);}show(lit.lamp,lists.lamp);place(lit.lamp,x,z,y);
  }
- const from=metersAtKm(100),shadow=low?[body.home,body.floors]:[body.wall,body.home,body.floors,body.car,body.auto,body.lamp];
+ const from=chosen?-1e4:metersAtKm(100),shadow=low?[body.home,body.floors]:[body.wall,body.home,body.floors,body.car,body.auto,body.lamp];
  return {shadow,lamps:lit.lamp,meshes:all,/** 0 by day to 1 at night. */light(on:number){mats.light.emissiveColor=new Color3(1.9*on,1.36*on,.76*on);},
   update(x:number,z:number,y:number,meters:number,place:(m:TransformNode,x:number,z:number,y?:number)=>void){
    if(meters<from-3000){if(!Number.isNaN(last)){last=NaN;grid='';tiles.clear();pieces.clear();wanted=[];pending=[];all.forEach(m=>m.setEnabled(false));}return 0;}

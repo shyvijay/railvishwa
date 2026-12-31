@@ -1,16 +1,17 @@
 import {Constants,Effect,Mesh,ShaderMaterial,VertexBuffer,VertexData,type Scene,type TransformNode} from '@babylonjs/core';
 import {metersAtKm} from '../railway/geography';
-import {stationMeters} from './land';
+import {stationGap} from './stations';
+import {line,chosen} from '../railway/active';
 import {smooth,mix} from './noise';
 // Fog that can be switched on, the engine's headlight beam and the glow around lamps.
 // It is a visual effect, never a report of the real weather.
 /** Height over which the layer thins to a third, in metres. */
 export const LAYER=42;
-const GHATS=[58,66,98,108].map(metersAtKm),CITY=metersAtKm(132);
+const GHATS=(chosen?line.ghats.map(([a,b])=>[a-3,a+3,b-1,b+5]):[[58,66,98,108]]).map(g=>g.map(metersAtKm)),CITY=metersAtKm(132);
 /** How far into the city, whose lamps tint the fog after dark. */
-export const cityAt=(m:number)=>smooth(CITY,CITY+4000,m);
+export const cityAt=(m:number)=>chosen?line.city.reduce((v,[a,b])=>Math.max(v,smooth(a*1000-2000,a*1000+2000,m)*(1-smooth(b*1000-2000,b*1000+2000,m))),0):smooth(CITY,CITY+4000,m);
 /** Thickness beside the track per metre: thickest in the ghats, thinner in town so that stations can be seen. */
-export function fogAt(m:number){const ghats=smooth(GHATS[0],GHATS[1],m)*(1-smooth(GHATS[2],GHATS[3],m)),city=cityAt(m);let near=1e9;for(const s of stationMeters)near=Math.min(near,Math.abs(s.m-m));
+export function fogAt(m:number){const ghats=GHATS.reduce((v,g)=>Math.max(v,smooth(g[0],g[1],m)*(1-smooth(g[2],g[3],m))),0),city=cityAt(m);const near=stationGap(m);
  return mix(mix(mix(.0044,.0066,ghats),.0050,city),mix(.0036,.0050,city),1-smooth(150,700,near));}
 /** Share of light that gets through from one point to another, `y` above the train's track. The shaders use the same sum. */
 export function clearness(density:number,eyeY:number,y:number,distance:number){const h=(v:number)=>Math.min(1.6,Math.exp(-(v-6)/LAYER));return Math.exp(-density*distance*(h(eyeY)+4*h((eyeY+y)/2)+h(y))/6);}

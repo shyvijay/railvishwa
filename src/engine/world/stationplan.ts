@@ -1,4 +1,5 @@
 import {metersAtKm} from '../railway/geography';
+import {line,TERMINUS_AT} from '../railway/active';
 import {STATION_HALF,SECOND_TRACK,extraPairs,pairOffset,lastTrack} from './corridor';
 // Where the furniture stands at a station. Pure numbers, so tests can check that nothing overlaps.
 export type Deck={from:number;to:number;/** Line of the roof posts. */posts:number;/** Line of stalls and stairs. */back:number;island:boolean;left:boolean};
@@ -24,11 +25,11 @@ export function footbridges(m0:number){
 /** The stretch of platform a footbridge and its stairs take up. */
 export const stairZone=(b:{m:number;down:number}):[number,number]=>b.down>0?[b.m-1.8,b.m+13.8]:[b.m-13.8,b.m+1.8];
 /** Where the CSMT building stands: the middle of its front, which faces the street on the right. */
-export const CSMT={m:metersAtKm(192)-40,side:49};
+export const CSMT={m:line.terminus==='end'?metersAtKm(192)-40:line.terminus==='start'?TERMINUS_AT*1000+40:1e9,side:49};
 /** The building and the street before it, kept clear of trees and houses. */
 export const onTerminus=(m:number,side:number,by=0)=>m>CSMT.m-112-by&&m<CSMT.m+152+by&&side>28-by&&side<CSMT.side+(m>CSMT.m-40?125:66)+by;
-/** The line ends at buffers, just past the platforms where the longest trains reach. */
-export const LINE_END=metersAtKm(192)+STATION_HALF+3;
+/** At the terminus the line ends at buffers, just past the platforms where the longest trains reach. */
+export const LINE_END=line.terminus==='end'?metersAtKm(192)+STATION_HALF+3:1e9,LINE_START=line.terminus==='start'?TERMINUS_AT*1000-STATION_HALF-3:-1e9;
 const PLAN:Record<number,Kind>={1:'water',2:'barrow',4:'tea',6:'fire',8:'books',9:'snacks',12:'water',13:'tea',14:'barrow'};
 const CASES:[number,number,number][]=[[.62,.13,.12],[.12,.22,.42],[.16,.30,.20],[.36,.24,.16],[.16,.16,.17],[.44,.12,.36]];
 export function furnish(m0:number):Piece[]{
