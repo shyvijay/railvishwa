@@ -46,9 +46,9 @@ class Part:
         """Extrudes a flat outline (local x, y) by thick along local z."""
         c = bmesh.new(); f = c.faces.new([c.verts.new((x, y, 0)) for x, y in outline]); r = bmesh.ops.extrude_face_region(c, geom=[f])
         bmesh.ops.translate(c, vec=(0, 0, thick), verts=[v for v in r['geom'] if isinstance(v, bmesh.types.BMVert)]); bmesh.ops.recalc_face_normals(c, faces=c.faces); s.add(c, matrix, mat)
-    def window(s, w, h, matrix, r=.09, frame=.045, mat='glass', ring='rubber', proud=.012):
+    def window(s, w, h, matrix, r=.09, frame=.045, mat='glass', ring='rubber', proud=.012, seg=4):
         """Rubber surround with a glazed panel set slightly back inside it. Local z points outwards."""
-        out, inn = rounded(w, h, r), rounded(w - 2 * frame, h - 2 * frame, max(.01, r - frame)); c = bmesh.new(); n = len(out)
+        out, inn = rounded(w, h, r, seg), rounded(w - 2 * frame, h - 2 * frame, max(.01, r - frame), seg); c = bmesh.new(); n = len(out)
         def loop(pts, z): return [c.verts.new((x, y, z)) for x, y in pts]
         a, b, d, e = loop(out, -.01), loop(out, proud), loop(inn, proud), loop(inn, proud - .010)
         for p, q in ((a, b), (b, d), (d, e)):
@@ -421,6 +421,56 @@ def cab():
     for x in (-.60, .75): soft(p, 'cloth', (.50, .48, .12), (x, 7.55, 1.55), None, .4, .1); soft(p, 'cloth', (.48, .12, .62), (x, 7.28, 1.92), Matrix.Rotation(-.12, 3, 'X'), .4, .1); p.rod('chrome', (x, 7.55, CF), (x, 7.55, 1.5), .04, 12)
     return p
 
+# ---- Mumbai suburban train: seen from other trains, so kept light ----
+def emu(front=False):
+    p = Part(); H = 10.35
+    half = [(1.52, .86, 'blue'), (1.62, 1.02, 'cream'), (1.62, 1.62, 'blue'), (1.62, 1.84, 'cream'), (1.62, 2.98, 'blue'), (1.60, 3.20, 'roof'), (1.50, 3.40, 'roof'), (1.22, 3.60, 'roof'), (.70, 3.74, 'roof'), (0, 3.78, 'roof')]
+    prof = [(-x, z) for x, z, _ in half] + [(x, z) for x, z, _ in half[-2::-1]]; left = [m for *_, m in half[:-1]]; bands = left + left[::-1]
+    end = H - (.55 if front else 0); sweep_body(p, prof, bands, 0, [-H + (end + H) * k / 20 for k in range(21)])
+    doors = (-6.5, 0, 6.5) if not front else (-6.5, -.4, 5.6)
+    for s in (-1, 1):
+        for y in doors:                                                  # wide doorways, normally left open
+            p.box('rubber', (.03, 1.42, 1.98), (s * 1.615, y, 2.02)); p.box('steel', (.05, .30, 1.94), (s * 1.622, y - .54, 2.02), .01); p.rod('steel', (s * 1.63, y + .1, 1.08), (s * 1.63, y + .1, 2.98), .022, 5)
+            for d in (-.76, .76): p.box('steel', (.045, .06, 2.06), (s * 1.622, y + d, 2.02))
+            p.box('steel', (.045, 1.58, .06), (s * 1.622, y, 3.03)); p.box('steel', (.16, 1.42, .03), (s * 1.60, y, .98))
+        spans = [(-H + .3, doors[0] - .9), (doors[0] + .9, doors[1] - .9), (doors[1] + .9, doors[2] - .9), (doors[2] + .9, H - (2.0 if front else .3))]
+        for a, b in spans:
+            n = int((b - a) / 1.12)
+            for k in range(n):
+                y = (a + b) / 2 + (k - (n - 1) / 2) * 1.12; p.window(.96, .84, side(s, 1.622, y, 2.42), .08, .045, seg=2)
+                for q in (-.14, 0, .14): p.box('steel', (.012, .86, .012), (s * 1.64, y, 2.32 + q))
+        p.box('under', (.08, 2 * H - 1.2, .16), (s * 1.46, 0, .80))
+        for y, w in ((-2.4, 2.2), (.6, 2.6), (3.0, 1.2)): p.box('under', (.66, w, .52), (s * 1.02, y, .52), .04)
+    for y in (-8, -5, -2, 1, 4, 7): p.lathe('roof', [(.30, 0), (.32, .06), (.20, .14)], (0, y, 3.75), 'Z', 10)
+    for e in (-1, 1):
+        for a in (-1.4, 1.4):
+            y = e * 7.2 + a; r = .47
+            for x in (-.84, .84): p.lathe('steel', [(r + .025, -.045), (r + .025, -.02), (r, 0), (r, .09), (r - .08, .09), (.10, .05)] if x > 0 else [(.10, -.05), (r - .08, -.09), (r, -.09), (r, 0), (r + .025, .02), (r + .025, .045)], (x, y, RAIL + r), 'X', 14)
+            p.rod('under', (-1.1, y, RAIL + r), (1.1, y, RAIL + r), .09, 6)
+        for x in (-1.06, 1.06): p.box('under', (.14, 3.7, .20), (x, e * 7.2, .70), .04); p.box('under', (.16, .7, .34), (x, e * 7.2, .52), .05)
+        if not (front and e > 0): p.box('rubber', (1.5, .22, 2.3), (0, e * (H + .10), 2.08), .04)
+    if front:
+        # The cab end leans back slightly behind a one-piece dark mask.
+        c = bmesh.new(); rings = []
+        for y, wide, low in ((end, 1, 0), (H - .22, .985, .01), (H - .05, .95, .03), (H, .90, .06)): rings.append([c.verts.new((x * wide, y - max(0, z - 1.9) * .16 * (y - end) / .55, .86 + low + (z - .86) * (1 - low))) for x, z in prof])
+        for a, b in zip(rings, rings[1:]):
+            for k in range(len(prof) - 1): c.faces.new((a[k], a[k + 1], b[k + 1], b[k])).material_index = MATS.index(bands[k] if bands[k] != 'cream' else 'blue')
+        c.faces.new(rings[-1]).material_index = MATS.index('blue'); bmesh.ops.recalc_face_normals(c, faces=c.faces); p.add(c)
+        at = lambda z: H - max(0, z - 1.9) * .16; n = (0, 1, .16)
+        p.window(2.42, 1.0, frame_at((0, at(2.55) + .012, 2.55), n), .16, .05, seg=3); p.box('rubber', (1.7, .05, .26), (0, at(3.26) - .02, 3.26), .02, Matrix.Rotation(.16, 3, 'X')); p.decal(1.5, .20, frame_at((0, at(3.26) + .012, 3.26), n), 0, 0, .5, .25)
+        for x in (-.4, .5): p.rod('rubber', (x, at(2.1) + .05, 2.1), (x - .45, at(2.75) + .04, 2.75), .014, 4)
+        p.box('cream', (2.7, .03, .16), (0, H + .004, 1.78), .01)
+        for x in (-1, 1):
+            p.box('rubber', (.52, .05, .22), (x * .98, H + .005, 1.42), .03); p.lathe('lamp', [(.085, 0), (.085, .02), (.05, .035)], (x * 1.10, H + .03, 1.42), 'Y', 12); p.lathe('tail', [(.07, 0), (.07, .02), (.04, .03)], (x * .86, H + .03, 1.42), 'Y', 10)
+            for z in (1.25, 2.1): p.rod('steel', (x * 1.63, H - 1.45, z), (x * 1.63, H - 1.45, z + .7), .018, 5)
+            p.window(.60, .72, side(x, 1.622, H - 1.0, 2.48), .07, .04, seg=2)
+        p.box('under', (2.5, .10, .38), (0, H - .05, .62), .03); p.box('steel', (.28, .34, .30), (0, H + .10, .78), .05)
+    return p
+def emupanto():
+    p = Part()
+    def insulator(x, y, z, h): p.lathe('red', [(.05, 0), (.09, h * .3), (.05, h * .5), (.09, h * .8), (.05, h)], (x, y, z), 'Z', 7)
+    panto(p, -4.6, 3.74, True, insulator, 1); return p
+
 def finish(p, name):
     bmesh.ops.triangulate(p.bm, faces=[f for f in p.bm.faces if len(f.verts) > 4]); me = bpy.data.meshes.new(name); p.bm.to_mesh(me); p.bm.free()
     for m in MATS: me.materials.append(bpy.data.materials.get(m) or bpy.data.materials.new(m))
@@ -453,7 +503,7 @@ def shade(o, room=False):
 
 def main():
     bpy.ops.wm.read_factory_settings(use_empty=True); objs = []
-    for name, make in (('coach', coach), ('loco', loco), ('saloon', saloon), ('seat', seat), ('cab', cab)): o = finish(make(), name); shade(o, name in ('saloon', 'cab')); objs.append(o); print(name, sum(len(f.vertices) - 2 for f in o.data.polygons), 'triangles')
+    for name, make in (('coach', coach), ('loco', loco), ('saloon', saloon), ('seat', seat), ('cab', cab), ('emu', emu), ('emufront', lambda: emu(True)), ('emupanto', emupanto)): o = finish(make(), name); shade(o, name in ('saloon', 'cab')); objs.append(o); print(name, sum(len(f.vertices) - 2 for f in o.data.polygons), 'triangles')
     if 'saloon' in sys.argv or 'cab' in sys.argv: return inside(objs, sys.argv[-1])
     if 'preview' in sys.argv: return preview(objs)
     path = os.path.join(ROOT, 'public/models/train.glb'); bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', export_yup=True, export_materials='EXPORT', export_vertex_color='ACTIVE', export_all_vertex_colors=False, export_animations=False)
@@ -464,6 +514,9 @@ def preview(objs):
         m = bpy.data.materials[k]; b = m.node_tree.nodes.get('Principled BSDF') if m.node_tree else None
         if b is None: m.use_nodes = True; b = m.node_tree.nodes.get('Principled BSDF')
         b.inputs['Base Color'].default_value = (*c, 1); b.inputs['Roughness'].default_value = .1 if k == 'glass' else .35; b.inputs['Metallic'].default_value = 1 if k in ('steel', 'copper') else 0
+    if 'emu' in sys.argv:
+        by = {o.name: o for o in objs}; by['emufront'].location.y = -.6; by['emu'].location.y = by['emupanto'].location.y = -21.9
+        for o in objs: o.hide_render = not o.name.startswith('emu')
     objs[0].location.y = -22.6; s = bpy.context.scene; s.render.engine = 'CYCLES'; s.cycles.samples = 5; s.cycles.use_denoising = False; s.render.resolution_x, s.render.resolution_y = 1100, 560
     w = bpy.data.worlds.new('w'); s.world = w; w.use_nodes = True; w.node_tree.nodes['Background'].inputs[0].default_value = (.55, .68, .9, 1); sun = bpy.data.objects.new('s', bpy.data.lights.new('s', 'SUN')); sun.data.energy = 3; sun.rotation_euler = (.7, .5, .4); s.collection.objects.link(sun)
     bpy.ops.mesh.primitive_plane_add(size=200, location=(0, 0, RAIL)); cam = bpy.data.objects.new('c', bpy.data.cameras.new('c')); s.collection.objects.link(cam); s.camera = cam
@@ -478,7 +531,7 @@ def inside(objs, folder):
         if k == 'clear': b.inputs['Alpha'].default_value = .03
         if k == 'light': b.inputs['Emission Color'].default_value = (1, .95, .85, 1); b.inputs['Emission Strength'].default_value = 4
     w = bpy.data.worlds.new('w'); s.world = w; w.use_nodes = True; w.node_tree.nodes['Background'].inputs[0].default_value = (.6, .75, 1, 1); w.node_tree.nodes['Background'].inputs[1].default_value = 1.6
-    for n in ('coach', 'loco'): by[n].hide_render = True
+    for n in by: by[n].hide_render = n not in ('saloon', 'seat', 'cab')
     for k in range(-1, 7):
         for x in (-1.0, 1.0): q = by['seat'].copy(); q.location = (x, 2.42 + k * .98, FLOOR); s.collection.objects.link(q)
     by['seat'].hide_render = True; cam = bpy.data.objects.new('c', bpy.data.cameras.new('c')); s.collection.objects.link(cam); s.camera = cam; cam.data.sensor_fit = 'VERTICAL'; cam.data.clip_start = .05

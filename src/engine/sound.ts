@@ -1,6 +1,6 @@
 import type {View} from './scene';
 // Every sound is made here from noise and simple tones, so there are no recordings to load or license.
-export type Scene={speed:number;view:View;moving:boolean;station:number;stopped:boolean;urban:boolean;night:boolean};
+export type Scene={speed:number;view:View;moving:boolean;station:number;passing:number;stopped:boolean;urban:boolean;night:boolean};
 const WHEELS=[0,2.56,8.7,11.26]; // metres between the axles that pass one rail joint near the seat
 const JOINT=26;
 function noiseBuffer(ctx:BaseAudioContext,colour:'white'|'pink'|'brown',seconds=5){
@@ -16,7 +16,7 @@ export function createSound(){
  const buffers={white:noiseBuffer(ctx,'white'),pink:noiseBuffer(ctx,'pink'),brown:noiseBuffer(ctx,'brown')};
  function bed(colour:keyof typeof buffers,type:BiquadFilterType,frequency:number,q:number,to:AudioNode=wall){const s=ctx.createBufferSource(),f=ctx.createBiquadFilter(),g=ctx.createGain();s.buffer=buffers[colour];s.loop=true;f.type=type;f.frequency.value=frequency;f.Q.value=q;g.gain.value=0;s.connect(f);f.connect(g);g.connect(to);s.start(0,Math.random()*4);return {f:f.frequency,g:g.gain};}
  function tone(type:OscillatorType,frequency:number,cut:number,to:AudioNode=wall){const o=ctx.createOscillator(),f=ctx.createBiquadFilter(),g=ctx.createGain();o.type=type;o.frequency.value=frequency;f.type='lowpass';f.frequency.value=cut;g.gain.value=0;o.connect(f);f.connect(g);g.connect(to);o.start();return {f:o.frequency,g:g.gain};}
- const rumble=bed('brown','lowpass',90,.5),roll=bed('pink','bandpass',400,.5),wind=bed('white','bandpass',650,.4),blower=bed('pink','bandpass',820,.8,out),brake=bed('white','bandpass',2700,18),crowd=bed('pink','bandpass',620,.9),voices=bed('pink','bandpass',1350,1.4);
+ const rumble=bed('brown','lowpass',90,.5),roll=bed('pink','bandpass',400,.5),wind=bed('white','bandpass',650,.4),blower=bed('pink','bandpass',820,.8,out),brake=bed('white','bandpass',2700,18),other=bed('pink','bandpass',760,.5),crowd=bed('pink','bandpass',620,.9),voices=bed('pink','bandpass',1350,1.4);
  const hum=tone('triangle',100,500,out),motor=tone('sawtooth',60,900),whine=tone('triangle',180,2600),insects=tone('sine',4300,9000);
  const pulse=ctx.createOscillator(),depth=ctx.createGain();pulse.frequency.value=17;depth.gain.value=0;pulse.connect(depth);depth.connect(insects.g);pulse.start();
  const to=(p:AudioParam,v:number,t=.25)=>p.setTargetAtTime(v,ctx.currentTime,t);
@@ -33,6 +33,7 @@ export function createSound(){
    to(wall.frequency,inside?1150:cab?2400:9000);
    to(rumble.g,(inside?.52:cab?.44:.32)*Math.sqrt(k));to(rumble.f,70+130*k);to(roll.g,(inside?.42:cab?.34:.46)*k);to(roll.f,280+620*k);to(wind.g,(open?.07:cab?.07:.03)*k*k);to(wind.f,500+600*k);
    to(blower.g,cab?.11:0);to(hum.g,cab?.035:0);const pull=v>.5?.45+.55*(1-Math.min(1,k)):0;to(motor.g,(cab?.040:open?.030:.010)*pull);to(motor.f,42+v*2.1,.12);to(whine.g,(cab?.022:open?.016:.005)*pull);to(whine.f,170+v*8.6,.12);
+   to(other.g,(inside?.55:cab?.38:.40)*(s.moving?s.passing:0)**1.5,.12);to(other.f,520+520*s.passing,.12);
    const slowing=(previous-v)/Math.max(dt,.001);previous+=(v-previous)*Math.min(1,dt*2);to(brake.g,v>1&&v<30&&slowing>.05?.16*(1-v/30):0,.3);
    const people=s.station*(.35+.65*quiet)*(inside?.75:cab?.45:1);to(crowd.g,people*(.34+.15*Math.sin(now*1.7)*Math.sin(now*.63)),.4);to(voices.g,people*(.14+.12*Math.sin(now*3.1)*Math.sin(now*1.27)),.2);
    const cricket=s.night&&!s.urban?(open?.010:inside?.008:.003)*(.3+.7*quiet):0;to(insects.g,cricket*.5);to(depth.gain,cricket*.5);
