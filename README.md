@@ -1,4 +1,14 @@
-# RailVishwa · Phase 1
+# RailVishwa
+
+A train status site you can ride. It shows where the train is, its next stop and when it is due, from the coach window, the cab or overhead. First train: Deccan Queen (12124), Pune–Mumbai.
+
+**Now** follows Indian time and the published timetable. **Replay** runs the same journey on a clock you control. No live feed is connected: position and speed between stops are estimates, and delay reads "Not known".
+
+- `src/engine/status/timetable.ts`: stops and times, with sources. Check them when the timetable changes.
+- `src/engine/status/status.ts`: turns a time into position, speed, next stop and phase. `statusAt` also accepts a `LiveReport` (delay, observation time, source); reports older than ten minutes are ignored.
+- `src/engine/status/daylight.ts`: picks the light from the real sun.
+
+## Phase 1 background
 
 Browser-based virtual railway journey, starting with Deccan Queen (12124), Pune–Mumbai. This is an explicitly simulated prototype, not live GPS, CCTV, or an accurate geographic reconstruction. Route reference locations and distances are illustrative and do not represent a verified timetable.
 

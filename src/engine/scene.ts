@@ -39,7 +39,7 @@ export async function createSimulation(canvas:HTMLCanvasElement,quality:Quality)
  function setTelephoto(value:boolean){telephoto=value;setView(view);}
  function setView(v:View){
    view=v;train.setView(v);
-   if(v==='passenger'){camera.position.set(.88,2.47,0);camera.setTarget(new Vector3(25,2.05,.25));camera.fov=1.04;}
+   if(v==='passenger'){camera.position.set(.05,2.47,1.2);camera.setTarget(new Vector3(25,1.6,3.4));camera.fov=1.04;}
    if(v==='locomotive'){camera.position.set(-.53,2.52,27.45);camera.setTarget(new Vector3(-.53,2.45,95));camera.fov=.96;}
    if(v==='aerial'){camera.position.copyFrom(telephoto?new Vector3(68,35,-70):new Vector3(24,15,-25));camera.setTarget(new Vector3(0,2,2));camera.fov=telephoto?.43:1.06;}
  }
