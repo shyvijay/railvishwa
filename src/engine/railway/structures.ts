@@ -17,8 +17,9 @@ export const tunnelAt=(m:number,margin=0)=>at(tunnels,m,margin);
 export const bridgeAt=(m:number,margin=0)=>at(bridges,m,margin);
 /** 0 at the ends of a bridge, 1 over the gap. */
 export function gapAt(b:Span,m:number){const e=Math.min(b.depth*1.5,(b.to-b.from)*.42);return smooth(b.from,b.from+e,m)*(1-smooth(b.to-e,b.to,m));}
-/** How far the hill covers the line: it begins behind the portal, further back for coarser ground. */
-export function coverAt(t:Span,m:number,coarse:number){const e=Math.min(2+coarse*1.5,(t.to-t.from)*.4);return Math.min(smooth(t.from+e,t.from+e+1,m),1-smooth(t.to-e-1,t.to-e,m));}
+/** How far the hill covers the line: it begins behind the portal, further back for coarser ground.
+ * `spread` starts the slope earlier beside the portal, so the hillside has no sheer end. */
+export function coverAt(t:Span,m:number,coarse:number,spread=0){const e=Math.min(2+coarse*1.5,(t.to-t.from)*.4);return Math.min(smooth(t.from+e-spread,t.from+e+1,m),1-smooth(t.to-e-1,t.to-e+spread,m));}
 /** 0 in the open, easing to 1 for a viewer inside a tunnel. */
 export const enclosed=(m:number,before=12,after=12)=>tunnels.reduce((v,t)=>Math.max(v,Math.min(smooth(t.from-before,t.from+3,m),1-smooth(t.to-3,t.to+after,m))),0);
 /** 0 to 1 beside a bridge long enough to look at from outside. */

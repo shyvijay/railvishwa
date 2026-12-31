@@ -54,9 +54,9 @@ export function createLand(ghats?:Float32Array){
    // Rail formation: level bed, earth slopes for banks and cuttings, then natural ground.
    const wide=1-smooth(STATION_HALF,STATION_HALF+60,Math.min(...stationMeters.map(s=>Math.abs(s.m-p.m)))),bed=p.y-.55,e=Math.max(0,outside(p.side,p.m)-3.05-wide*11-Math.min(coarse,70)*1.45);
    const natural=h;h=mix(h,bed,1-smooth(0,95,e));h=clamp(h,bed-e*.62,bed+e*.75);
-   const t=tunnelAt(p.m),b=t?undefined:bridgeAt(p.m);
-   if(t)h=mix(h,Math.max(natural,bed+12+Math.min(26,Math.max(0,Math.min(p.m-t.from,t.to-p.m)-8)*.45)-Math.max(0,e-6)*.42),coverAt(t,p.m,coarse)); // the hill closes over the line
-   else if(b){const g=gapAt(b,p.m),floor=bed-b.depth*g+(b.water?0:Math.max(0,e-20)*.10);h=mix(h,Math.min(natural,floor),smooth(0,.12,g)*(1-(b.water?smooth(95,170,e):0)));}
+   const spread=Math.max(0,e-9)*1.3,t=tunnelAt(p.m,spread),b=bridgeAt(p.m);
+   if(t)h=mix(h,Math.max(natural,bed+12+Math.min(26,Math.max(0,Math.min(p.m-t.from,t.to-p.m)-8)*.45)-Math.max(0,e-6)*.42),coverAt(t,p.m,coarse,spread)); // the hill closes over the line
+   if(b){const g=gapAt(b,p.m),floor=bed-b.depth*g+(b.water?0:Math.max(0,e-20)*.10);h=mix(h,Math.min(natural,floor),smooth(0,.6,g)*(1-(b.water?smooth(95,170,e):0)));}
   }
   return h;
  }

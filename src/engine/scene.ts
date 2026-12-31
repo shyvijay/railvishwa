@@ -74,7 +74,7 @@ export async function createSimulation(canvas:HTMLCanvasElement,quality:Quality)
   if(v==='aerial'){camera.position.copyFrom(telephoto?new Vector3(74,30,-88):new Vector3(10.5,9.2,head+18));camera.setTarget(telephoto?new Vector3(0,3,2):new Vector3(0,1.9,head-5));camera.fov=telephoto?.40:.86;camera.minZ=1;}
  }
  /** Moves the camera towards a spot between the rails ahead of the engine, looking back at it. */
- function lead(p:{x:number;y:number;z:number;yaw:number},k:number){const side=3.1,spot=new Vector3(p.x+Math.cos(p.yaw)*side,p.y+4.1,p.z-Math.sin(p.yaw)*side),at=camera.position.clone(),aim=camera.getTarget().subtract(at),far=Vector3.Lerp(at,spot,k);camera.position.copyFrom(far);camera.setTarget(Vector3.Lerp(at.add(aim.scale((at.z-(head-1.5))/Math.max(.05,-aim.z))),new Vector3(0,2.2,head+4),k));}
+ function lead(p:{x:number;y:number;z:number;yaw:number},k:number){const side=1.6,spot=new Vector3(p.x+Math.cos(p.yaw)*side,p.y+4.1,p.z-Math.sin(p.yaw)*side),at=camera.position.clone(),aim=camera.getTarget().subtract(at),far=Vector3.Lerp(at,spot,k);camera.position.copyFrom(far);camera.setTarget(Vector3.Lerp(at.add(aim.scale((at.z-(head-1.5))/Math.max(.05,-aim.z))),new Vector3(0,2.2,head+4),k));}
  setView('passenger');
  let evening=0,dark=-1; // dusk outside, and the light in the train, which also comes on in tunnels
  let shown=1e9,work:Generator<void,Sky>|null=null,target=0,gain=1,up=[0,0,0],direct=[0,0,0],first=true;

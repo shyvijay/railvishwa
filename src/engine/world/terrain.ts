@@ -2,12 +2,13 @@ import {outside} from './corridor';
 import {Mesh,VertexData,type Scene,type TransformNode,type Material} from '@babylonjs/core';
 import type {Land} from './land';
 import {clamp,smooth} from './noise';
+import {tunnelAt} from '../railway/structures';
 const Q=32,W=Q+1;
 let shared:{index:Uint16Array}|undefined;
 function indices(){
  if(shared)return shared.index;const out:number[]=[];
  for(let j=0;j<Q;j++)for(let i=0;i<Q;i++){const a=j*W+i,b=a+W;if((i+j)&1)out.push(a,a+1,b,a+1,b+1,b);else out.push(a,a+1,b+1,a,b+1,b);}
- // Short skirts hide the hairline gaps between neighbouring levels of detail.
+ // Skirts, longer where the ground is steep, hide the hairline gaps between neighbouring levels of detail.
  const ring:number[]=[];for(let i=0;i<Q;i++)ring.push(i);for(let j=0;j<Q;j++)ring.push(j*W+Q);for(let i=Q;i>0;i--)ring.push(Q*W+i);for(let j=Q;j>0;j--)ring.push(j*W);
  ring.forEach((a,k)=>{const n=(k+1)%ring.length,b=ring[n],c=W*W+k,d=W*W+n;out.push(a,c,b,b,c,d);});
  return (shared={index:Uint16Array.from(out)}).index;
@@ -18,10 +19,10 @@ export function tileData(land:Land,x0:number,z0:number,size:number){
  for(let j=0;j<W;j++)for(let i=0;i<W;i++){
   const k=j*W+i,e=(j+1)*E+i+1,dx=(h[e-1]-h[e+1])/(2*step),dz=(h[e-E]-h[e+E])/(2*step),l=1/Math.hypot(dx,1,dz),x=x0+i*step,z=z0+j*step,near=land.nearest(x,z);
   pos.set([i*step-size/2,h[e],j*step-size/2],k*3);nor.set([dx*l,l,dz*l],k*3);
-  const edge=Number.isFinite(near.d)?Math.max(0,outside(near.side,near.m)-3.6):200,town=land.town(x,z,near);
+  const edge=Number.isFinite(near.d)&&!tunnelAt(near.m,-14)?Math.max(0,outside(near.side,near.m)-3.6):200,town=land.town(x,z,near);
   col.set([land.forest(x,z,h[e])*smooth(8,60,edge)*(1-town),town,clamp(edge/26),1],k*4);
  }
- let k=W*W;const drop=size*.012+.5,skirt=(a:number)=>{pos.set([pos[a*3],pos[a*3+1]-drop,pos[a*3+2]],k*3);nor.set(nor.subarray(a*3,a*3+3),k*3);col.set(col.subarray(a*4,a*4+4),k*4);k++;};
+ let k=W*W;const drop=size*.012+.5,skirt=(a:number)=>{pos.set([pos[a*3],pos[a*3+1]-drop-Math.min(60,step*2*Math.sqrt(Math.max(0,1/nor[a*3+1]**2-1))),pos[a*3+2]],k*3);nor.set(nor.subarray(a*3,a*3+3),k*3);col.set(col.subarray(a*4,a*4+4),k*4);k++;};
  for(let i=0;i<Q;i++)skirt(i);for(let j=0;j<Q;j++)skirt(j*W+Q);for(let i=Q;i>0;i--)skirt(Q*W+i);for(let j=Q;j>0;j--)skirt(j*W);
  return {positions:pos,normals:nor,colors:col,indices:indices()};
 }
