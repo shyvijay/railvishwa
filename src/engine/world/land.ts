@@ -16,6 +16,8 @@ export async function loadHeights():Promise<Float32Array|undefined>{
 export const OVERRUN=600;
 export {SECOND_TRACK,STATION_HALF} from './corridor';
 export const stationMeters=route.points.map(p=>({name:p.name,m:metersAtKm(p.km)}));
+/** Streets fill every fifth and sixth plot of 32 m, which places.ts leaves empty; look.ts paints them. Distance to the nearest centre line. */
+export function street(x:number,z:number){const d=(v:number,p:number)=>Math.abs((((v-16+p/2)%p)+p)%p-p/2);return Math.min(d(x,160),d(z,192));}
 const towns=[[0,1,9000],[34,.45,1800],[48,.35,900],[61.2,.5,420],[64,.55,1700],[69,.3,600],[92,.5,1500],[119,.6,2600],[138,.9,5000],[158,.95,8000],[170,1,8000],[183,1,8000],[192,1,8000]].map(([km,size,reach])=>({m:metersAtKm(km),size,reach}));
 export type Near={d:number;side:number;m:number;y:number};
 const FAR:Near={d:Infinity,side:0,m:0,y:0};
