@@ -63,7 +63,7 @@ export function fitModel(scene:Scene,air:Air,train:Train,parts:Part[],coaches:nu
   if(name==='decal'&&letters)m=look(scene,air,'train board','solid',{map:letters,alphaTest:true});else if(name==='dials'&&desk)m=look(scene,air,'train dials','solid',{map:desk.t});else{const [kind,color,spec]=skins[name]??skins.trim;m=look(scene,air,'train '+key,kind,{color,spec});}
   if(name==='clear')m.alpha=.06;if(name==='panel'||name==='cover')m.backFaceCulling=false;(name==='light'?lit:name==='clear'||name==='glass'?[]:rooms).push({m,cab});made.set(key,m);return m;}
  const sources=new Map<string,Mesh[]>();
- for(const p of parts){if(p.vehicle.startsWith('emu'))continue;const m=meshOf(scene,p);
+ for(const p of parts){if(/^(emu|person|walk)/.test(p.vehicle))continue;const m=meshOf(scene,p);
   m.material=ROOMS.has(p.vehicle)?room(p.vehicle==='cab',p.material):p.material==='glass'?(p.vehicle==='coach'?pane:cabPane):p.material==='tail'&&p.vehicle==='loco'?unlit:mats[p.material];const list=sources.get(p.vehicle)??[];list.push(m);sources.set(p.vehicle,list);}
  // A soft shade beneath each vehicle, where little daylight reaches.
  const S=32,px=new Uint8Array(S*S*4);for(let y=0;y<S;y++)for(let x=0;x<S;x++){const u=1-Math.abs(x/(S-1)*2-1),v=1-Math.abs(y/(S-1)*2-1),e=(t:number)=>{const q=Math.min(1,t);return q*q*(3-2*q);};px[(y*S+x)*4+3]=Math.round(205*e(u*1.7)*e(v*14));}
