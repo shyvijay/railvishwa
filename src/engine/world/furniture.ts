@@ -1,30 +1,12 @@
-import {DynamicTexture,Mesh,VertexData,type BaseTexture,type Material,type Scene,type TransformNode} from '@babylonjs/core';
+import {kit,type RGB} from './kit';
+import {terminus,forecourt,taxi,buffer,FRONT} from './csmt';
+import {DynamicTexture,Mesh,MeshBuilder,VertexData,type BaseTexture,type Material,type Scene,type TransformNode} from '@babylonjs/core';
 import {stops,clockText} from '../status/timetable';
 import {fill,type Spot} from './plants';
-import {bays,decks,footbridges,furnish,isStall,BRIDGE_DECK,FLOOR,ROOF_HALF,type Kind} from './stationplan';
-import {STATION_HALF} from './corridor';
+import {CSMT,LINE_END,bays,decks,footbridges,furnish,isStall,BRIDGE_DECK,FLOOR,ROOF_HALF,type Kind} from './stationplan';
+import {STATION_HALF,SECOND_TRACK,extraPairs,pairOffset} from './corridor';
 // What makes a platform a station: stalls, benches, clocks, train boards, footbridges and the
 // station building. Generated scenery; only the train, its times and the clock are real data.
-type RGB=[number,number,number];
-/** Collects coloured boxes and cylinders into one mesh. */
-export function kit(){
- const pos:number[]=[],nor:number[]=[],col:number[]=[],idx:number[]=[];
- const put=(p:number[],n:number[],o:number[],c:RGB,rx:number,rz:number)=>{const f=(v:number[])=>{const a=Math.cos(rz),b=Math.sin(rz),x=v[0]*a-v[1]*b,y=v[0]*b+v[1]*a,e=Math.cos(rx),g=Math.sin(rx);return [x,y*e-v[2]*g,y*g+v[2]*e];},q=f(p),m=f(n);pos.push(q[0]+o[0],q[1]+o[1],q[2]+o[2]);nor.push(...m);col.push(...c,1);};
- const self={
-  box(x:number,y:number,z:number,w:number,h:number,d:number,c:RGB,rx=0,rz=0){const half=[w/2,h/2,d/2];
-   for(let k=0;k<3;k++)for(const s of [1,-1]){const u=(k+1)%3,v=(k+2)%3,q=pos.length/3,n=[0,0,0];n[k]=s;for(const [a,b] of s>0?[[-1,-1],[1,-1],[1,1],[-1,1]]:[[-1,-1],[-1,1],[1,1],[1,-1]]){const p=[0,0,0];p[k]=s*half[k];p[u]=a*half[u];p[v]=b*half[v];put(p,n,[x,y,z],c,rx,rz);}idx.push(q,q+2,q+1,q,q+3,q+2);}
-   return self;},
-  /** An upright cylinder, or a cone if the two widths differ. */
-  tube(x:number,y:number,z:number,h:number,low:number,top:number,c:RGB,n=10,rx=0,rz=0){const q=pos.length/3;
-   for(let i=0;i<=n;i++){const a=i/n*2*Math.PI,ca=Math.cos(a),sa=Math.sin(a);put([ca*low/2,-h/2,sa*low/2],[ca,0,sa],[x,y,z],c,rx,rz);put([ca*top/2,h/2,sa*top/2],[ca,0,sa],[x,y,z],c,rx,rz);}
-   for(let i=0;i<n;i++){const a=q+i*2;idx.push(a,a+2,a+1,a+1,a+2,a+3);}
-   for(const s of [1,-1]){const k=pos.length/3,r=(s>0?top:low)/2;for(let i=0;i<n;i++){const a=i/n*2*Math.PI;put([Math.cos(a)*r,s*h/2,Math.sin(a)*r],[0,s,0],[x,y,z],c,rx,rz);}for(let i=1;i<n-1;i++)idx.push(k,...(s>0?[k+i,k+i+1]:[k+i+1,k+i]));}
-   return self;},
-  /** A thin bar between two points in the same x or z plane. */
-  bar(a:number[],b:number[],t:number,c:RGB){const d=b.map((v,i)=>v-a[i]),l=Math.hypot(...d),m=a.map((v,i)=>(v+b[i])/2);return Math.abs(d[0])>Math.abs(d[2])?self.box(m[0],m[1],m[2],l,t,t,c,0,Math.atan2(d[1],d[0])):self.box(m[0],m[1],m[2],t,t,l,c,Math.atan2(-d[1],d[2]));},
-  mesh(name:string,scene:Scene){const d=new VertexData();d.positions=pos;d.normals=nor;d.colors=col;d.indices=idx;const m=new Mesh(name,scene);d.applyToMesh(m);m.isPickable=false;m.receiveShadows=true;return m;},
- };return self;
-}
 const steel:RGB=[.60,.63,.64],white:RGB=[.92,.91,.87],black:RGB=[.09,.09,.10],red:RGB=[.70,.13,.10],wood:RGB=[.40,.26,.15],blue:RGB=[.16,.34,.52],green:RGB=[.13,.36,.24],cream:RGB=[.93,.86,.68],stone:RGB=[.52,.49,.45],dark:RGB=[.13,.15,.17],yellow:RGB=[.90,.72,.16];
 const GOODS:RGB[]=[[.85,.20,.14],[.95,.74,.18],[.18,.45,.70],[.22,.55,.30],[.90,.88,.80],[.62,.24,.50],[.92,.48,.14]];
 function stall(kind:'tea'|'snacks'|'books'){
@@ -84,14 +66,18 @@ const SIGNS:Record<string,[string,string,string,string]>={tea:['चहा · ब
 const HUNG=[3,10],BOARDS=[1,7,12];
 /** What the train board shows: this train's timetabled time here, or nothing where it does not stop. */
 export function boardText(name:string){const s=stops.find(s=>s.name===name);if(!s)return;return {train:'12124 DECCAN QUEEN',to:s.depart===null?'FROM PUNE JN':'TO MUMBAI CSMT',time:s.depart===null?`ARR ${clockText(s.arrive!)}`:`DEP ${clockText(s.depart)}`};}
-export type FurnitureMats={paint:Material;tiles:Material;print:(t:BaseTexture)=>Material;screen:(t:BaseTexture)=>Material};
+export type FurnitureMats={paint:Material;/** The CSMT building, floodlit after dark. */flood:Material;tiles:Material;print:(t:BaseTexture)=>Material;screen:(t:BaseTexture)=>Material};
 export function createFurniture(scene:Scene,root:TransformNode,mats:FurnitureMats,roofTop:Mesh){
- const cache=new Map<string,Mesh>(),source=(name:string,build:()=>ReturnType<typeof kit>)=>{let m=cache.get(name);if(!m){m=build().mesh(`station ${name}`,scene);m.material=mats.paint;m.setEnabled(false);cache.set(name,m);}return m;};
+ const cache=new Map<string,Mesh>(),source=(name:string,build:()=>ReturnType<typeof kit>)=>{let m=cache.get(name);if(!m){m=build().mesh(`station ${name}`,scene);m.material=name==='terminus'?mats.flood:mats.paint;m.setEnabled(false);cache.set(name,m);}return m;};
  const canvas=typeof document!=='undefined',font=(c:CanvasRenderingContext2D,px:number)=>{c.font=`700 ${px}px "Noto Sans Devanagari","Mukta","Kohinoor Devanagari","Nirmala UI",Arial,sans-serif`;};
  const keys=Object.keys(SIGNS);let print:Material|undefined,face:Material|undefined,clock:DynamicTexture|undefined,shown='';
  function letters(){if(print||!canvas)return print;const t=new DynamicTexture('station lettering',{width:1024,height:1024},scene,true),c=t.getContext() as unknown as CanvasRenderingContext2D;c.textAlign='center';c.textBaseline='middle';keys.forEach((k,i)=>{const [a,b,back,ink]=SIGNS[k],y=i*128;c.fillStyle=back;c.fillRect(0,y,1024,128);c.fillStyle=ink;font(c,66);c.fillText(a,256,y+66,470);font(c,50);c.fillText(b,768,y+68,480);});t.update();t.anisotropicFilteringLevel=8;return print=mats.print(t);}
  function led(name:string,w:number,h:number,draw:(c:CanvasRenderingContext2D)=>void){const t=new DynamicTexture(name,{width:w,height:h},scene,true),c=t.getContext() as unknown as CanvasRenderingContext2D;draw(c);t.update();t.anisotropicFilteringLevel=8;return t;}
- function tell(time:number){const text=clockText(time);if(text===shown||!clock)return;shown=text;const c=clock.getContext() as unknown as CanvasRenderingContext2D;c.fillStyle='#050505';c.fillRect(0,0,256,128);c.fillStyle='#ff3b22';c.textAlign='center';c.textBaseline='middle';c.font='700 92px "Courier New",monospace';c.fillText(text,128,70,240);clock.update();}
+ function tell(time:number){const text=clockText(time);if(text===shown||!clock)return;shown=text;const c=clock.getContext() as unknown as CanvasRenderingContext2D;c.fillStyle='#050505';c.fillRect(0,0,256,128);c.fillStyle='#ff3b22';c.textAlign='center';c.textBaseline='middle';c.font='700 92px "Courier New",monospace';c.fillText(text,128,70,240);clock.update();if(dial)hands(dial,time);}
+ // The clock on the CSMT front keeps the same time.
+ let dial:DynamicTexture|undefined,dialFace:Material|undefined;
+ function hands(t:DynamicTexture,time:number){const c=t.getContext() as unknown as CanvasRenderingContext2D,m=time/60%60,h=time/3600%12;c.fillStyle='#f3efe2';c.fillRect(0,0,256,256);c.strokeStyle='#15130f';c.fillStyle='#15130f';c.lineCap='round';c.textAlign='center';c.textBaseline='middle';c.font='700 27px Georgia,"Times New Roman",serif';['XII','I','II','III','IV','V','VI','VII','VIII','IX','X','XI'].forEach((n,i)=>{const a=i*Math.PI/6;c.save();c.translate(128+Math.sin(a)*98,128-Math.cos(a)*98);c.rotate(a);c.fillText(n,0,0);c.restore();});
+  const hand=(a:number,l:number,w:number)=>{c.lineWidth=w;c.beginPath();c.moveTo(128-Math.sin(a)*14,128+Math.cos(a)*14);c.lineTo(128+Math.sin(a)*l,128-Math.cos(a)*l);c.stroke();};hand(h*Math.PI/6,52,11);hand(Math.floor(m)*Math.PI/30,80,7);t.update();}
  return {tell,
   /** Everything at one station, relative to its own origin. */
   build(name:string,m0:number,at:(m:number,side:number,y:number,turn?:number)=>Spot,time:number):{meshes:Mesh[];flat:Mesh[]}{
@@ -101,15 +87,20 @@ export function createFurniture(scene:Scene,root:TransformNode,mats:FurnitureMat
    add('post side',()=>post(false),posts.flatMap(m=>all.filter(d=>!d.island).map(d=>at(m,d.posts,0))));add('post island',()=>post(true),posts.flatMap(m=>all.filter(d=>d.island).map(d=>at(m,d.posts,0))));
    add('bench',bench,posts.flatMap(m=>all.map(d=>at(m+2.5,d.posts+(d.left?.8:-.8),FLOOR,d.left?Math.PI:0))));
    add('fan',fan,posts.flatMap((m,i)=>m+6.5<m0+ROOF_HALF?all.filter(d=>!HUNG.concat(d.left?BOARDS:[]).some(k=>k===i||k===i+1)).map(d=>at(m+6.5,d.posts+(d.left?1.5:-1.5),3.72)):[]));
-   const panels:Spot[]=[];for(const d of all)if(!d.island)for(let m=m0-STATION_HALF+2.5;m<m0+STATION_HALF;m+=5)if(!d.left||Math.abs(m-m0)>40)panels.push(at(m,d.left?d.from+.12:d.to-.12,FLOOR,Math.PI/2));add('fence',fence,panels);
+   const grand=/CSMT/.test(name),panels:Spot[]=[];for(const d of all)if(!d.island)for(let m=m0-STATION_HALF+2.5;m<m0+STATION_HALF;m+=5)if(!d.left||grand||Math.abs(m-m0)>40)panels.push(at(m,d.left?d.from+.12:d.to-.12,FLOOR,Math.PI/2));add('fence',fence,panels);
    // Clocks and train boards hang over the platform and face along it, both ways.
    const edge=(d:typeof all[number],by:number)=>d.left?d.to-by:d.from+by,clocks=all.flatMap(d=>HUNG.map(i=>at(posts[i]+6.5,edge(d,2.4),3.72))),text=boardText(name),trains=text?BOARDS.map(i=>at(posts[i]+6.5,edge(all[0],2.7),3.66)):[];
    add('clock',frame(1.1,.55,.45),clocks);add('train board',frame(3.1,.80,.35),trains);
    for(const z of zones){const s=all.map(d=>d.back);add(`footbridge ${name} ${z.m.toFixed(0)}`,()=>footbridge(s[0]-1.3,s.at(-1)!+1.3,s,z.down),[at(z.m,0,0)]);}
    // The station building stands behind the left platform; its middle has a second storey.
-   const wing=/Kalyan|Dadar|CSMT|Pune/.test(name)?2:0,hall=[-2,-1,0,1,2].map(i=>({i,up:Math.abs(i)<=wing?1:0})),front=all[0].from-.35;
+   const wing=/Kalyan|Dadar|CSMT|Pune/.test(name)?2:0,hall=(grand?[]:[-2,-1,0,1,2]).map(i=>({i,up:Math.abs(i)<=wing?1:0})),front=all[0].from-.35;
    add('house',()=>house(false),hall.map(h=>at(m0+h.i*15,front,FLOOR,-Math.PI/2)));add('house upper',()=>house(true),hall.filter(h=>h.up).map(h=>at(m0+h.i*15,front,FLOOR+3.8,-Math.PI/2)));
-   const cap=roofTop.clone('station roof tiles',root);cap.makeGeometryUnique();cap.isPickable=false;cap.receiveShadows=true;fill(cap,hall.map(h=>at(m0+h.i*15,front-3.6,FLOOR+3.75+h.up*3.8,-Math.PI/2)));meshes.push(cap);
+   if(hall.length){const cap=roofTop.clone('station roof tiles',root);cap.makeGeometryUnique();cap.isPickable=false;cap.receiveShadows=true;fill(cap,hall.map(h=>at(m0+h.i*15,front-3.6,FLOOR+3.75+h.up*3.8,-Math.PI/2)));meshes.push(cap);}
+   if(grand){const y=.98,mid=at(CSMT.m,CSMT.side,y,-Math.PI/2),spot=(x:number,z:number,turn:number)=>at(CSMT.m+x,CSMT.side-z,y-.05,turn);
+    add('terminus',terminus,[mid]);add('terminus trees and street',forecourt,[mid]);add('taxi',taxi,[-88,-64,-41,-33,-12,18,26,51,83,104].map(x=>spot(x,-36,0)).concat([-52,-20,-3,37,62,90,128].map(x=>spot(x,-46,Math.PI)),[-9,-4.5,4.5,9,13.5].map(x=>spot(x,-28.2,Math.PI/2+.1))));
+    const pairs=extraPairs(m0,m0+1).map(k=>pairOffset(k,m0));add('buffer',buffer,[0,...pairs].flatMap(p=>[at(LINE_END-1.2,p,.2),at(LINE_END-1.2,p+SECOND_TRACK,.2)]));
+    const from=all[0].from,to=all.at(-1)!.to;add('concourse',()=>kit().box((from+to)/2,.38,0,to-from,1.2,22,[.62,.60,.56]).box((from+to)/2,.985,-10.75,to-from,.02,.35,yellow),[at(LINE_END+11.2,0,0)]);
+    if(canvas){if(!dial){dial=new DynamicTexture('terminus clock',{width:256,height:256},scene,true);dial.anisotropicFilteringLevel=8;dialFace=mats.print(dial);hands(dial,time);}const f=MeshBuilder.CreateDisc('terminus clock',{radius:FRONT.clockR,tessellation:28},scene);f.position.set(0,FRONT.clockY,FRONT.clockZ);f.bakeCurrentTransformIntoVertices();f.parent=root;f.material=dialFace!;f.isPickable=false;fill(f,[mid]);flat.push(f);}}
    if(canvas){
     const quads=(mesh:string,mat:Material,list:{s:Spot;x:number;y:number;z:number;w:number;h:number;v0:number;v1:number}[])=>{const pos:number[]=[],uv:number[]=[],idx:number[]=[],nor:number[]=[];for(const {s,x,y,z,w,h,v0,v1} of list){const c=Math.cos(s.a),n=Math.sin(s.a),q=pos.length/3;for(const [u,v] of [[0,0],[0,1],[1,1],[1,0]]){const px=x+(u-.5)*w;pos.push(s.x+c*px+n*z,s.y+y+(v-.5)*h,s.z-n*px+c*z);uv.push(u,v0+(v1-v0)*v);nor.push(-n,0,-c);}idx.push(q,q+2,q+1,q,q+3,q+2);}
      const d=new VertexData(),m=new Mesh(mesh,scene);d.positions=pos;d.uvs=uv;d.indices=idx;d.normals=nor;d.applyToMesh(m);m.parent=root;m.material=mat;m.isPickable=false;m.receiveShadows=true;flat.push(m);return m;};

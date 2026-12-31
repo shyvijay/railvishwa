@@ -1,6 +1,7 @@
 import {Mesh,MeshBuilder,VertexData,type Scene,type TransformNode,type Material} from '@babylonjs/core';
-import {poseAtMeters,totalGeometryM} from '../railway/geography';
+import {poseAtMeters} from '../railway/geography';
 import {OVERRUN} from './land';
+import {LINE_END} from './stationplan';
 import {SECOND_TRACK,extraPairs,pairOffset,lastTrack} from './corridor';
 import {tunnelAt,bridgeAt} from '../railway/structures';
 import {fill,type Spot} from './plants';
@@ -34,7 +35,7 @@ export function createTrack(scene:Scene,root:TransformNode,mats:{sleeper:Materia
  const chunks=Array.from({length:count},()=>({index:NaN,bed:part('ballast bed',mats.ballast),rails:part('rails',mats.rail),wires:part('overhead wires',mats.wire),ties:copy(tie),masts:copy(mast),posts:copy(post),beams:copy(beam),hangers:copy(hanger)}));
  const railProfile=(c:number):[number,number][]=>[[c-.075,.20],[c-.02,.235],[c-.02,.31],[c-.036,.325],[c-.036,.365],[c+.036,.365],[c+.036,.325],[c+.02,.31],[c+.02,.235],[c+.075,.20]];
  function build(c:typeof chunks[number],index:number,place:(m:TransformNode,x:number,z:number,y?:number)=>void){
-  c.index=index;const from=index*CHUNK,to=Math.min(totalGeometryM+OVERRUN,from+CHUNK),all=[c.bed,c.rails,c.wires,c.ties,c.masts,c.posts,c.beams,c.hangers];if(from<-OVERRUN||to<=from){all.forEach(m=>m.setEnabled(false));return;}all.forEach(m=>m.setEnabled(true));
+  c.index=index;const from=index*CHUNK,to=Math.min(LINE_END,from+CHUNK),all=[c.bed,c.rails,c.wires,c.ties,c.masts,c.posts,c.beams,c.hangers];if(from<-OVERRUN||to<=from){all.forEach(m=>m.setEnabled(false));return;}all.forEach(m=>m.setEnabled(true));
   const o=poseAtMeters(from+CHUNK/2),extra=extraPairs(from,to),tracks:((m:number)=>number)[]=[()=>0,()=>SECOND_TRACK,...extra.flatMap(k=>[(m:number)=>pairOffset(k,m),(m:number)=>pairOffset(k,m)+SECOND_TRACK])];
   sweep(from,to,low?6:4,m=>{const e=lastTrack(m),w=bridgeAt(m,4)||tunnelAt(m,2)?3.4:4.4,y=w<4?-.42:-.85;return [[-w,y],[-2.15,.10],[-1.5,.17],[e+1.5,.17],[e+2.15,.10],[e+w,y]];},o,.5).applyToMesh(c.bed,true);
   const rails=tracks.flatMap(t=>[-.838,.838].map(g=>sweep(from,to,low?5:3,m=>railProfile(t(m)+g),o,1)));rails.slice(1).reduce((a,b)=>a.merge(b),rails[0]).applyToMesh(c.rails,true);
