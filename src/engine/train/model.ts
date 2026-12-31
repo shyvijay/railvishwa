@@ -37,23 +37,24 @@ type Train={root:TransformNode;exterior:TransformNode;locomotiveExterior:Transfo
 export function fitModel(scene:Scene,air:Air,train:Train,parts:Part[],coaches:number){
  const letters=typeof document==='undefined'?undefined:lettering(scene),make=(name:string,kind:Parameters<typeof look>[3],color:string,spec=0,power=48)=>{const m=look(scene,air,'train '+name,kind,{color,spec});m.specularPower=power;return m;};
  const mats:Record<string,StandardMaterial>={blue:make('blue','paint','#1f4680',.28,260),cream:make('cream','paint','#e9e2cd',.28,260),red:make('red','paint','#8e2a20',.2,120),roof:make('roof','paint','#8f979b',.10,40),rubber:make('rubber','solid','#1b1d1f',.04,24),under:make('underframe','solid','#3b3a39',.05,20),steel:make('steel','steel','#a3a6a8',.5,60),copper:make('copper','steel','#a5653d',.4,60),lamp:make('lamp','solid','#f4eedb'),tail:make('tail lamp','paint','#a01410',.4,120)};
- mats.decal=letters?look(scene,air,'train lettering','solid',{map:letters,alphaTest:true}):mats.cream;
+ const unlit=make('unlit tail lamp','paint','#7a1512',.4,120);mats.decal=letters?look(scene,air,'train lettering','solid',{map:letters,alphaTest:true}):mats.cream;
  const pane=make('coach window','pane','#141b20',.8,500),cabPane=make('cab window','pane','#141b20',.8,500);
  const sources=new Map<string,Mesh[]>();
  for(const p of parts){const m=new Mesh(`train ${p.vehicle} ${p.material}`,scene),d=new VertexData();d.positions=p.positions;d.normals=p.normals;d.uvs=p.uvs;d.colors=p.colors;d.indices=p.indices;d.applyToMesh(m);
-  m.material=p.material==='glass'?(p.vehicle==='coach'?pane:cabPane):mats[p.material];m.isPickable=false;m.receiveShadows=true;const list=sources.get(p.vehicle)??[];list.push(m);sources.set(p.vehicle,list);}
+  m.material=p.material==='glass'?(p.vehicle==='coach'?pane:cabPane):p.material==='tail'&&p.vehicle==='loco'?unlit:mats[p.material];m.isPickable=false;m.receiveShadows=true;const list=sources.get(p.vehicle)??[];list.push(m);sources.set(p.vehicle,list);}
  // A soft shade beneath each vehicle, where little daylight reaches.
  const S=32,px=new Uint8Array(S*S*4);for(let y=0;y<S;y++)for(let x=0;x<S;x++){const u=1-Math.abs(x/(S-1)*2-1),v=1-Math.abs(y/(S-1)*2-1),e=(t:number)=>{const q=Math.min(1,t);return q*q*(3-2*q);};px[(y*S+x)*4+3]=Math.round(205*e(u*1.7)*e(v*14));}
  const soft=look(scene,air,'shade under train','solid',{color:'#000000'}),mask=RawTexture.CreateRGBATexture(px,S,S,scene,false,false,Texture.BILINEAR_SAMPLINGMODE);mask.hasAlpha=true;mask.wrapU=mask.wrapV=Texture.CLAMP_ADDRESSMODE;soft.opacityTexture=mask;soft.disableDepthWrite=true;
  const casters:AbstractMesh[]=[],solid=/blue|cream|roof|under|steel/;
- function fit(vehicle:string,group:TransformNode,length:number){
+ function fit(vehicle:string,group:TransformNode,length:number,last=false){
   for(const old of group.getChildMeshes())old.dispose();
-  for(const source of sources.get(vehicle)??[]){let m:AbstractMesh=source;if(vehicle==='coach'){source.isVisible=false;m=source.createInstance(source.name);}m.parent=group;m.isPickable=false;if(solid.test(source.name))casters.push(m);}
+  for(const source of sources.get(vehicle)??[]){if(vehicle==='coach'&&source.name.endsWith('tail')){source.isVisible=false;if(!last)continue;} // red lamps mark the end of the train
+   let m:AbstractMesh=source;if(vehicle==='coach'){source.isVisible=false;m=source.createInstance(source.name);}m.parent=group;m.isPickable=false;if(solid.test(source.name))casters.push(m);}
   const shade=MeshBuilder.CreateGround('shade under train',{width:4.4,height:length},scene);shade.parent=group;shade.position.y=-.08;shade.material=soft;shade.isPickable=false;
  }
  const at=(group:TransformNode,offset:number)=>{const have=train.alignment.find(a=>a.group===group);if(have)have.offset=offset;else train.alignment.push({group,offset});};
- fit('loco',train.locomotiveExterior,20.4);at(train.locomotiveExterior,HEAD);at(train.cab,HEAD);fit('coach',train.exterior,PITCH);
+ fit('loco',train.locomotiveExterior,20.4);at(train.locomotiveExterior,HEAD);at(train.cab,HEAD);fit('coach',train.exterior,PITCH,coaches===1);
  for(const a of [...train.alignment])if(a.group.name==='carriage'){a.group.dispose();train.alignment.splice(train.alignment.indexOf(a),1);}
- for(let k=1;k<coaches;k++){const g=new TransformNode('carriage',scene);g.parent=train.root;fit('coach',g,PITCH);at(g,-k*PITCH);}
+ for(let k=1;k<coaches;k++){const g=new TransformNode('carriage',scene);g.parent=train.root;fit('coach',g,PITCH,k===coaches-1);at(g,-k*PITCH);}
  return {casters,/** Lit windows after dark: warm in the coaches, dim in the cab. */light(dusk:number){pane.emissiveColor=new Color3(1,.62,.27).scale(dusk*.62);cabPane.emissiveColor=new Color3(1,.62,.3).scale(dusk*.3);mats.lamp.emissiveColor=new Color3(1,.92,.74).scale(.25+2.4*dusk);mats.tail.emissiveColor=new Color3(1.6,.05,.03).scale(dusk);}};
 }
