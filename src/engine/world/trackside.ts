@@ -114,7 +114,7 @@ export function createTrackside(scene:Scene,root:TransformNode,land:Land,mats:{s
   const wd=new VertexData();wd.positions=wp;wd.normals=wn;wd.indices=wi;show(wires,wd);
   for(const m of [...sources.values(),...lens.map(l=>l.m),road,wires,...(print?[print]:[])])place(m,o.x,o.z,o.y);
  }
- return {shadow,items:()=>shown,/** `nose` is the front of the train, which signals react to. */update(meters:number,nose:number,place:(m:TransformNode,x:number,z:number,y?:number)=>void){
+ return {shadow,lens,items:()=>shown,/** `nose` is the front of the train, which signals react to. */update(meters:number,nose:number,place:(m:TransformNode,x:number,z:number,y?:number)=>void){
   const at=Math.round(meters/120),s=`${at} ${Math.floor((nose-330)/SIGNALS)}`;if(s===state)return;state=s;if(at!==last){last=at;rebuild(meters,place);}lights(nose);
  },light(dusk:number){const k=1.6+1.6*dusk;mats.lens.green.emissiveColor=new Color3(.05,1,.42).scale(k);mats.lens.yellow.emissiveColor=new Color3(1,.62,.04).scale(k);mats.lens.red.emissiveColor=new Color3(1,.05,.03).scale(k);}};
 }

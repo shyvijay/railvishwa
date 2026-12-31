@@ -21,13 +21,13 @@ export default function Journey(){
  const canvas=useRef<HTMLCanvasElement>(null),sim=useRef<Sim|null>(null),viewer=useRef<HTMLDivElement>(null),sound=useRef<Sound|null>(null);
  const [audible,setAudible]=useState(false);
  const [clock,setClock]=useState<Clock>({mode:'now'}),[time,setTime]=useState<number|null>(null);
- const [view,setView]=useState<View>('passenger'),[light,setLight]=useState<Light>('auto'),[telephoto,setTelephoto]=useState(false),[quality,setQuality]=useState<Quality>('low'),[backend,setBackend]=useState('Loading engine'),[error,setError]=useState('');
- const state=useRef({clock,view,light,telephoto});state.current={clock,view,light,telephoto};
+ const [view,setView]=useState<View>('passenger'),[light,setLight]=useState<Light>('auto'),[telephoto,setTelephoto]=useState(false),[fog,setFog]=useState(false),[quality,setQuality]=useState<Quality>('low'),[backend,setBackend]=useState('Loading engine'),[error,setError]=useState('');
+ const state=useRef({clock,view,light,telephoto,fog});state.current={clock,view,light,telephoto,fog};
  // Status keeps its own timer, so it still works when 3D is unavailable.
  useEffect(()=>{const tick=()=>setTime(readClock(state.current.clock,Date.now()));tick();const id=setInterval(tick,250);return()=>clearInterval(id);},[clock]);
  useEffect(()=>{let cancelled=false;let stopResize=()=>{};setBackend('Loading engine');setError('');
   import('../engine/scene').then(async({createSimulation})=>{if(cancelled||!canvas.current)return;
-   const s=await createSimulation(canvas.current,quality);if(cancelled){s.dispose();return;}sim.current=s;setBackend(s.backend);s.setView(state.current.view);s.setTelephoto(state.current.telephoto);
+   const s=await createSimulation(canvas.current,quality);if(cancelled){s.dispose();return;}sim.current=s;setBackend(s.backend);s.setView(state.current.view);s.setTelephoto(state.current.telephoto);s.setFog(state.current.fog);
    let last=performance.now(),elapsed=0,lit=-1e9,sun:Sun=PRESET.day,choice:Light|null=null;
    const resize=()=>s.engine.resize();const observer=new ResizeObserver(resize);observer.observe(canvas.current);stopResize=()=>observer.disconnect();
    s.engine.runRenderLoop(()=>{const now=performance.now(),dt=Math.min(.12,(now-last)/1000);last=now;
@@ -40,6 +40,7 @@ export default function Journey(){
   return()=>{cancelled=true;stopResize();sim.current?.dispose();sim.current=null;};
  },[quality]);
  useEffect(()=>{sim.current?.setView(view);sim.current?.setTelephoto(telephoto);},[view,telephoto]);
+ useEffect(()=>{sim.current?.setFog(fog);},[fog]);
  // Sound keeps its own timer too, and starts only when the listener asks for it.
  useEffect(()=>{if(!audible)return;const s=sound.current??=createSound();s.start();let last=performance.now();
   const id=setInterval(()=>{const now=performance.now(),dt=Math.min(.3,(now-last)/1000);last=now;const v=state.current,t=readClock(v.clock,Date.now()),st=statusAt(t),moving=v.clock.mode==='now'||(v.clock.playing&&t<END);
@@ -65,9 +66,9 @@ export default function Journey(){
  {error&&<div className="error"><strong>3D view unavailable</strong><p>The status still works. For the view, try a browser with WebGL2.</p><button onClick={()=>window.location.reload()}>Retry</button></div>}
  {backend==='Loading engine'&&!error&&<div className="loading">Loading the view…</div>}
  {time!==null&&<Hud view={view} status={status} time={t}/>}
- <span className="simulated">{now?'Simulated view, timetable estimate':'Simulated view, replay'}</span>
+ <span className="simulated">{now?'Simulated view, timetable estimate':'Simulated view, replay'}{fog&&', fog added for effect'}</span>
  </div>
- <div className="controls"><div className="camera-group" role="group" aria-label="View from">{views.map(v=><button key={v.id} aria-pressed={view===v.id} onClick={()=>setView(v.id)} className={view===v.id?'active':''}><span aria-hidden>{v.symbol}</span> {v.label}</button>)}</div><div className="settings"><button aria-pressed={audible} className={audible?'active':''} onClick={()=>setAudible(!audible)}>{audible?'Sound on':'Sound off'}</button>{audible&&view==='locomotive'&&<button onClick={()=>sound.current?.horn()}>Horn</button>}<label className="quality">Light <select value={light} onChange={e=>setLight(e.target.value as Light)}><option value="auto">Time of day</option><option value="day">Day</option><option value="sunset">Golden hour</option><option value="blue">Blue hour</option><option value="night">Night</option></select></label>{view==='aerial'&&<button aria-pressed={telephoto} className={telephoto?'active':''} onClick={()=>setTelephoto(!telephoto)}>Telephoto</button>}<label className="quality">Graphics <select value={quality} onChange={e=>setQuality(e.target.value as Quality)}><option value="low">Balanced</option><option value="high">Cinematic</option></select></label></div></div>
+ <div className="controls"><div className="camera-group" role="group" aria-label="View from">{views.map(v=><button key={v.id} aria-pressed={view===v.id} onClick={()=>setView(v.id)} className={view===v.id?'active':''}><span aria-hidden>{v.symbol}</span> {v.label}</button>)}</div><div className="settings"><button aria-pressed={audible} className={audible?'active':''} onClick={()=>setAudible(!audible)}>{audible?'Sound on':'Sound off'}</button>{audible&&view==='locomotive'&&<button onClick={()=>sound.current?.horn()}>Horn</button>}<label className="quality">Light <select value={light} onChange={e=>setLight(e.target.value as Light)}><option value="auto">Time of day</option><option value="day">Day</option><option value="sunset">Golden hour</option><option value="blue">Blue hour</option><option value="night">Night</option></select></label><button aria-pressed={fog} className={fog?'active':''} onClick={()=>setFog(!fog)} title="A visual effect, not the real weather">Fog</button>{view==='aerial'&&<button aria-pressed={telephoto} className={telephoto?'active':''} onClick={()=>setTelephoto(!telephoto)}>Telephoto</button>}<label className="quality">Graphics <select value={quality} onChange={e=>setQuality(e.target.value as Quality)}><option value="low">Balanced</option><option value="high">Cinematic</option></select></label></div></div>
  </section>
  {!now&&<section className="playback" aria-label="Replay controls"><button className="play" onClick={()=>ride(t>=END?START:t,rate,!playing)} aria-label={playing?'Pause replay':'Play replay'}>{playing?'Ⅱ':'▶'}</button><div className="slider-wrap"><label htmlFor="seek">Replay time <span>{clockText(t)}</span></label><input id="seek" type="range" min={START} max={END} step="10" value={t} aria-valuetext={clockText(t)} onChange={e=>ride(Number(e.target.value),rate,clock.playing)}/></div><div className="rate" role="group" aria-label="Replay speed">{[1,2,5,10].map(r=><button key={r} aria-pressed={rate===r} className={rate===r?'active':''} onClick={()=>ride(t,r,playing)}>{r}×</button>)}</div></section>}
  </div>
