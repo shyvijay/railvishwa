@@ -5,6 +5,7 @@ import {gunzipSync} from 'node:zlib';
 import {NullEngine,Scene,Mesh} from '@babylonjs/core';
 import {poseAtKm,poseAtMeters,metersAtKm,line,withoutSpurs} from '../src/engine/railway/geography';
 import {createLand,unpackHeights,SECOND_TRACK} from '../src/engine/world/land';
+import {tunnelAt,bridgeAt} from '../src/engine/railway/structures';
 import {trackCount,lastTrack,extraPairs,pairOffset} from '../src/engine/world/corridor';
 import {tileData} from '../src/engine/world/terrain';
 import {computeSky} from '../src/engine/world/sky';
@@ -21,7 +22,8 @@ test('the line never doubles back, jumps or climbs like a road',()=>{
  assert.equal(withoutSpurs([{x:0,z:0},{x:0,z:100},{x:2,z:60},{x:0,z:200}]).length,3);
 });
 test('ground stays below both tracks and terminus tracks run on under the whole train',()=>{
- for(let km=0;km<=192;km+=.37)for(const back of [0,-70]){const p=poseAtMeters(metersAtKm(km)+back),c=Math.cos(p.heading),s=Math.sin(p.heading);
+ for(let km=0;km<=192;km+=.37)for(const back of [0,-70]){const at=metersAtKm(km)+back;if(tunnelAt(at)||bridgeAt(at))continue; // tests/structures.test.ts covers these
+  const p=poseAtMeters(at),c=Math.cos(p.heading),s=Math.sin(p.heading);
   for(const side of [-2,0,SECOND_TRACK,lastTrack(metersAtKm(km)+back),lastTrack(metersAtKm(km)+back)+2]){const h=land.height(p.x+c*side,p.z-s*side);assert.ok(h<p.y-.4&&h>p.y-1.2,`${h-p.y} at km ${km}`);}}
 });
 test('two tracks widen to six from Kalyan and eight at Dadar, and never cross',()=>{

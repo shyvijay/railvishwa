@@ -43,7 +43,7 @@ export default function Journey(){
  // Sound keeps its own timer too, and starts only when the listener asks for it.
  useEffect(()=>{if(!audible)return;const s=sound.current??=createSound();s.start();let last=performance.now();
   const id=setInterval(()=>{const now=performance.now(),dt=Math.min(.3,(now-last)/1000);last=now;const v=state.current,t=readClock(v.clock,Date.now()),st=statusAt(t),moving=v.clock.mode==='now'||(v.clock.playing&&t<END);
-   s.update(dt,{speed:st.speed,view:v.view,moving,passing:sim.current?.passing()??0,stopped:st.speed<.5,station:Math.max(0,1-Math.min(...route.points.map(p=>Math.abs(p.km-st.km)))/.35),urban:landscape(st.km)==='Urban corridor',night:sunAt(v.light,t,st.km).elevation<-3});},50);
+   s.update(dt,{speed:st.speed,view:v.view,moving,passing:sim.current?.passing()??0,...(sim.current?.around(st.km)??{tunnel:0,bridge:0}),stopped:st.speed<.5,station:Math.max(0,1-Math.min(...route.points.map(p=>Math.abs(p.km-st.km)))/.35),urban:landscape(st.km)==='Urban corridor',night:sunAt(v.light,t,st.km).elevation<-3});},50);
   const hide=()=>{if(document.hidden)s.stop();else s.start();};document.addEventListener('visibilitychange',hide);
   return()=>{clearInterval(id);document.removeEventListener('visibilitychange',hide);s.stop();};},[audible]);
  useEffect(()=>()=>{sound.current?.dispose();sound.current=null;},[]);

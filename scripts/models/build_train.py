@@ -13,6 +13,7 @@ MATS = ['blue', 'cream', 'roof', 'rubber', 'glass', 'steel', 'under', 'lamp', 't
         'panel', 'trim', 'cloth', 'cover', 'floor', 'light', 'black', 'chrome', 'dials', 'screen', 'green', 'amber', 'bag', 'clear',
         'skin', 'hair', 'top', 'bottom', 'livery', 'sand', 'grey', 'louvre']
 random.seed(12124)
+LIGHT = False      # trains seen only in passing are built from the same parts with far fewer facets
 
 class Part:
     def __init__(s): s.bm = bmesh.new(); s.uv = s.bm.loops.layers.uv.new('UVMap')
@@ -29,14 +30,15 @@ class Part:
         other.free()
     def box(s, mat, size, at, bevel=.0, rot=None, seg=1):
         b = bmesh.new(); bmesh.ops.create_cube(b, size=1); b.transform(Matrix.Diagonal((*size, 1)))
-        if bevel: bmesh.ops.bevel(b, geom=b.edges[:], offset=min(bevel, min(size) * .45), segments=seg, affect='EDGES', profile=.5)
+        if bevel and not LIGHT: bmesh.ops.bevel(b, geom=b.edges[:], offset=min(bevel, min(size) * .45), segments=seg, affect='EDGES', profile=.5)
         s.add(b, Matrix.Translation(at) @ (rot.to_4x4() if rot else Matrix()), mat)
     def rod(s, mat, a, b, r, n=6):
-        a, b = Vector(a), Vector(b); d = b - a; c = bmesh.new()
+        a, b = Vector(a), Vector(b); d = b - a; c = bmesh.new(); n = 3 if LIGHT else n
         bmesh.ops.create_cone(c, cap_ends=True, segments=n, radius1=r, radius2=r, depth=d.length)
         s.add(c, Matrix.Translation((a + b) / 2) @ d.to_track_quat('Z', 'Y').to_matrix().to_4x4(), mat)
     def lathe(s, mat, profile, at, axis='X', n=20):
         """profile: (radius, along) pairs."""
+        if LIGHT: n = max(6, n // 2)
         c = bmesh.new(); rings = [[c.verts.new((r * math.cos(2 * math.pi * k / n), r * math.sin(2 * math.pi * k / n), h)) for k in range(n)] for r, h in profile]
         for p, q in zip(rings, rings[1:]):
             for k in range(n): c.faces.new((p[k], p[(k + 1) % n], q[(k + 1) % n], q[k]))
@@ -49,6 +51,7 @@ class Part:
         bmesh.ops.translate(c, vec=(0, 0, thick), verts=[v for v in r['geom'] if isinstance(v, bmesh.types.BMVert)]); bmesh.ops.recalc_face_normals(c, faces=c.faces); s.add(c, matrix, mat)
     def window(s, w, h, matrix, r=.09, frame=.045, mat='glass', ring='rubber', proud=.012, seg=4):
         """Rubber surround with a glazed panel set slightly back inside it. Local z points outwards."""
+        if LIGHT: seg = 1
         out, inn = rounded(w, h, r, seg), rounded(w - 2 * frame, h - 2 * frame, max(.01, r - frame), seg); c = bmesh.new(); n = len(out)
         def loop(pts, z): return [c.verts.new((x, y, z)) for x, y in pts]
         a, b, d, e = loop(out, -.01), loop(out, proud), loop(inn, proud), loop(inn, proud - .010)
@@ -71,6 +74,7 @@ def frame_at(origin, normal, up=(0, 0, 1)):
 def side(sx, x, y, z): return frame_at((sx * x, y, z), (sx, 0, 0))
 
 def spring(p, at, r, h, turns=5):
+    if LIGHT: return p.box('under', (r * 1.8, r * 1.8, h), (at[0], at[1], at[2] + h / 2))
     n = turns * 7; pts = [Vector((at[0] + r * math.cos(k / 7 * 2 * math.pi), at[1] + r * math.sin(k / 7 * 2 * math.pi), at[2] + h * k / n)) for k in range(n + 1)]
     c = bmesh.new(); rings = []
     for k, q in enumerate(pts):
@@ -173,7 +177,7 @@ def loco():
         face = lambda x, z: (x, e * (L - (.16 + (z - 2.25) * .4138) + .10 * (1 - (x / 1.3) ** 2) + .004), z); nrm = (0, e * slope.y, slope.z)
         for x in (-.64, .64):
             yaw = Matrix.Rotation(-e * x * .125, 3, 'Z'); m = frame_at(face(x, 2.70), yaw @ Vector(nrm)); p.window(1.18, .82, m, .13, .055, ring='steel', proud=.03)
-            for k in range(13): d = -.48 + k * .08; p.rod('rubber', m @ Vector((d, -.36, .062)), m @ Vector((d, .36, .062)), .0085, 4)   # stone guard
+            for k in range(0 if LIGHT else 13): d = -.48 + k * .08; p.rod('rubber', m @ Vector((d, -.36, .062)), m @ Vector((d, .36, .062)), .0085, 4)   # stone guard
             for d in (-.30, 0, .30): p.rod('rubber', m @ Vector((-.56, d, .070)), m @ Vector((.56, d, .070)), .012, 4)
             for d in (-.56, .56): p.rod('rubber', m @ Vector((d, -.33, .070)), m @ Vector((d, .33, .070)), .013, 5); [p.rod('steel', m @ Vector((d, g, .0)), m @ Vector((d * 1.06, g, .075)), .014, 5) for g in (-.30, .30)]
         # red visor and cheeks that shade the windscreens
@@ -218,7 +222,7 @@ def loco():
     for s in (-1, 1):                                                   # machine-room louvres and portholes
         for k in range(10):                                              # recessed filter panels, a darker red
             y = (k - 4.5) * 1.30; p.box('louvre', (.02, .86, .92), (s * 1.548, y, 2.28), .008)
-            for q in range(8): p.box('louvre', (.035, .80, .03), (s * 1.558, y, 1.90 + q * .108), rot=Matrix.Rotation(s * .6, 3, 'Y'))
+            for q in range(0 if LIGHT else 8): p.box('louvre', (.035, .80, .03), (s * 1.558, y, 1.90 + q * .108), rot=Matrix.Rotation(s * .6, 3, 'Y'))
             for a in (-.45, .45): p.box('livery', (.045, .05, 1.0), (s * 1.556, y + a, 2.28), .008)
             for z in (1.80, 2.76): p.box('livery', (.045, .90, .05), (s * 1.556, y, z), .008)
         for k in range(6): p.window(.62, .25, side(s, 1.547, (k - 2.5) * 2.4, 2.98), .07, .04, ring='cream')
@@ -233,7 +237,7 @@ def loco():
     top = 3.60
     for y, w in ((-1.9, 2.3), (1.0, 2.6)):
         p.box('roof', (1.7, w, .18), (0, y, top + .08), .05)
-        for k in range(int(w / .16)): p.box('rubber', (1.3, .045, .012), (0, y - w / 2 + .14 + k * .16, top + .176))
+        for k in range(0 if LIGHT else int(w / .16)): p.box('rubber', (1.3, .045, .012), (0, y - w / 2 + .14 + k * .16, top + .176))
     def insulator(x, y, z, h):
         q = [(.045, 0)]
         for k in range(4): q += [(.05, h * (k + .15) / 4), (.095, h * (k + .4) / 4), (.05, h * (k + .75) / 4)]
@@ -572,6 +576,44 @@ def walkbody():
 def walkleg(): p = Part(); leg(p, 0, 0); return p
 def walkarm(): p = Part(); arm(p, 'short', ((0, 0, 1.385), (0, -.02, 1.12), (0, .09, .90)), 1); return p
 
+def light(make):
+    def build():
+        global LIGHT
+        LIGHT = True
+        try: return make()
+        finally: LIGHT = False
+    return build
+def icf():
+    """Blue coach of the older kind, with barred open windows."""
+    p = Part(); H = 10.65
+    half = [(1.52, .82, 'blue'), (1.62, 1.0, 'blue'), (1.62, 1.86, 'cream'), (1.62, 2.86, 'blue'), (1.61, 3.10, 'roof'), (1.50, 3.34, 'roof'), (1.18, 3.60, 'roof'), (.62, 3.77, 'roof'), (0, 3.82, 'roof')]
+    prof = [(-x, z) for x, z, _ in half] + [(x, z) for x, z, _ in half[-2::-1]]; left = [m for *_, m in half[:-1]]; sweep_body(p, prof, left + left[::-1], 0, [-H + 2 * H * k / 8 for k in range(9)])
+    for s in (-1, 1):
+        for k in range(12):
+            y = (k - 5.5) * 1.42; p.window(.92, .72, side(s, 1.622, y, 2.36), .06, .045, ring='steel')
+            for q in (-.17, 0, .17): p.box('steel', (.012, .84, .014), (s * 1.638, y, 2.36 + q))
+        for e in (-1, 1):
+            y = e * 9.75; p.box('rubber', (.02, .04, 2.0), (s * 1.622, y - .42, 1.98)); p.box('rubber', (.02, .04, 2.0), (s * 1.622, y + .42, 1.98)); p.window(.44, .60, side(s, 1.624, y, 2.46), .06, .04)
+            for a in (-.52, .52): p.rod('steel', (s * 1.68, y + a, 1.3), (s * 1.68, y + a, 2.4), .018)
+            for k in range(2): p.box('steel', (.22, .7, .03), (s * 1.46, y, .72 - k * .22))
+        for y, w in ((-2.6, 2.2), (.6, 1.6), (3.0, 1.4)): p.box('under', (.6, w, .5), (s * 1.08, y, .54))
+        p.box('under', (.10, 2 * H - .3, .18), (s * 1.44, 0, .82))
+    for y in range(-9, 10, 3): p.lathe('roof', [(.20, 0), (.22, .06), (.12, .13)], (0, y, 3.80), 'Z', 14)
+    for e in (-1, 1): bogie(p, e * 7.2, (-1.45, 1.45), .915, .40); p.box('rubber', (1.4, .30, 2.2), (0, e * (H + .12), 2.05))
+    return p
+def boxn():
+    """Open wagon heaped with coal."""
+    p = Part(); H = 4.95; p.box('louvre', (3.10, 2 * H, 2.05), (0, 0, 2.02)); p.box('under', (2.4, 2 * H - .2, .22), (0, 0, .90))
+    for s in (-1, 1):
+        p.box('louvre', (.12, 2 * H + .06, .12), (s * 1.55, 0, 3.02)); p.box('louvre', (.12, 2 * H + .06, .14), (s * 1.55, 0, 1.05))
+        for k in range(9): p.box('louvre', (.10, .13, 1.95), (s * 1.58, (k - 4) * 1.21, 2.02))
+    for e in (-1, 1):
+        bogie(p, e * 3.25, (-1.0, 1.0), 1.0, .42); p.box('steel', (.26, .5, .26), (0, e * (H + .2), .90)); [p.box('louvre', (.12, .10, 1.95), (x, e * (H + .03), 2.02)) for x in (-1.0, 0, 1.0)]
+    rnd = random.Random(5); nx, ny = 5, 12; c = bmesh.new(); g = [[c.verts.new((-1.48 + 2.96 * i / nx, -H + .08 + (2 * H - .16) * j / ny, 2.98 if i in (0, nx) or j in (0, ny) else 3.16 + .28 * rnd.random())) for i in range(nx + 1)] for j in range(ny + 1)]
+    for a, b in zip(g, g[1:]):
+        for i in range(nx): c.faces.new((a[i], a[i + 1], b[i + 1], b[i]))
+    p.add(c, None, 'black'); return p
+
 def finish(p, name):
     bmesh.ops.triangulate(p.bm, faces=[f for f in p.bm.faces if len(f.verts) > 4]); me = bpy.data.meshes.new(name); p.bm.to_mesh(me); p.bm.free()
     for m in MATS: me.materials.append(bpy.data.materials.get(m) or bpy.data.materials.new(m))
@@ -604,7 +646,7 @@ def shade(o, room=False):
 
 def main():
     bpy.ops.wm.read_factory_settings(use_empty=True); objs = []
-    for name, make in (('coach', coach), ('loco', loco), ('saloon', saloon), ('seat', seat), ('cab', cab), ('emu', emu), ('emufront', lambda: emu(True)), ('emupanto', emupanto),
+    for name, make in (('coach', coach), ('loco', loco), ('saloon', saloon), ('seat', seat), ('cab', cab), ('emu', emu), ('emufront', lambda: emu(True)), ('emupanto', emupanto), ('passloco', light(loco)), ('passcoach', light(icf)), ('passwagon', light(boxn)),
                        ('personman', man), ('personstudent', student), ('personsaree', saree), ('personkurta', kurta), ('personsitting', sitting), ('personsittingwoman', lambda: sitting(True)), ('personfar', distant), ('walkbody', walkbody), ('walkleg', walkleg), ('walkarm', walkarm)): o = finish(make(), name); shade(o, name in ('saloon', 'cab')); objs.append(o); print(name, sum(len(f.vertices) - 2 for f in o.data.polygons), 'triangles')
     if 'saloon' in sys.argv or 'cab' in sys.argv: return inside(objs, sys.argv[-1])
     if 'preview' in sys.argv: return preview(objs)
@@ -623,6 +665,9 @@ def preview(objs):
         for o in objs: o.hide_render = not o.name.startswith('emu')
     objs[0].location.y = -22.6; s = bpy.context.scene; s.render.engine = 'CYCLES'; s.cycles.samples = 5; s.cycles.use_denoising = False; s.render.resolution_x, s.render.resolution_y = 1100, 560
     w = bpy.data.worlds.new('w'); s.world = w; w.use_nodes = True; w.node_tree.nodes['Background'].inputs[0].default_value = (.55, .68, .9, 1); sun = bpy.data.objects.new('s', bpy.data.lights.new('s', 'SUN')); sun.data.energy = 3; sun.rotation_euler = (.7, .5, .4); s.collection.objects.link(sun)
+    if 'pass' in sys.argv:
+        for o in objs: o.hide_render = not o.name.startswith('pass')
+        by['passcoach'].location.y = -21.5; by['passwagon'].location = (-5, 2, 0)
     if 'people' in sys.argv:
         for o in objs: o.hide_render = not o.name.startswith('person')
         for k, n in enumerate(('personsittingwoman', 'personfar', 'personsaree', 'personkurta', 'personsitting')): by[n].location = ((k - 2) * .85, 0, RAIL); by[n].rotation_euler = (0, 0, (.5, 2.6, .3, -.5, .7)[k])

@@ -1,6 +1,7 @@
 import {poseAtMeters,line,geoSegments,metersAtKm,kmAtMeters} from '../railway/geography';
 import {route} from '../railway/route';
 import {STATION_HALF,outside} from './corridor';
+import {tunnelAt,bridgeAt,gapAt,coverAt} from '../railway/structures';
 import {clamp,mix,smooth,fbm,noise} from './noise';
 // Heights for the whole route. Bhor Ghat comes from the packed relief; elsewhere the ground
 // follows the line's elevation and gains generated hills with distance.
@@ -52,10 +53,15 @@ export function createLand(ghats?:Float32Array){
   const p=nearest(x,z);if(p.d<190){
    // Rail formation: level bed, earth slopes for banks and cuttings, then natural ground.
    const wide=1-smooth(STATION_HALF,STATION_HALF+60,Math.min(...stationMeters.map(s=>Math.abs(s.m-p.m)))),bed=p.y-.55,e=Math.max(0,outside(p.side,p.m)-3.05-wide*11-Math.min(coarse,70)*1.45);
-   h=mix(h,bed,1-smooth(0,95,e));h=clamp(h,bed-e*.62,bed+e*.75);
+   const natural=h;h=mix(h,bed,1-smooth(0,95,e));h=clamp(h,bed-e*.62,bed+e*.75);
+   const t=tunnelAt(p.m),b=t?undefined:bridgeAt(p.m);
+   if(t)h=mix(h,Math.max(natural,bed+12+Math.min(26,Math.max(0,Math.min(p.m-t.from,t.to-p.m)-8)*.45)-Math.max(0,e-6)*.42),coverAt(t,p.m,coarse)); // the hill closes over the line
+   else if(b){const g=gapAt(b,p.m),floor=bed-b.depth*g+(b.water?0:Math.max(0,e-20)*.10);h=mix(h,Math.min(natural,floor),smooth(0,.12,g)*(1-(b.water?smooth(95,170,e):0)));}
   }
   return h;
  }
+ /** Places where nothing grows or stands: bridges, and creeks below them. */
+ const wet=(p:Near)=>p.d<190&&!!bridgeAt(p.m,4)&&(p.d<20||!!bridgeAt(p.m,4)!.water);
  /** 0 to 1: how built-up a place is. */
  function town(x:number,z:number,p:Near){
   const d=Number.isFinite(p.d)?p.d:field(away,x,z);if(d>2600)return 0;let m=p.m;
@@ -64,7 +70,7 @@ export function createLand(ghats?:Float32Array){
   return v*(1-smooth(200+1500*v,700+1900*v,d))*smooth(-.55,-.1,noise(x/420,z/420,51));
  }
  const forest=(x:number,z:number,h:number)=>smooth(-.16,.3,fbm(x/640,z/640,3,61)+(ghats&&Math.abs(x-CX)<HALF&&Math.abs(z-CZ)<HALF?.2:-.12)-smooth(420,700,h)*.12);
- return {height,nearest,town,forest,hasRelief:!!ghats};
+ return {wet,height,nearest,town,forest,hasRelief:!!ghats};
 }
 export type Land=ReturnType<typeof createLand>;
 export {kmAtMeters};
