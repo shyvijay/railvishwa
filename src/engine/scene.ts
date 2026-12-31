@@ -84,7 +84,7 @@ export async function createSimulation(canvas:HTMLCanvasElement,quality:Quality)
   up=sky.up.map((v,c)=>(v*2.1+(sky.up[0]+sky.up[1]+sky.up[2])*.28)*tint[c]*gain+floor[c]*3.2);direct=sky.sun.map(v=>v*gain);const down=sky.down.map((v,c)=>v*1.7*tint[c]*gain+floor[c]*1.5);
   ambient.diffuse=new Color3(up[0],up[1],up[2]);ambient.groundColor=new Color3(down[0],down[1],down[2]);sun.diffuse=new Color3(direct[0],direct[1],direct[2]);sun.specular=sun.diffuse;
   const dusk=1-smooth(-3,5,elevation);air.sunR=direct[0];air.sunG=direct[1];air.sunB=direct[2];air.lamps=dusk;evening=dusk;dark=-1;air.emit=mix(.35,1.25,night);air.mist=mix(.00005,.00013,1-smooth(4,30,elevation));
-  world.lamp.emissiveColor=lampColour(1.7*dusk,1);world.paving.emissiveColor=lampColour(.16*dusk,1);people?.light(dusk);for(const m of lamps)m.emissiveColor=lampColour(mix(.9,2.6,dusk),1);
+  world.lamp.emissiveColor=lampColour(1.7*dusk,1);world.paving.emissiveColor=lampColour(.16*dusk,1);people?.light(dusk);world.trackside.light(dusk);for(const m of lamps)m.emissiveColor=lampColour(mix(.9,2.6,dusk),1);
   // The coach's own warm lights take over as daylight fades.
   for(const {m,c} of inside){const g=mix(.11,.17,dusk),w=[1,mix(.98,.80,dusk),mix(.94,.55,dusk)],d=m.diffuseTexture?new Color3(w[0],w[1],w[2]):new Color3(c.r,c.g*w[1],c.b*w[2]);m.emissiveColor=d.scale(g);}
   skyMat.setVector4('uCloud',{x:up[0],y:up[1],z:up[2],w:Math.cos(elevation*Math.PI/180)} as never);skyMat.setFloat('uStars',night);shown=elevation;
@@ -120,6 +120,6 @@ export async function createSimulation(canvas:HTMLCanvasElement,quality:Quality)
   const a=light.azimuth*Math.PI/180,e=light.elevation*Math.PI/180,sx=Math.sin(a)*air.cos-Math.cos(a)*air.sin,sz=Math.sin(a)*air.sin+Math.cos(a)*air.cos,low_=Math.max(e,.02);
   air.sunX=sx;air.sunZ=sz;air.time=performance.now()/1000;sun.direction.set(-sx*Math.cos(low_),-Math.sin(low_),-sz*Math.cos(low_));sun.setEnabled(light.elevation>-1);
   skyMat.setVector3('eye',camera.position);skyMat.setVector4('uSunA',{x:sx,y:sz,z:air.y,w:Math.sin(e)} as never);skyMat.setVector4('uSunC',{x:air.sunR,y:air.sunG,z:air.sunB,w:0} as never);skyMat.setVector4('uTurn',{x:air.cos,y:air.sin,z:air.x*.0004,w:air.z*.0004} as never);skyMat.setFloat('uTime',air.time);
-  list.renderList=[...fixed,...world.plants.shadow,...world.places.shadow,...world.works.shadow,...(passing?.shadow??[]),...(traffic?.shadow??[]),...(people?.shadow??[])].filter(m=>m.isEnabled());
+  list.renderList=[...fixed,...world.plants.shadow,...world.places.shadow,...world.works.shadow,...world.trackside.shadow,...(passing?.shadow??[]),...(traffic?.shadow??[]),...(people?.shadow??[])].filter(m=>m.isEnabled());
  },dispose(){scene.dispose();engine.dispose();}};
 }

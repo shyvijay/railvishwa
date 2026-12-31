@@ -22,14 +22,14 @@ function builder(o:Origin){
 export const BORE={middle:SECOND_TRACK/2,half:5.45,spring:3,rise:4.6};
 export function bore(grow=0,steps=14):[number,number][]{const {middle,half,spring,rise}=BORE,out:[number,number][]=[[middle-half-grow,-1]];for(let k=0;k<=steps;k++){const a=Math.PI*(1-k/steps);out.push([middle+Math.cos(a)*(half+grow),spring+Math.sin(a)*(rise+grow)]);}out.push([middle+half+grow,-1]);return out;}
 function tunnel(t:Span,o:Origin,low:boolean){
- const inside=sweep(t.from,t.to,low?8:5,bore(0,low?10:16).reverse(),o,.12),stone=builder(o),trim=builder(o),lamps=builder(o),L=Math.min(34,(t.to-t.from)/2),M=BORE.middle,W=11.6,H=10.4;
+ const inside=sweep(t.from,t.to,low?8:5,bore(0,low?10:16).reverse(),o,.26),stone=builder(o),trim=builder(o),lamps=builder(o),L=Math.min(34,(t.to-t.from)/2),M=BORE.middle,W=11.6,H=10.4;
  // The first stretch behind each portal shows above the ground, so it needs an outside too.
  const shell=sweep(t.from+.3,t.from+L,6,bore(.9,10),o,.2).merge(sweep(t.to-L,t.to-.3,6,bore(.9,10),o,.2));
  for(const [m,dir] of [[t.from,-1],[t.to,1]] as const){
   const ring=bore(0,18),edge=ring.map(([s,y],i):[number,number]=>{const k=i/(ring.length-1);if(i===0)return [M-W,-1];if(i===ring.length-1)return [M+W,-1];return k<.25?[M-W,-1+(H+1)*k/.25]:k>.75?[M+W,-1+(H+1)*(1-k)/.25]:[M-W+2*W*(k-.25)/.5,H];}),f=m+dir*.5;
-  for(let i=0;i<ring.length-1;i++)stone.face([[f,...ring[i]],[f,...edge[i]],[f,...edge[i+1]],[f,...ring[i+1]]],[dir,0,0],.22);
-  for(const c of [-1,1])stone.face([[f,M+c*W,-1],[f,M+c*W,H],[m-dir*2.4,M+c*W,H],[m-dir*2.4,M+c*W,-1]],[0,c,0],.22);
-  stone.face([[f,M-W,H],[f,M+W,H],[m-dir*2.4,M+W,H],[m-dir*2.4,M-W,H]],[0,0,1],.22);
+  for(let i=0;i<ring.length-1;i++)stone.face([[f,...ring[i]],[f,...edge[i]],[f,...edge[i+1]],[f,...ring[i+1]]],[dir,0,0],.30);
+  for(const c of [-1,1])stone.face([[f,M+c*W,-1],[f,M+c*W,H],[m-dir*2.4,M+c*W,H],[m-dir*2.4,M+c*W,-1]],[0,c,0],.30);
+  stone.face([[f,M-W,H],[f,M+W,H],[m-dir*2.4,M+W,H],[m-dir*2.4,M-W,H]],[0,0,1],.30);
   // Dressed ring of arch stones, coping and corner piers.
   const outer=bore(.75,18),g=f+dir*.16;for(let i=0;i<ring.length-1;i++){trim.face([[g,...ring[i]],[g,...outer[i]],[g,...outer[i+1]],[g,...ring[i+1]]],[dir,0,0]);const mid=[(outer[i][0]+outer[i+1][0])/2-M,(outer[i][1]+outer[i+1][1])/2-2];trim.face([[f,...outer[i]],[g,...outer[i]],[g,...outer[i+1]],[f,...outer[i+1]]],[0,mid[0],mid[1]]);trim.face([[m-dir*.2,...ring[i]],[g,...ring[i]],[g,...ring[i+1]],[m-dir*.2,...ring[i+1]]],[0,-mid[0],-mid[1]]);}
   const a=Math.min(f,g+dir*.14),b=Math.max(f,g+dir*.14);trim.box(a,b,M-W-.25,M+W+.25,H-.75,H-.35);trim.box(Math.min(m-dir*.4,b),Math.max(m-dir*.4,b),M-W-.3,M+W+.3,H,H+.45);for(const c of [-1,1])trim.box(a,b,M+c*(W-.8)-.8,M+c*(W-.8)+.8,-1,H-.75);

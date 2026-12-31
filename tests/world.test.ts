@@ -1,3 +1,4 @@
+import {sweep} from '../src/engine/world/track';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -57,4 +58,7 @@ test('the world follows the train along the route without piling up meshes',()=>
   visit(69);assert.ok(scene.meshes.length<count*1.5,`${scene.meshes.length} after returning, ${count} before`);
   for(const view of ['passenger','locomotive','aerial'] as const){train.setView(view);assert.equal(train.interior.isEnabled(),view==='passenger');}
  }finally{scene.dispose();engine.dispose();}
+});
+test('the ballast pattern runs on evenly along every piece of track',()=>{
+ for(const from of [0,55200,57240,129600]){const d=sweep(from,from+120,4,[[0,0],[1,0]],{x:0,y:0,z:0},.5),v=(d.uvs as number[]).filter((_,i)=>i%4===1);v.forEach((x,i)=>{if(i)assert.ok(Math.abs(x-v[i-1]-2)<1e-6);});assert.ok(Math.abs(v[0]-from*.5-Math.round(v[0]-from*.5))<1e-6);}
 });

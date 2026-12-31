@@ -7,10 +7,10 @@ import {fill,type Spot} from './plants';
 const CHUNK=120;
 /** Sweeps a cross-section (pairs of [sideways, height]) along the line. */
 export function sweep(from:number,to:number,step:number,shape:[number,number][]|((m:number)=>[number,number][]),origin:{x:number;y:number;z:number},uvScale=.5,closed=false,sag?:(m:number)=>number){
- const cut=(m:number)=>typeof shape==='function'?shape(m):shape,first=cut(from),n=Math.max(1,Math.round((to-from)/step)),pos:number[]=[],nor:number[]=[],uv:number[]=[],idx:number[]=[],pairs=first.length-(closed?0:1);
+ const cut=(m:number)=>typeof shape==='function'?shape(m):shape,first=cut(from),n=Math.max(1,Math.round((to-from)/step)),pos:number[]=[],nor:number[]=[],uv:number[]=[],idx:number[]=[],pairs=first.length-(closed?0:1),start=((from*uvScale)%1+1)%1; // whole repeats are dropped, so the pattern never jumps inside a piece
  for(let i=0;i<=n;i++){const m=from+(to-from)*i/n,profile=cut(m),p=poseAtMeters(m),c=Math.cos(p.heading),s=Math.sin(p.heading),drop=sag?.(m)??0;let along=0;
   for(let k=0;k<pairs;k++){const a=profile[k],b=profile[(k+1)%profile.length],dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy)||1;
-   for(const [q,v] of [[a,along],[b,along+l]] as const){pos.push(p.x-origin.x+c*q[0],p.y-origin.y+q[1]+drop,p.z-origin.z-s*q[0]);nor.push(-dy/l*c,dx/l,dy/l*s);uv.push(v*uvScale,m*uvScale%1024);}along+=l;}
+   for(const [q,v] of [[a,along],[b,along+l]] as const){pos.push(p.x-origin.x+c*q[0],p.y-origin.y+q[1]+drop,p.z-origin.z-s*q[0]);nor.push(-dy/l*c,dx/l,dy/l*s);uv.push(v*uvScale,(m-from)*uvScale+start);}along+=l;}
  }
  const w=pairs*2;for(let i=0;i<n;i++)for(let k=0;k<w;k+=2){const a=i*w+k,b=a+w;idx.push(a,a+1,b,a+1,b+1,b);}
  const d=new VertexData();d.positions=pos;d.normals=nor;d.uvs=uv;d.indices=idx;return d;

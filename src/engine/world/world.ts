@@ -5,6 +5,7 @@ import {createTerrain} from './terrain';
 import {createPlants} from './plants';
 import {createTrack} from './track';
 import {createWorks} from './works';
+import {createTrackside} from './trackside';
 import {createPlaces} from './places';
 import {tunnels,LAMPS} from '../railway/structures';
 import {createAir,look} from './look';
@@ -20,15 +21,16 @@ export function createWorld(scene:Scene,low:boolean,heights?:Float32Array){
  const track=createTrack(scene,root,{sleeper:look(scene,air,'sleepers','solid',{color:'#a8a39a'}),ballast:look(scene,air,'ballast','stone',{map:stones}),rail:look(scene,air,'rail steel','gloss',{color:'#7d746c',spec:.45}),concrete,pole,wire:look(scene,air,'copper wire','solid',{color:'#3c342e'})},low);
  const masonry=masonryTexture(scene),tunnelLamp=look(scene,air,'tunnel lamp','solid',{color:'#ffffff'});tunnelLamp.emissiveColor=new Color3(1.0,.62,.28);
  const works=createWorks(scene,root,{lining:look(scene,air,'tunnel lining','solid',{map:masonry}),stone:look(scene,air,'masonry','solid',{map:masonry}),trim:look(scene,air,'dressed stone','solid',{color:'#9c9282'}),steel:look(scene,air,'bridge steel','paint',{color:'#5d6a6c',spec:.12}),water:look(scene,air,'creek','pane',{color:'#33433c',spec:.5}),lamp:tunnelLamp},low);
+ const lens=(name:string)=>look(scene,air,`signal ${name}`,'solid',{color:'#101010'}),trackside=createTrackside(scene,root,land,{solid:look(scene,air,'trackside paint','solid',{color:'#ffffff'}),road:look(scene,air,'crossing road','solid',{color:'#55534f'}),wire:look(scene,air,'power line','solid',{color:'#33383a',doubleSided:true}),lens:{green:lens('green'),yellow:lens('yellow'),red:lens('red')},print:t=>look(scene,air,'trackside print','solid',{map:t,alphaTest:true})},low);
  let yellow:ReturnType<typeof look>|undefined;
  const places=createPlaces(scene,root,land,{facade:look(scene,air,'facade','facade',{map:facadeTexture(scene)}),tiles:look(scene,air,'clay tiles','solid',{map:tileTexture(scene),doubleSided:true}),sheet:look(scene,air,'roof sheet','solid',{map:tileTexture(scene,[150,168,176]),doubleSided:true}),concrete,pole,paving,lamp,sign:(t:BaseTexture)=>t?look(scene,air,'station sign','solid',{map:t}):yellow??=look(scene,air,'platform edge','solid',{color:'#e0b92c'})},low);
  // Positions are kept relative to a nearby anchor: 32-bit floats lose centimetres at 60 km.
  let ax=0,ay=0,az=0,set=false;const placed=new Map<TransformNode,[number,number,number]>();
  const place=(m:TransformNode,x:number,z:number,y=0)=>{if(!placed.has(m))m.onDisposeObservable.addOnce(()=>placed.delete(m));placed.set(m,[x,y,z]);m.position.set(x-ax,y-ay,z-az);};
- return {root,place,works,air,land,terrain,plants,places,track,lamp,paving,update(km:number,budgetMs=5){
+ return {root,place,works,trackside,air,land,terrain,plants,places,track,lamp,paving,update(km:number,budgetMs=5){
   const meters=metersAtKm(km),o=poseAtMeters(meters);
   if(!set||Math.hypot(o.x-ax,o.z-az)>3000){set=true;ax=Math.round(o.x);ay=Math.round(o.y);az=Math.round(o.z);for(const [m,[x,y,z]] of placed)m.position.set(x-ax,y-ay,z-az);}
-  const left=terrain.update(o.x,o.z,budgetMs,place)+(track.update(meters,place),works.update(meters,place),places.update(o.x,o.z,meters,place))+plants.update(o.x,o.z,budgetMs,place);
+  const left=terrain.update(o.x,o.z,budgetMs,place)+(track.update(meters,place),works.update(meters,place),trackside.update(meters,meters+30,place),places.update(o.x,o.z,meters,place))+plants.update(o.x,o.z,budgetMs,place);
   const c=Math.cos(o.heading),s=Math.sin(o.heading),dx=ax-o.x,dz=az-o.z;root.position.set(dx*c-dz*s,ay-o.y-RAIL,dx*s+dz*c);root.rotation.y=-o.heading;
   air.x=o.x;air.y=o.y;air.z=o.z;air.cos=c;air.sin=s;
  // Where daylight ends, for the two nearest tunnels.
