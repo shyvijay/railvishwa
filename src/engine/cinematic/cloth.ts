@@ -1,5 +1,5 @@
 import {Mesh,Scene,TransformNode,VertexData,VertexBuffer} from '@babylonjs/core';
-import {mat} from '../terrain/materials';
+import {mat} from '../train/parts';
 export function createCurtain(scene:Scene,parent:TransformNode,animated:boolean){
  const cols=7,rows=10,positions:number[]=[],previous:number[]=[],indices:number[]=[],normals:number[]=[];
  const w=.25,h=1.04,dx=w/(cols-1),dy=h/(rows-1);

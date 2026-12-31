@@ -1,0 +1,33 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {gunzipSync} from 'node:zlib';
+import {NullEngine,Scene,Texture,TransformNode} from '@babylonjs/core';
+import {createTrain} from '../src/engine/train/coach';
+import {fitModel,readModel,HEAD,PITCH} from '../src/engine/train/model';
+import {createAir} from '../src/engine/world/look';
+const file=gunzipSync(fs.readFileSync(new URL('../public/models/train.glb.gz',import.meta.url)));
+const parts=readModel(file.buffer.slice(file.byteOffset,file.byteOffset+file.byteLength) as ArrayBuffer);
+function box(vehicle:string,only?:RegExp){const lo=[9e9,9e9,9e9],hi=[-9e9,-9e9,-9e9];for(const p of parts)if(p.vehicle===vehicle&&(!only||only.test(p.material)))p.positions.forEach((v,i)=>{lo[i%3]=Math.min(lo[i%3],v);hi[i%3]=Math.max(hi[i%3],v);});return {lo,hi};}
+test('the model stands on the rails, reaches the wire and stays light',()=>{
+ for(const v of ['loco','coach']){const {lo}=box(v,/steel/);assert.ok(lo[1]>0&&lo[1]<.05,`${v} wheels at ${lo[1]}`);}
+ const top=box('loco').hi[1];assert.ok(top>5.1&&top<5.2,`pantograph at ${top}`);
+ assert.ok(HEAD-box('loco').hi[2]>box('coach').hi[2]-.6);assert.ok(box('coach').hi[2]*2-PITCH<.6);
+ assert.ok(parts.reduce((n,p)=>n+p.indices.length/3,0)<70000);assert.ok(fs.statSync(new URL('../public/models/train.glb.gz',import.meta.url)).size<700000);
+});
+test('faces point outwards and lettering reads the right way round',()=>{
+ for(const p of parts){let good=0,all=0;for(let i=0;i<p.indices.length;i+=3){const [a,b,c]=[0,1,2].map(k=>{const q=p.indices[i+k]*3;return [p.positions[q],p.positions[q+1],p.positions[q+2]];});
+  const u=b.map((v,k)=>v-a[k]),w=c.map((v,k)=>v-a[k]),n=[u[1]*w[2]-u[2]*w[1],u[2]*w[0]-u[0]*w[2],u[0]*w[1]-u[1]*w[0]],size=Math.hypot(...n);if(size<1e-7)continue;
+  const q=p.indices[i]*3;all++;if(-(n[0]*p.normals[q]+n[1]*p.normals[q+1]+n[2]*p.normals[q+2])>0)good++;}
+  assert.ok(good/all>.97,`${p.vehicle} ${p.material}: ${good}/${all}`);
+  if(p.material==='decal')for(let i=0;i<p.uvs.length/2;i++)assert.ok(p.uvs[i*2]>=0&&p.uvs[i*2]<=1&&p.uvs[i*2+1]>=0&&p.uvs[i*2+1]<=1);}
+ // On the side facing +x, a reader sees +z on their right in Babylon's left-handed space.
+ const d=parts.find(p=>p.vehicle==='loco'&&p.material==='decal')!;let sum=0;for(let i=0;i<d.uvs.length/2;i++)if(d.positions[i*3]>1.5&&Math.abs(d.positions[i*3+2])<3)sum+=(d.uvs[i*2]-.375)*d.positions[i*3+2];assert.ok(sum>0);
+});
+test('the model replaces the plain train at the right spacing and hides with each view',()=>{
+ const engine=new NullEngine(),scene=new Scene(engine),train=createTrain(scene),fit=fitModel(scene,createAir(scene,new Texture(null,scene)),train,parts,5),z=(g:TransformNode)=>g.position.z;
+ const seen:number[]=[];train.setAlignment((o:number)=>{seen.push(o);return {x:0,y:0,z:o,yaw:0,pitch:0,heading:0} as never;});
+ for(const o of [HEAD,-PITCH,-2*PITCH,-3*PITCH,-4*PITCH])assert.ok(seen.some(s=>Math.abs(s-o)<1e-6),`no vehicle at ${o}: ${seen}`);
+ assert.ok(!seen.includes(-20)&&Number.isFinite(z(train.exterior)));fit.light(1);assert.ok(fit.casters.length>20);
+ train.setView('passenger');assert.equal(train.exterior.getChildMeshes()[0].isEnabled(),false);train.setView('aerial');assert.equal(train.exterior.getChildMeshes()[0].isEnabled(),true);scene.dispose();engine.dispose();
+});

@@ -11,9 +11,18 @@ export function project(lat:number,lon:number){return {x:(lon-lon0)*metersLon,z:
 export function unproject(x:number,z:number){return {lat:lat0+z/metersLat,lon:lon0+x/metersLon};}
 type Vec={x:number;z:number};
 const lerp=(a:number,b:number,t:number)=>a+(b-a)*t;
+/** The extracted graph path doubles back along two sidings. A train cannot, so drop those points. */
+export function withoutSpurs<T extends Vec>(input:T[]):T[]{
+ const points=input.slice();
+ for(let i=1;i<points.length-1;){
+  const a=points[i-1],b=points[i],c=points[i+1],ux=b.x-a.x,uz=b.z-a.z,vx=c.x-b.x,vz=c.z-b.z;
+  if((ux*vx+uz*vz)/Math.max(1e-6,Math.hypot(ux,uz)*Math.hypot(vx,vz))<-.5){points.splice(i,1);i=Math.max(1,i-1);}else i++;
+ }
+ return points;
+}
 let cumulative=0;
 export const geoSegments=(corridor.segments as Segment[]).map((seg,index)=>{
- const points=seg.points.map(p=>({...p,...project(p.lat,p.lon)}));const distances=[0];
+ const points=withoutSpurs(seg.points.map(p=>({...p,...project(p.lat,p.lon)})));const distances=[0];
  for(let i=1;i<points.length;i++)distances.push(distances[i-1]+Math.hypot(points[i].x-points[i-1].x,points[i].z-points[i-1].z));
  const length=distances.at(-1)!;const startM=cumulative;cumulative+=length;
  return {...seg,index,points,distances,length,startM,endM:cumulative};
@@ -35,19 +44,47 @@ const key=(x:number,z:number)=>`${Math.floor(x/cellSize)},${Math.floor(z/cellSiz
 const centerRows=dem.rows.filter(r=>typeof r.samples[3]?.[2]==='number').map(r=>({km:r.km,m:metersAtKm(r.km),y:r.samples[3][2] as number,segment:r.segment}));
 for(const row of dem.rows)for(const [lat,lon,y] of row.samples){if(typeof y!=='number'||!Number.isFinite(y))continue;const p=project(lat!,lon!),k=key(p.x,p.z),bucket=cells.get(k)??[];bucket.push({...p,y});cells.set(k,bucket);}
 export const demSampleCount=[...cells.values()].reduce((n,c)=>n+c.length,0);
-export function gradeAtMeters(m:number){
- const segment=position(m).segment.index;const same=centerRows.filter(r=>r.segment===segment);if(!same.length)return 0;
- const at=clamp(m,same[0].m,same.at(-1)!.m);
- let j=same.findIndex(r=>r.m>=at);if(j<0)j=same.length-1;if(j===0)return same[0].y;
- const a=same[j-1],b=same[j],t=clamp((at-a.m)/Math.max(1,b.m-a.m),0,1);
- // Conservative centerline height smoothing. Not an engineering rail grade.
- const smooth=(i:number)=>{const p=same[Math.max(0,i-1)],q=same[Math.min(same.length-1,i+1)];return (p.y+2*same[i].y+q.y)/4;};
- return lerp(smooth(j-1),smooth(j),t);
+// One continuous centre line, sampled every ten metres. The map's vertices are tens of metres
+// apart, so the line is smoothed; approximate connectors get wide curves at their corners.
+const STEP=10,count=Math.floor(totalGeometryM/STEP)+1;
+export const line={step:STEP,count,x:new Float64Array(count),y:new Float64Array(count),z:new Float64Array(count)};
+{
+ const known=[...centerRows.map(r=>({m:r.m,y:r.y})),...([[0,560],[34,600],[92,55],[119,25],[192,8]] as const).map(([km,y])=>({m:metersAtKm(km),y}))].sort((a,b)=>a.m-b.m);
+ let k=0;const x=new Float64Array(count),y=new Float64Array(count),z=new Float64Array(count),wide=new Float64Array(count);
+ for(let i=0;i<count;i++){
+  const m=Math.min(totalGeometryM-.001,i*STEP),p=position(m),s=p.segment;x[i]=p.x;z[i]=p.z;
+  while(k<known.length-2&&known[k+1].m<m)k++;
+  const a=known[k],b=known[k+1];y[i]=lerp(a.y,b.y,clamp((m-a.m)/Math.max(1,b.m-a.m),0,1));
+  wide[i]=s.source==='osm'?0:clamp(Math.min(m-s.startM+(s.index&&geoSegments[s.index-1].source!=='osm'?900:0),s.endM-m+(geoSegments[s.index+1]?.source==='anchor'?900:0))/900,0,1);
+ }
+ const blur=(src:Float64Array,out:Float64Array,radius:(i:number)=>number)=>{for(let i=0;i<count;i++){
+  const r=Math.min(Math.round(radius(i)),i,count-1-i);let sum=0,weight=0;
+  for(let d=-r;d<=r;d++){const w=1-Math.abs(d)/(r+1);sum+=src[i+d]*w;weight+=w;}out[i]=sum/weight;
+ }};
+ const r=(i:number)=>5+wide[i]*55;blur(x,line.x,r);blur(z,line.z,r);
+ // SRTM reads cliffs and tunnel roofs beside the line. Hold the climb to 1 in 37, the real ruling grade.
+ const high=y.slice(),low=y.slice(),rise=STEP/37;
+ for(let i=1;i<count;i++){high[i]=Math.max(high[i],high[i-1]-rise);low[i]=Math.min(low[i],low[i-1]+rise);}
+ for(let i=count-2;i>=0;i--){high[i]=Math.max(high[i],high[i+1]-rise);low[i]=Math.min(low[i],low[i+1]+rise);}
+ for(let i=0;i<count;i++)y[i]=(high[i]+low[i])/2;
+ blur(y,line.y,()=>45);
+ // Where mapped and approximate pieces meet at an angle, ease the joint until a train could take it.
+ for(let pass=0;pass<600;pass++){
+  const ease=new Set<number>();
+  for(let i=2;i<count-2;i++){const ax=line.x[i]-line.x[i-2],az=line.z[i]-line.z[i-2],bx=line.x[i+2]-line.x[i],bz=line.z[i+2]-line.z[i];if(Math.abs(Math.atan2(ax*bz-az*bx,ax*bx+az*bz))>.115)for(let k=Math.max(1,i-14);k<=Math.min(count-2,i+14);k++)ease.add(k);}
+  if(!ease.size)break;
+  for(const f of [line.x,line.z]){const next=[...ease].map(i=>[i,f[i]*.5+(f[i-1]+f[i+1])*.25]);for(const [i,v] of next)f[i]=v;}
+ }
+}
+function onLine(m:number){
+ // Beyond either terminus the line carries on straight, so the whole train has track under it.
+ const u=m/STEP,i=clamp(Math.floor(u),0,count-2),t=u-i;
+ return {x:lerp(line.x[i],line.x[i+1],t),y:lerp(line.y[i],line.y[i+1],t),z:lerp(line.z[i],line.z[i+1],t)};
 }
 export type GeoPose={x:number;y:number;z:number;heading:number;km:number;source:string;feature:string};
 export function poseAtMeters(m:number):GeoPose{
- const p=position(m),a=position(Math.max(0,m-5)),b=position(Math.min(totalGeometryM,m+5));
- return {x:p.x,z:p.z,y:gradeAtMeters(m),heading:Math.atan2(b.x-a.x,b.z-a.z),km:kmAtMeters(m),source:p.segment.source,feature:p.feature};
+ const p=onLine(m),a=onLine(m-6),b=onLine(m+6),raw=position(m);
+ return {...p,heading:Math.atan2(b.x-a.x,b.z-a.z),km:kmAtMeters(m),source:raw.segment.source,feature:raw.feature};
 }
 export function poseAtKm(km:number){return poseAtMeters(metersAtKm(km));}
 export function relativePose(p:GeoPose,origin:GeoPose){const dx=p.x-origin.x,dz=p.z-origin.z,c=Math.cos(origin.heading),s=Math.sin(origin.heading);return {x:dx*c-dz*s,y:p.y-origin.y,z:dx*s+dz*c,yaw:p.heading-origin.heading};}
@@ -57,22 +94,5 @@ export function terrainElevation(x:number,z:number,fallback:number):{height:numb
  near.sort((a,b)=>a.d-b.d);if(!near.length){let closest=Infinity,height=fallback;for(const bucket of cells.values())for(const p of bucket){const d=(p.x-x)**2+(p.z-z)**2;if(d<closest){closest=d;height=p.y;}}return {height,sampled:false};}
  let sum=0,weight=0;for(const p of near.slice(0,8)){const w=1/Math.max(10,p.d);sum+=p.y*w;weight+=w;}
  return {height:sum/weight,sampled:near[0].d<600**2};
-}
-// Short sampled segments indexed spatially for rail-bed clearance. Rendering terrain
-// deliberately cuts away a small visual corridor, not a surveyed cutting or tunnel.
-const trackCells=new Map<string,{a:Vec;b:Vec;ma:number;mb:number}[]>();
-for(const seg of geoSegments)if(seg.source==='osm'){
- for(let m=seg.startM;m<seg.endM;m+=20){const mb=Math.min(seg.endM-.0001,m+20),a=position(m+.0001),b=position(mb),k=key((a.x+b.x)/2,(a.z+b.z)/2),bucket=trackCells.get(k)??[];bucket.push({a,b,ma:m,mb});trackCells.set(k,bucket);}
-}
-export function groundHeight(x:number,z:number,fallback:number){
- const h=terrainElevation(x,z,fallback).height;
- const ix=Math.floor(x/cellSize),iz=Math.floor(z/cellSize);let best=Infinity,bestM=0;
- for(let dz=-1;dz<=1;dz++)for(let dx=-1;dx<=1;dx++)for(const p of trackCells.get(`${ix+dx},${iz+dz}`)??[]){
-  const vx=p.b.x-p.a.x,vz=p.b.z-p.a.z,t=clamp(((x-p.a.x)*vx+(z-p.a.z)*vz)/Math.max(.01,vx*vx+vz*vz),0,1);
-  const d=Math.hypot(x-p.a.x-vx*t,z-p.a.z-vz*t);
-  if(d<best){best=d;bestM=lerp(p.ma,p.mb,t);}
- }
- if(best<28){const t=clamp((28-best)/18,0,1),grade=gradeAtMeters(bestM)-.3;return lerp(h,Math.min(h,grade),t);}
- return h;
 }
 export function geographyStatus(km:number){const segment=segmentAtKm(km);const pose=poseAtKm(km);const location=unproject(pose.x,pose.z);const demReady=centerRows.some(r=>r.segment===segment.index&&Math.abs(r.km-km)<1.0);return {...location,elevation:demReady?pose.y:null,mapped:segment.source==='osm',demReady,feature:pose.feature};}

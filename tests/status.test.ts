@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {statusAt,timeAtKm} from '../src/engine/status/status';
 import {stops,START,END,istSeconds,istMidnight,clockText,durationText} from '../src/engine/status/timetable';
 import {readClock,replay} from '../src/engine/status/clock';
-import {sunElevation,lightingFor} from '../src/engine/status/daylight';
+import {sunPosition} from '../src/engine/status/daylight';
 import {route} from '../src/engine/railway/route';
 const at=(h:number,m:number,s=0)=>h*3600+m*60+s;
 test('Indian time is independent of the viewer time zone',()=>{
@@ -45,8 +45,8 @@ test('replay clock plays, pauses and stops at the ends',()=>{
  assert.equal(readClock(replay(END-1,0,10),60000),END);
 });
 test('light follows the real sun',()=>{
- const e=(h:number,m:number,month=11)=>sunElevation(Date.UTC(2026,month,30,h,m),18.53,73.87);
+ const at=(h:number,m:number,month=11)=>sunPosition(Date.UTC(2026,month,30,h,m),18.53,73.87),e=(h:number,m:number,month=11)=>at(h,m,month).elevation;
  assert.ok(Math.abs(e(1,37)+.8)<1.2); // Pune sunrise in late December is about 07:07 IST
- assert.equal(lightingFor(e(20,0)),'night');assert.equal(lightingFor(e(7,0)),'day');assert.equal(lightingFor(e(1,50)),'sunset');assert.equal(lightingFor(e(1,20)),'blue');
+ assert.ok(Math.abs(at(1,37).azimuth-115)<4&&Math.abs(at(12,36).azimuth-245)<4&&Math.abs(at(7,6).azimuth-180)<4); // rises south of east, noon due south, sets south of west
  assert.ok(e(7,0,5)>60);
 });
