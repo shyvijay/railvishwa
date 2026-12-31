@@ -19,7 +19,7 @@ function shape():LineShape{
  const {file,info}=chosen,at=(name:string)=>{const s=file.stations.find(s=>s[1]===name);return s?s[0]/1000:undefined;},end=file.length/1000,between=(a:string,b:string,x=0,y=0):Span[]=>{const p=at(a),q=at(b);return p===undefined||q===undefined?[]:[[p+x,q+y]];};
  const mumbai=info.halts[0].map==='Mumbai CSMT',dadar=info.halts[0].map==='Dadar'?0:at('Dadar'),kalyan=at('Kalyan Junction')??(info.id==='11003'?at('Diva Junction'):undefined),thane=at('Thane'),suburban=dadar!==undefined&&kalyan!==undefined&&thane!==undefined;
  const ghats=[...between('Karjat','Khandala',0,3),...between('Kasara','Igatpuri',-3,0),...(info.id==='11003'?[...between('Mangaon','Sawantwadi Road',0,-12)]:[]),...between('Valha','Wathar',2,-2)];
- const city:Span[]=[...(suburban?[[-1e4,kalyan!+4] as Span]:[]),...between('Talegaon','Hadapsar',0,3),...(info.halts[0].map==='Pune Junction'?[[-1e4,7] as Span]:[]),[end-5,1e4]];
+ const city:Span[]=[...(suburban?[[-1e4,kalyan!+4] as Span]:[]),...between('Talegaon','Hadapsar',0,3),...(info.halts[0].map==='Pune Junction'?[[-1e4,7] as Span]:[]),...(info.id==='11003'?[]:[[end-5,1e4] as Span])]; // Sawantwadi Road is a country station
  return {pairs:suburban?[[[-1e4,kalyan!+2.5]],[[dadar!-4.6,dadar!+4.4],[dadar!+6.5,kalyan!+2.5]],[[dadar!-4.6,dadar!+4.4]]]:[],wide:suburban?[mumbai?TERMINUS_AT:0,...(mumbai?[dadar!]:[]),thane!,...(at('Kalyan Junction')!==undefined?[kalyan!]:[])]:[],
   locals:suburban?mumbai?[TERMINUS_AT,dadar!,kalyan!]:[0,thane!,kalyan!]:[],shared:between('Kalyan Junction','Karjat')[0]??null,ghats,city,terminus:mumbai?'start':null,far:end-3};
 }

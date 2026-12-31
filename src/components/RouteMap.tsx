@@ -14,6 +14,6 @@ export default function RouteMap({km}:{km:number}){
  {segments.map(s=><polyline key={s.index} points={s.points.map(p=>x(p.x)+','+z(p.z)).join(' ')} stroke={s.source==='osm'?'#c6f279':'#929e93'} strokeDasharray={s.source==='osm'?undefined:'4 5'}/>)}
  </g><circle cx={x(p.x)} cy={z(p.z)} r="5" fill="#c6f279" stroke="#18221b" strokeWidth="2"/>
  {chosen&&route.points.slice(1,-1).map(s=>{const q=poseAtKm(s.km);return <circle key={s.name} cx={x(q.x)} cy={z(q.z)} r="1.8" fill="#f3f5ec"/>;})}
- {([[first,train.from],[last,train.to]] as const).map(([p,name],i)=>{const other=i?first:last,left=p.x<other.x,top=p.z>other.z,wide=x1-x0>(z1-z0)*.8;return <text key={name} x={chosen?wide?x(p.x)+(left?-4:4):x(p.x)+6:i?x(p.x)+3:x(p.x)-4} y={chosen?wide?z(p.z)+(top?-9:13):z(p.z)+3:i?z(p.z)+10:z(p.z)-5} textAnchor={chosen?wide?left?'start':'end':'start':i?'start':'end'}>{name}</text>;})}
+ {([[first,train.from],[last,train.to]] as const).map(([p,name],i)=>{const other=i?first:last,left=p.x<other.x,top=p.z>other.z,wide=x1-x0>(z1-z0)*.8;return <text key={name} x={chosen?wide?x(p.x)+(left?-4:4):x(p.x)+11:i?x(p.x)+3:x(p.x)-4} y={chosen?wide?z(p.z)+(top?-9:13):z(p.z)+3:i?z(p.z)+10:z(p.z)-5} textAnchor={chosen?wide?left?'start':'end':'start':i?'start':'end'}>{name}</text>;})}
  </svg><div className="map-legend"><span><i/> Mapped rail</span>{!chosen&&<span><i/> Approximate</span>}</div></div>;
 }

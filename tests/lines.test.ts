@@ -12,5 +12,5 @@ for(const half of [0,1])test(`lines, part ${half+1}: track, ground, stations and
 });
 test('without a choice the site shows the Deccan Queen, every day',()=>{
  assert.equal(train.id,'12124');assert.deepEqual(line.wide,[138,183,192]);
- const at=Date.UTC(2026,11,30,3,0);assert.ok(service(at).runs&&service(at).until<=86400);assert.equal(statusAt(service(at).time).phase,'moving');
+ const at=Date.UTC(2026,11,30,3,0);assert.ok(service(at).runs&&service(at).until<=86400);assert.equal(statusAt(service(at).time).phase,'running');
 });

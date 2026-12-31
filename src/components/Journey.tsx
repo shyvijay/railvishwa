@@ -90,6 +90,6 @@ export default function Journey(){
  <RouteMap km={km}/><p className="segment">{geo.lat.toFixed(4)}° N, {geo.lon.toFixed(4)}° E. {geo.mapped?'Mapped track here.':'Approximate track here.'}</p>
  </aside>
  </div>
- <footer><span>Times come from the published timetable, not an official railway feed. Position and speed between stops are estimated. Check NTES or call 139 before you travel.</span><span><a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> · <a href="https://www.opentopodata.org/datasets/srtm/">SRTM elevation (NASA/USGS)</a></span></footer>
+ <footer><span>Times come from the published timetable, not an official railway feed. Position and speed between stops are estimated. Check NTES or call 139 before you travel.</span><span><a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>{chosen&&<>, <a href="https://overturemaps.org/">Overture Maps</a></>} · <a href="https://www.opentopodata.org/datasets/srtm/">SRTM elevation (NASA/USGS)</a></span></footer>
  </main>;
 }

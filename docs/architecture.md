@@ -49,3 +49,11 @@ Mapped track for the remaining sections, bridges and tunnels, verified live trai
 - `train/coach.ts`: per-coach relative position and yaw; cab camera follows the locomotive. No measured suspension, track superelevation or certified rolling stock.
 - `components/RouteMap.tsx`: solid mapped lines and dashed approximate connectors, with simulated train marker.
 - `scripts/geo-processing/`: offline data preparation, no public service calls during playback. See data provenance for partial coverage.
+
+## Several trains
+
+- `src/engine/railway/trains.ts` lists the trains with their halts. `choice.ts` fetches the chosen line from `public/routes/<number>.json` before anything else loads (`components/Boot.tsx`); `active.ts` then tells every module which train and line it is. Choosing another train loads the page again. Without a choice, everything reads the built-in Deccan Queen line.
+- `world/relief.ts` reads the packed heights in `public/routes/<number>.bin`; `world/stations.ts` decides which stations get platforms.
+- Times past midnight keep counting beyond 24 h. `service()` in `status/timetable.ts` picks the run to show: yesterday's if it is still on its way, today's, or the next one.
+- To add a train: add it to `trains.ts` and to the list in `scripts/geo-processing/build_lines.py`, fetch the map with `fetch_overture.py`, build the line, then run the tests. `tests/line-check.ts` checks any one line: grades, curves, ground under the track, station order, speeds and running days.
+- The Vande Bharat trainset is built by `build_train.py vande` into its own file, so the other trains do not download it.

@@ -1,6 +1,18 @@
 # RailVishwa
 
-A train status site you can ride. It shows where the train is, its next stop and when it is due, from the coach window, the cab or overhead. First train: Deccan Queen (12124), Pune–Mumbai.
+A train status site you can ride. It shows where the train is, its next stop and when it is due, from the coach window, the cab or overhead. Seven trains so far; pick one at the top of the page, or open `/?train=<number>`:
+
+| Train | Line | Days |
+|---|---|---|
+| 12124 Deccan Queen | Pune – Mumbai CSMT | daily |
+| 22225 Solapur Vande Bharat | Mumbai CSMT – Solapur | not Wednesday |
+| 11003 Tutari Express | Dadar – Sawantwadi Road | daily |
+| 11011 Mumbai Dhule Express | Mumbai CSMT – Dhule | daily |
+| 12135 Pune Nagpur Express | Pune – Nagpur | Tue, Thu, Sun |
+| 22143 Mumbai Bidar Express | Mumbai CSMT – Bidar | Wed, Fri, Sat |
+| 20670 Pune Hubballi Vande Bharat | Pune – Belagavi – SSS Hubballi | Mon, Thu, Sat |
+
+**The six newer lines.** Track, stations, tunnels, bridges and river crossings come from OpenStreetMap through Overture Maps, and the hills from SRTM heights (48 m apart near the line, 192 m further out). Timetables were compared across public timetable sites on 2026-12-31 and are not an official feed; at Niphad, Lasalgaon and Belapur the sites disagree, so the page says the time is not confirmed. Simplified: every line is drawn with two tracks, although parts are single; the driver's cab in the Vande Bharat is the locomotive's; which stations have which buildings is generated; the Vande Bharat model follows the general shape and is not a measured copy.
 
 **Now** follows Indian time and the published timetable. **Replay** runs the same journey on a clock you control. No live feed is connected: position and speed between stops are estimates, and delay reads "Not known".
 
@@ -29,7 +41,7 @@ Node.js 22+ and npm. Run `npm ci`, `npm run dev`, then open http://localhost:300
 
 ## Features
 
-Three views (coach window, cab, overhead), replay with seek and 1–10× speed, light from the real sun or a fixed time of day, two graphics settings, and a layout for desktop and phone. There is optional sound, off until you turn it on. There is no weather, train search or live tracking. Speed on real phones has not been measured.
+Three views (coach window, cab, overhead), replay with seek and 1–10× speed, light from the real sun or a fixed time of day, two graphics settings, and a layout for desktop and phone. There is optional sound, off until you turn it on. There is no weather or live tracking. Speed on real phones has not been measured.
 
 See [architecture](docs/architecture.md) for module boundaries and review checks.
 
