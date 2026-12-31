@@ -11,7 +11,7 @@ const N=1024,CELL=24,HALF=N*CELL/2,CX=-3500,CZ=-11500;
 export function unpackHeights(delta:Int16Array){const h=new Float32Array(delta.length);for(let j=0;j<N;j++){let v=0;for(let i=0;i<N;i++){v+=delta[j*N+i];h[j*N+i]=v/10;}}return h;}
 export type Heights=Float32Array|Relief;
 export async function loadHeights():Promise<Heights|undefined>{
- try{const r=await fetch(chosen?`/routes/${chosen.info.id}.bin`:'/world/ghats.bin');if(!r.ok||!r.body)return undefined;
+ try{const r=await fetch(chosen?`/routes/${chosen.info.line??chosen.info.id}.bin`:'/world/ghats.bin');if(!r.ok||!r.body)return undefined;
   if(chosen)return unpackRelief(new Uint8Array(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()),chosen.file.grids);
   return unpackHeights(new Int16Array(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()));
  }catch{return undefined;}
@@ -24,7 +24,7 @@ export {stationMeters};
 export function street(x:number,z:number){const d=(v:number,p:number)=>Math.abs((((v-16+p/2)%p)+p)%p-p/2);return Math.min(d(x,160),d(z,192));}
 type Town={m:number;size:number;reach:number};
 /** How large the places on the mapped lines are: size from 0 to 1, and how far they reach along the line. */
-const CITIES:[RegExp,number,number][]=[[/^(Mumbai CSMT|Dadar|Thane|Kalyan Junction|Pune Junction|Shivajinagar|Chinchwad|Pimpri|Nagpur Junction.*)$/,1,8000],[/^(Panvel|Nashik Road|Solapur|Belagavi|Hubballi|Dharwad|Sangli|Miraj Junction|Ahmadnagar|Akola Junction|Jalgaon Junction|Hadapsar|Navade Road|Kalamboli|Ajni)$/,.9,4500],[/^(Ulhasnagar|Ambarnath|Badlapur|Titwala|Bhusaval Junction|Dhule|Latur Railway Station|Bidar|Badnera Junction|Wardha Junction|Satara|Karad|Talegaon|Devlali)$/,.75,3000],[/^(Manmad Junction|Daund Junction|Chalisgaon Junction|Lonavala|Karjat|Igatpuri|Kurduvadi Junction|Barsi Town|Dharashiv|Udgir|Ratnagiri|Chiplun|Roha|Pen|Kudal|Shegaon|Malkapur|Kopargaon.*|Ghataprabha|Murtajapur|Pulgaon Junction|Kankavali|Khed|Pachora Junction|Belapur|Nandura)$/,.55,1500]];
+const CITIES:[RegExp,number,number][]=[[/^(Mumbai CSMT|Dadar|Thane|Kalyan Junction|Pune Junction|Shivajinagar|Chinchwad|Pimpri|Nagpur Junction.*)$/,1,8000],[/^(Panvel|Nashik Road|Solapur|Belagavi|Hubballi|Dharwad|Shri Chatrapati Shahu Maharaj Terminus|Sangli|Miraj Junction|Ahmadnagar|Akola Junction|Jalgaon Junction|Hadapsar|Navade Road|Kalamboli|Ajni)$/,.9,4500],[/^(Ulhasnagar|Ambarnath|Badlapur|Titwala|Bhusaval Junction|Dhule|Latur Railway Station|Bidar|Badnera Junction|Wardha Junction|Satara|Karad|Talegaon|Devlali)$/,.75,3000],[/^(Manmad Junction|Daund Junction|Chalisgaon Junction|Lonavala|Karjat|Igatpuri|Kurduvadi Junction|Barsi Town|Dharashiv|Udgir|Ratnagiri|Chiplun|Roha|Pen|Kudal|Shegaon|Malkapur|Kopargaon.*|Ghataprabha|Murtajapur|Pulgaon Junction|Kankavali|Khed|Pachora Junction|Belapur|Nandura)$/,.55,1500]];
 const settled=():Town[]=>chosen!.file.stations.map(([m,name],i,all)=>{const c=CITIES.find(c=>c[0].test(name)),suburb=all.length>0&&all.some(s=>s[1]==='Dadar')&&m<(all.find(s=>s[1]==='Kalyan Junction'||s[1]==='Kalamboli')?.[0]??0);return suburb?{m,size:1,reach:5000}:{m,size:c?.[1]??.34,reach:c?.[2]??900};});
 const towns:Town[]=chosen?settled():[[0,1,9000],[34,.45,1800],[48,.35,900],[61.2,.5,420],[64,.55,1700],[69,.3,600],[92,.5,1500],[119,.6,2600],[138,.9,5000],[158,.95,8000],[170,1,8000],[183,1,8000],[192,1,8000]].map(([km,size,reach])=>({m:metersAtKm(km),size,reach}));
 export type Near={d:number;side:number;m:number;y:number};

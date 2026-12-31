@@ -135,6 +135,8 @@ VIA={'22225':SUB+['Pune Junction','Daund Junction','Kurduvadi Junction','Solapur
 '11011':SUB+['Igatpuri','Nashik Road','Manmad Junction','Chalisgaon Junction','Dhule'],
 '12135':['Pune Junction','Daund Junction Chord Line','Kopargaon Railway Station','Manmad Junction','Chalisgaon Junction','Jalgaon Junction','Bhusaval Junction','Akola Junction','Badnera Junction','Wardha Junction','Ajni','Nagpur Junction railway station'],
 '22143':SUB+['Pune Junction','Daund Junction','Kurduvadi Junction','Dharashiv','Latur Railway Station','Latur Road','Udgir','Bhalki','Bidar'],
+# Also the line of 11029.
+'17411':SUB+['Pune Junction','Satara','Karad','Sangli','Miraj Junction','Shri Chatrapati Shahu Maharaj Terminus'],
 '20670':['Pune Junction','Satara','Kirloskarvadi','Sangli','Miraj Junction','Belagavi','Dharwad','Hubballi']}
 FINE,WIDE,Q=48,192,32          # grid steps in metres, and points along a tile
 NEAR,FAR_=2400,16500          # how far from the line each grid reaches

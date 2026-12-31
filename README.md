@@ -1,6 +1,6 @@
 # RailVishwa
 
-A train status site you can ride. It shows where the train is, its next stop and when it is due, from the coach window, the cab or overhead. Seven trains so far; pick one at the top of the page, or open `/?train=<number>`:
+A train status site you can ride. It shows where the train is, its next stop and when it is due, from the coach window, the cab or overhead. Nine trains so far; pick one at the top of the page, or open `/?train=<number>`:
 
 | Train | Line | Days |
 |---|---|---|
@@ -10,9 +10,11 @@ A train status site you can ride. It shows where the train is, its next stop and
 | 11011 Mumbai Dhule Express | Mumbai CSMT – Dhule | daily |
 | 12135 Pune Nagpur Express | Pune – Nagpur | Tue, Thu, Sun |
 | 22143 Mumbai Bidar Express | Mumbai CSMT – Bidar | Wed, Fri, Sat |
+| 17411 Mahalaxmi Express | Mumbai CSMT – Kolhapur | daily |
+| 11029 Koyna Express | Mumbai CSMT – Kolhapur | daily |
 | 20670 Pune Hubballi Vande Bharat | Pune – Belagavi – SSS Hubballi | Mon, Thu, Sat |
 
-**The six newer lines.** Track, stations, tunnels, bridges and river crossings come from OpenStreetMap through Overture Maps, and the hills from SRTM heights (48 m apart near the line, 192 m further out). Timetables were compared across public timetable sites on 2026-12-31 and are not an official feed; at Niphad, Lasalgaon and Belapur the sites disagree, so the page says the time is not confirmed. Simplified: every line is drawn with two tracks, although parts are single; the driver's cab in the Vande Bharat is the locomotive's; which stations have which buildings is generated; the Vande Bharat model follows the general shape and is not a measured copy.
+**The newer lines.** Track, stations, tunnels, bridges and river crossings come from OpenStreetMap through Overture Maps, and the hills from SRTM heights (48 m apart near the line, 192 m further out). Timetables were compared across public timetable sites on 2026-12-31 and are not an official feed; at Niphad, Lasalgaon and Belapur the sites disagree, so the page says the time is not confirmed. Some smaller halts of the Koyna Express are left out for the same reason. Simplified: every line is drawn with two tracks, although parts are single; the driver's cab in the Vande Bharat is the locomotive's; which stations have which buildings is generated; the Vande Bharat model follows the general shape and is not a measured copy.
 
 **Now** follows Indian time and the published timetable. **Replay** runs the same journey on a clock you control. No live feed is connected: position and speed between stops are estimates, and delay reads "Not known".
 

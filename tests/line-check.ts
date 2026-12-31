@@ -2,9 +2,9 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {gunzipSync} from 'node:zlib';
-import {choose} from '../src/engine/railway/choice';
+import {choose,lineOf} from '../src/engine/railway/choice';
 const id=process.argv[2],t0=performance.now();
-choose(id,JSON.parse(fs.readFileSync(new URL(`../public/routes/${id}.json`,import.meta.url),'utf8')));
+choose(id,JSON.parse(fs.readFileSync(new URL(`../public/routes/${lineOf(id)}.json`,import.meta.url),'utf8')));
 const {route,landscape}=await import('../src/engine/railway/route'),{poseAtMeters,metersAtKm,kmAtMeters,totalGeometryM,line}=await import('../src/engine/railway/geography');
 const {statusAt,timeAtKm}=await import('../src/engine/status/status'),{stops,START,END,service}=await import('../src/engine/status/timetable');
 const {tunnels,bridges,tunnelAt,bridgeAt,gapAt}=await import('../src/engine/railway/structures'),{stationMeters,stationGap}=await import('../src/engine/world/stations');
@@ -24,7 +24,7 @@ assert.ok(bend<.25,`bend ${bend}`);assert.ok(climb<.029,`climb ${climb}`);
 for(const list of [tunnels,bridges])for(let i=1;i<list.length;i++)assert.ok(list[i].from>=list[i-1].to,'spans in order');
 for(const s of [...tunnels,...bridges])assert.equal(s.kind==='tunnel'?tunnelAt((s.from+s.to)/2):bridgeAt((s.from+s.to)/2),s);
 // Ground and stations.
-const raw=gunzipSync(fs.readFileSync(new URL(`../public/routes/${id}.bin`,import.meta.url)));let t=performance.now();
+const raw=gunzipSync(fs.readFileSync(new URL(`../public/routes/${lineOf(id)}.bin`,import.meta.url)));let t=performance.now();
 const land=createLand(unpackRelief(raw,chosen!.file.grids));at.push(`relief ${(performance.now()-t).toFixed(0)} ms`);
 let worst=0,rough=0,n=0;t=performance.now();
 for(let m=30;m<totalGeometryM;m+=370){const p=poseAtMeters(m),c=Math.cos(p.heading),s=Math.sin(p.heading),h=(d:number)=>land.height(p.x+c*d,p.z-s*d);
