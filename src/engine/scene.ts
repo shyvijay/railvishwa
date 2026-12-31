@@ -1,8 +1,10 @@
-import {Engine,Scene,Color3,Color4,Vector3,FreeCamera,HemisphericLight,DirectionalLight,CascadedShadowGenerator,ShadowGenerator,MeshBuilder,Mesh,ShaderMaterial,StandardMaterial,Effect,DefaultRenderingPipeline,ImageProcessingConfiguration,type AbstractMesh} from '@babylonjs/core';
+import {Engine,Scene,Color3,Color4,Vector3,FreeCamera,HemisphericLight,DirectionalLight,CascadedShadowGenerator,ShadowGenerator,MeshBuilder,Mesh,ShaderMaterial,StandardMaterial,Effect,DefaultRenderingPipeline,SSAO2RenderingPipeline,ImageProcessingConfiguration,type AbstractMesh} from '@babylonjs/core';
 import {createTrain} from './train/coach';
+import {fitModel,loadModel,HEAD} from './train/model';
 import {createCurtain} from './cinematic/cloth';
 import {createWorld,lampColour} from './world/world';
-import {loadHeights} from './world/land';
+import {loadHeights,stationMeters} from './world/land';
+import {metersAtKm} from './railway/geography';
 import {dress,uploadSky,SKY_GLSL} from './world/look';
 import {skySteps,computeSky,type Sky} from './world/sky';
 import {smooth,mix} from './world/noise';
@@ -30,13 +32,14 @@ export async function createSimulation(canvas:HTMLCanvasElement,quality:Quality)
  const low=quality==='low',engine=new Engine(canvas,false,{stencil:false,powerPreference:'high-performance'});
  if(engine.webGLVersion<2){engine.dispose();throw new Error('WebGL2 is not available');}
  engine.setHardwareScalingLevel(1/Math.min(window.devicePixelRatio||1,low?1.25:2));
- const heights=await loadHeights(),scene=new Scene(engine);scene.clearColor=new Color4(0,0,0,1);scene.autoClear=true;scene.skipPointerMovePicking=true;
+ const [heights,parts]=await Promise.all([loadHeights(),loadModel()]),scene=new Scene(engine);scene.clearColor=new Color4(0,0,0,1);scene.autoClear=true;scene.skipPointerMovePicking=true;
  const camera=new FreeCamera('journey',new Vector3(.05,2.47,1.2),scene);camera.minZ=.15;camera.maxZ=16000;scene.activeCamera=camera;
  const ambient=new HemisphericLight('sky light',Vector3.Up(),scene);ambient.specular=Color3.Black();
  const sun=new DirectionalLight('sun',new Vector3(0,-1,0),scene);
  const world=createWorld(scene,low,heights),air=world.air,train=createTrain(scene),curtain=createCurtain(scene,train.interior,!low);
+ const model=parts&&fitModel(scene,air,train,parts,low?5:9),head=model?HEAD:20;air.nose=head+9.7;
  const inside:{m:StandardMaterial;c:Color3}[]=[],lamps:StandardMaterial[]=[];
- for(const mesh of train.root.getChildMeshes()){const m=mesh.material;if(!(m instanceof StandardMaterial)||m.metadata?.dressed)continue;m.metadata={dressed:true};
+ for(const mesh of train.root.getChildMeshes()){const m=mesh.material;if(!(m instanceof StandardMaterial)||m.metadata?.dressed||m.name.includes('train'))continue;m.metadata={dressed:true};
   const cabin=mesh.isDescendantOf(train.interior)&&m.alpha===1;if(m.name==='headlight')lamps.push(m);
   dress(m,air,/paint|livery|trim|window|glass|roof/.test(m.name)?'gloss':'solid');if(cabin&&/panel|upholstery|floor|curtain|laminate|livery/.test(m.name))inside.push({m,c:m.diffuseColor.clone()});}
  // Sky
@@ -46,9 +49,11 @@ export async function createSimulation(canvas:HTMLCanvasElement,quality:Quality)
  const shadow=new CascadedShadowGenerator(low?1024:2048,sun);shadow.numCascades=low?2:4;shadow.lambda=low?.95:.88;shadow.shadowMaxZ=low?150:420;shadow.stabilizeCascades=true;shadow.cascadeBlendPercentage=low?0:.12;shadow.depthClamp=true;
  shadow.usePercentageCloserFiltering=true;shadow.filteringQuality=low?ShadowGenerator.QUALITY_LOW:ShadowGenerator.QUALITY_MEDIUM;shadow.bias=.006;shadow.normalBias=.012;
  const trainMeshes=train.root.getChildMeshes();for(const m of trainMeshes)m.receiveShadows=true;
- const fixed:AbstractMesh[]=[...trainMeshes.filter(m=>(m.material?.alpha??1)===1),...world.track.masts];
+ const fixed:AbstractMesh[]=[...trainMeshes.filter(m=>(m.material?.alpha??1)===1&&!m.material?.name.includes('train')),...(model?.casters??[]),...world.track.masts];
  const list=shadow.getShadowMap()!;list.renderList=[];
  // Film-like finish
+ // Cinematic adds contact shade where things meet: wheels and rails, platforms and ground.
+ if(!low&&SSAO2RenderingPipeline.IsSupported){const s=new SSAO2RenderingPipeline('contact',scene,{ssaoRatio:.5,blurRatio:.5},[camera],false,2);s.radius=1.1;s.totalStrength=1.15;s.base=.08;s.samples=12;s.maxZ=90;s.minZAspect=.4;s.expensiveBlur=true;s.textureSamples=4;}
  const pipeline=new DefaultRenderingPipeline('finish',true,scene,[camera]);pipeline.samples=low?2:4;pipeline.fxaaEnabled=true;pipeline.bloomEnabled=!low;pipeline.bloomThreshold=.9;pipeline.bloomWeight=.32;pipeline.bloomKernel=72;pipeline.bloomScale=.5;
  const grade=pipeline.imageProcessing;pipeline.imageProcessingEnabled=true;grade.toneMappingEnabled=true;grade.toneMappingType=ImageProcessingConfiguration.TONEMAPPING_ACES;grade.exposure=2.5;grade.contrast=1.06;grade.vignetteEnabled=true;grade.vignetteWeight=1.1;grade.vignetteColor=new Color4(0,0,0,0);grade.vignetteBlendMode=ImageProcessingConfiguration.VIGNETTEMODE_MULTIPLY;
  let view:View='passenger',telephoto=false;
@@ -56,8 +61,8 @@ export async function createSimulation(canvas:HTMLCanvasElement,quality:Quality)
  function setView(v:View){
   view=v;train.setView(v);
   if(v==='passenger'){camera.position.set(.72,2.40,1.98);camera.setTarget(new Vector3(25,1.7,18));camera.fov=1.0;camera.minZ=.15;}
-  if(v==='locomotive'){camera.position.set(-.53,2.52,27.45);camera.setTarget(new Vector3(-.53,2.45,95));camera.fov=.9;camera.minZ=.2;}
-  if(v==='aerial'){camera.position.copyFrom(telephoto?new Vector3(74,30,-88):new Vector3(21,12.5,37));camera.setTarget(telephoto?new Vector3(0,3,2):new Vector3(0,2.2,4));camera.fov=telephoto?.40:.98;camera.minZ=1;}
+  if(v==='locomotive'){camera.position.set(-.53,2.52,head+7.45);camera.setTarget(new Vector3(-.53,2.45,95));camera.fov=.9;camera.minZ=.2;}
+  if(v==='aerial'){camera.position.copyFrom(telephoto?new Vector3(74,30,-88):new Vector3(10.5,9.2,head+18));camera.setTarget(telephoto?new Vector3(0,3,2):new Vector3(0,1.9,head-5));camera.fov=telephoto?.40:.86;camera.minZ=1;}
  }
  setView('passenger');
  let shown=1e9,work:Generator<void,Sky>|null=null,target=0,gain=1,up=[0,0,0],direct=[0,0,0],first=true;
@@ -66,7 +71,7 @@ export async function createSimulation(canvas:HTMLCanvasElement,quality:Quality)
   up=sky.up.map((v,c)=>(v*2.1+(sky.up[0]+sky.up[1]+sky.up[2])*.28)*tint[c]*gain+floor[c]*3.2);direct=sky.sun.map(v=>v*gain);const down=sky.down.map((v,c)=>v*1.7*tint[c]*gain+floor[c]*1.5);
   ambient.diffuse=new Color3(up[0],up[1],up[2]);ambient.groundColor=new Color3(down[0],down[1],down[2]);sun.diffuse=new Color3(direct[0],direct[1],direct[2]);sun.specular=sun.diffuse;
   const dusk=1-smooth(-3,5,elevation);air.sunR=direct[0];air.sunG=direct[1];air.sunB=direct[2];air.lamps=dusk;air.beam=dusk*1.6;air.emit=mix(.35,1.25,night);air.mist=mix(.00005,.00013,1-smooth(4,30,elevation));
-  world.lamp.emissiveColor=lampColour(1.7*dusk,1);world.paving.emissiveColor=lampColour(.16*dusk,1);for(const m of lamps)m.emissiveColor=lampColour(mix(.9,2.6,dusk),1);
+  world.lamp.emissiveColor=lampColour(1.7*dusk,1);world.paving.emissiveColor=lampColour(.16*dusk,1);model?.light(dusk);for(const m of lamps)m.emissiveColor=lampColour(mix(.9,2.6,dusk),1);
   // The coach's own warm lights take over as daylight fades.
   for(const {m,c} of inside){const g=mix(.11,.17,dusk),w=[1,mix(.98,.80,dusk),mix(.94,.55,dusk)],d=m.diffuseTexture?new Color3(w[0],w[1],w[2]):new Color3(c.r,c.g*w[1],c.b*w[2]);m.emissiveColor=d.scale(g);}
   skyMat.setVector4('uCloud',{x:up[0],y:up[1],z:up[2],w:Math.cos(elevation*Math.PI/180)} as never);skyMat.setFloat('uStars',night);shown=elevation;
@@ -80,7 +85,10 @@ export async function createSimulation(canvas:HTMLCanvasElement,quality:Quality)
   else if(!work&&moved>(light.elevation>12?.6:.15)){target=light.elevation;work=skySteps(target*Math.PI/180);}
   for(let i=0;work&&i<4;i++){const r=work.next();if(r.done){apply(r.value,target);work=null;}}
   const w=world.update(km,first?900:low?3:5);first=false;train.setAlignment(w.carriage);
-  if(view==='locomotive'){const p=w.carriage(20),c=Math.cos(p.yaw),s=Math.sin(p.yaw);camera.position.set(p.x-.53*c+7.45*s,p.y+2.52,p.z+.53*s+7.45*c);camera.setTarget(new Vector3(camera.position.x+65*s,camera.position.y-.9,camera.position.z+65*c));}
+  if(view==='locomotive'){const p=w.carriage(head),c=Math.cos(p.yaw),s=Math.sin(p.yaw);camera.position.set(p.x-.53*c+7.45*s,p.y+2.52,p.z+.53*s+7.45*c);camera.setTarget(new Vector3(camera.position.x+65*s,camera.position.y-.9,camera.position.z+65*c));}
+  if(view==='aerial'&&!telephoto){ // clear of the masts, and higher still over platform roofs
+   const m=metersAtKm(km),k=1-smooth(110,320,Math.min(...stationMeters.map(s=>Math.abs(s.m-m))));camera.position.set(mix(10.5,8.5,k),mix(9.2,13,k),head+18);camera.setTarget(new Vector3(0,1.9,head-5));
+  }
   curtain.update(elapsed);if(view==='passenger')camera.position.y=2.40+Math.sin(elapsed*5.2)*.009;
   // Sun direction, turned into the train's own frame.
   const a=light.azimuth*Math.PI/180,e=light.elevation*Math.PI/180,sx=Math.sin(a)*air.cos-Math.cos(a)*air.sin,sz=Math.sin(a)*air.sin+Math.cos(a)*air.cos,low_=Math.max(e,.02);

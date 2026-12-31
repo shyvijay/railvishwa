@@ -11,7 +11,8 @@
   - `sky.ts` computes scattering for the sun's elevation, including below the horizon. `look.ts` plugs ground colouring, haze and headlight into Babylon's standard material.
   - `plants.ts`, `track.ts`, `places.ts` place instanced trees, grass, track, stations and buildings, repeatably for each map cell. `textures.ts` paints the textures.
   - `public/world/ghats.bin` is the packed Bhor Ghat relief, made by `scripts/geo-processing/bake_heights.ts`. Without it the view falls back to generated hills.
-- **engine/train/coach.ts**: original procedural coach and rolling stock. Later replace with licensed or custom GLB assets.
+- **engine/train/coach.ts**: the coach and cab interiors, and a plain outside used by the film and if the model file cannot load.
+- **engine/train/model.ts**: loads `public/models/train.glb.gz` (locomotive and coach, about 0.5 MB, built with Blender by `scripts/models/build_train.py`), gives it paint, steel, glass and lettering, and places the coaches. Balanced draws 5 coaches, Cinematic 9.
 
 ## Review checklist
 - Start, pause, seek, restart and verify arrival stops.
@@ -23,7 +24,7 @@
 - No production deployment or merge before review.
 
 ## Next phases
-Mapped track for the remaining sections, bridges and tunnels, a detailed train model, verified live train data adapter, weather, audio and device benchmarking.
+Mapped track for the remaining sections, bridges and tunnels, verified live train data adapter, weather, audio and device benchmarking.
 
 ## Tests
 `tests/world.test.ts` checks that the line never doubles back or exceeds the ruling grade, the ground stays under both tracks, tile edges match, the sky behaves from noon to night, and the world does not pile up meshes. They run without a GPU, so look at all three views before release.
