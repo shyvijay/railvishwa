@@ -20,6 +20,7 @@
 - **engine/world/passing.ts**: oncoming trains on the second track as scenery, also a pure function of the clock.
 - **engine/world/stationplan.ts** and **furniture.ts**: what stands on a platform. The plan is pure numbers, tested so nothing blocks the walkways, benches, name boards or masts; `furniture.ts` builds the meshes. Platform clocks show the simulation time and train boards show the timetabled time, only at timetabled stops.
 - **engine/world/kit.ts** and **csmt.ts**: a small shape builder, and the CSMT terminus built with it. Sizes are read off photographs. Its clock keeps the simulation time, the line ends at buffers there, and Overhead cuts to the street corner for the arrival.
+- **engine/world/fog.ts**: the optional fog, the headlight beam and the glow around lamps. `fogAt` gives the thickness along the line; `FOG_GLSL` is shared by every surface and the sky, so both fade to the same colour. The beam is summed along each line of sight, with no extra geometry, and all glows are one additive mesh. Tunnel stretches and the rooms of the viewer's own train do not count as foggy air.
 - **engine/world/trackside.ts**: signals, kilometre posts, boards, huts, level crossings, power lines, cattle and haystacks. `itemsBetween` lists them as a pure function of position, which tests walk along the whole route; each kind is one instanced mesh. Signals react to the train.
 - **engine/world/corridor.ts**: how many tracks run beside the train and where; terrain, plants, towns, track and stations all follow it.
 

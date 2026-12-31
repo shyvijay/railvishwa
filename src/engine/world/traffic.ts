@@ -1,4 +1,5 @@
 import {Color3,Mesh,type Material,type Scene,type StandardMaterial,type Texture} from '@babylonjs/core';
+import type {Beacon} from './fog';
 import {poseAtMeters,metersAtKm,relativePose} from '../railway/geography';
 import {meshOf,type Part} from '../train/model';
 import {look,type Air} from './look';
@@ -36,7 +37,8 @@ export function createTraffic(scene:Scene,air:Air,parts:Part[],letters:Texture|u
  const sets=parts.filter(p=>p.vehicle.startsWith('emu')).map(p=>{const mesh:Mesh=meshOf(scene,p),matrix=new Float32Array(CAP*16);mesh.name=`local ${p.vehicle} ${p.material}`;mesh.material=kinds.get(p.material)??kinds.get('under')!;mesh.alwaysSelectAsActiveMesh=true;mesh.setEnabled(false);
   mesh.thinInstanceSetBuffer('matrix',matrix,16,false);return {mesh,matrix,vehicle:p.vehicle,material:p.material,count:0};});
  const shadow=sets.filter(s=>/cream|blue|roof|under/.test(s.material)&&s.vehicle!=='emupanto').map(s=>s.mesh);
- return {shadow,/** 0 to 1: how close the nearest moving train is. */near:0,running:[] as Local[],
+ const beacons:Beacon[]=[];
+ return {shadow,/** Headlights, for their glow. */beacons,/** 0 to 1: how close the nearest moving train is. */near:0,running:[] as Local[],
   light(dusk:number){pane.emissiveColor=new Color3(1,.86,.62).scale(dusk*.7);lamp.emissiveColor=new Color3(1,.95,.82).scale(.4+2*dusk);tail.emissiveColor=new Color3(1.5,.05,.03).scale(.25+.75*dusk);},
   update(meters:number,time:number,main:Local[]=[]){
    this.near=0;this.running=[];riders?.clear();for(const s of sets)s.count=0;
@@ -53,7 +55,7 @@ export function createTraffic(scene:Scene,air:Air,parts:Part[],letters:Texture|u
        s.matrix.set([c,0,-n,0,0,1,0,0,n,0,c,0,x,p.y,z,1],s.count++*16);}
      }}
    }
-   riders?.done();
+   riders?.done();beacons.length=0;for(const s of sets)if(s.vehicle==='emufront'&&s.material==='lamp'&&s.count)beacons.push({matrix:s.matrix,count:s.count,at:[[-1.1,1.42,10.55],[1.1,1.42,10.55]]});
    for(const s of sets){s.mesh.setEnabled(s.count>0);if(!s.count)continue;s.mesh.thinInstanceCount=s.count;s.mesh.thinInstanceBufferUpdated('matrix');}
   }};
 }

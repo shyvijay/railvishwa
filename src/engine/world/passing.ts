@@ -3,6 +3,7 @@ import {poseAtMeters,metersAtKm,relativePose,totalGeometryM} from '../railway/ge
 import {meshOf,type Part} from '../train/model';
 import {look,type Air} from './look';
 import {OVERRUN} from './land';
+import type {Beacon} from './fog';
 import {SECOND_TRACK} from './corridor';
 import {smooth} from './noise';
 import type {Local} from './traffic';
@@ -28,7 +29,8 @@ export function createPassing(scene:Scene,air:Air,parts:Part[],low:boolean){
  const pane=make('glass','pane','#151b20',.6),lamp=make('lamp','solid','#f4eedb');
  const sets=parts.filter(p=>p.vehicle in CAP&&p.material!=='decal').map(p=>{const mesh:Mesh=meshOf(scene,p),matrix=new Float32Array(CAP[p.vehicle]*16);mesh.name=`passing ${p.vehicle} ${p.material}`;mesh.material=kinds.get(p.material)??kinds.get('under')!;mesh.alwaysSelectAsActiveMesh=true;mesh.setEnabled(false);mesh.thinInstanceSetBuffer('matrix',matrix,16,false);return {mesh,matrix,vehicle:p.vehicle,material:p.material,count:0};});
  const shadow=sets.filter(s=>/livery|sand|blue|cream|roof|under|louvre/.test(s.material)).map(s=>s.mesh),seen=new Map<number,Kind|'hidden'>(),cars={express:consist('express',low),goods:consist('goods',low)};
- return {shadow,near:0,/** Locals on the main line are drawn with the other locals. */locals:[] as Local[],
+ const beacons:Beacon[]=[];
+ return {shadow,/** Headlights, for their glow. */beacons,near:0,/** Locals on the main line are drawn with the other locals. */locals:[] as Local[],
   light(dusk:number){pane.emissiveColor=new Color3(1,.80,.52).scale(dusk*.3);lamp.emissiveColor=new Color3(1,.95,.82).scale(.8+2*dusk);},
   update(meters:number,time:number){
    this.near=0;this.locals=[];for(const s of sets)s.count=0;const o=poseAtMeters(meters);
@@ -42,6 +44,7 @@ export function createPassing(scene:Scene,air:Air,parts:Part[],low:boolean){
      for(const s of sets){if(s.vehicle!==car.vehicle||far&&/steel|rubber|copper|red/.test(s.material))continue;s.matrix.set([c,0,-n,0,0,1,0,0,n,0,c,0,x,p.y,z,1],s.count++*16);}
     }
    }
+   beacons.length=0;for(const s of sets)if(s.vehicle==='passloco'&&s.material==='lamp'&&s.count)beacons.push({matrix:s.matrix,count:s.count,at:[[0,3.73,9.6],[-.92,1.74,10.2],[.92,1.74,10.2]]});
    for(const s of sets){s.mesh.setEnabled(s.count>0);if(!s.count)continue;s.mesh.thinInstanceCount=s.count;s.mesh.thinInstanceBufferUpdated('matrix');}
   }};
 }
