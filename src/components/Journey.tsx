@@ -9,6 +9,7 @@ import {sunPosition,PRESET,type Lighting,type Sun} from '../engine/status/daylig
 import RouteMap from './RouteMap';
 import Hud,{delayText,headline} from './Hud';
 import type {View,Quality} from '../engine/scene';
+import {createSound,type Sound} from '../engine/sound';
 type Sim=Awaited<ReturnType<typeof import('../engine/scene').createSimulation>>;
 type Light=Lighting|'auto';
 const views:{id:View;label:string;symbol:string}[]=[{id:'passenger',label:'Window',symbol:'▣'},{id:'locomotive',label:'Cab',symbol:'⇧'},{id:'aerial',label:'Overhead',symbol:'◇'}];
@@ -17,7 +18,8 @@ function sunAt(choice:Light,time:number,km:number):Sun{
  const {lat,lon}=geographyStatus(km);return sunPosition(istMidnight(Date.now())+time*1000,lat,lon);
 }
 export default function Journey(){
- const canvas=useRef<HTMLCanvasElement>(null),sim=useRef<Sim|null>(null),viewer=useRef<HTMLDivElement>(null);
+ const canvas=useRef<HTMLCanvasElement>(null),sim=useRef<Sim|null>(null),viewer=useRef<HTMLDivElement>(null),sound=useRef<Sound|null>(null);
+ const [audible,setAudible]=useState(false);
  const [clock,setClock]=useState<Clock>({mode:'now'}),[time,setTime]=useState<number|null>(null);
  const [view,setView]=useState<View>('passenger'),[light,setLight]=useState<Light>('auto'),[telephoto,setTelephoto]=useState(false),[quality,setQuality]=useState<Quality>('low'),[backend,setBackend]=useState('Loading engine'),[error,setError]=useState('');
  const state=useRef({clock,view,light,telephoto});state.current={clock,view,light,telephoto};
@@ -32,12 +34,19 @@ export default function Journey(){
     const v=state.current,t=readClock(v.clock,Date.now()),st=statusAt(t);
     if(st.speed>0&&(v.clock.mode==='now'||v.clock.playing))elapsed+=dt;
     if(v.light!==choice||now-lit>1000){choice=v.light;lit=now;sun=sunAt(choice,t,st.km);}
-    s.update(st.km,elapsed,sun);s.scene.render();
+    s.update(st.km,elapsed,sun,st.speed,st.next?`Next ${st.next.name}`:'Arrived');s.scene.render();
    });
   }).catch(e=>{if(!cancelled){setError(e instanceof Error?e.message:'Graphics initialization failed');setBackend('Unavailable');}});
   return()=>{cancelled=true;stopResize();sim.current?.dispose();sim.current=null;};
  },[quality]);
  useEffect(()=>{sim.current?.setView(view);sim.current?.setTelephoto(telephoto);},[view,telephoto]);
+ // Sound keeps its own timer too, and starts only when the listener asks for it.
+ useEffect(()=>{if(!audible)return;const s=sound.current??=createSound();s.start();let last=performance.now();
+  const id=setInterval(()=>{const now=performance.now(),dt=Math.min(.3,(now-last)/1000);last=now;const v=state.current,t=readClock(v.clock,Date.now()),st=statusAt(t),moving=v.clock.mode==='now'||(v.clock.playing&&t<END);
+   s.update(dt,{speed:st.speed,view:v.view,moving,stopped:st.speed<.5,station:Math.max(0,1-Math.min(...route.points.map(p=>Math.abs(p.km-st.km)))/.35),urban:landscape(st.km)==='Urban corridor',night:sunAt(v.light,t,st.km).elevation<-3});},50);
+  const hide=()=>{if(document.hidden)s.stop();else s.start();};document.addEventListener('visibilitychange',hide);
+  return()=>{clearInterval(id);document.removeEventListener('visibilitychange',hide);s.stop();};},[audible]);
+ useEffect(()=>()=>{sound.current?.dispose();sound.current=null;},[]);
  const now=clock.mode==='now',t=time??START,status=statusAt(t),{km}=status,geo=geographyStatus(km);
  const rate=now?1:clock.rate,playing=!now&&clock.playing&&t<END;
  const ride=(from:number,r=rate,play=true)=>setClock(replay(from,Date.now(),r,play));
@@ -57,7 +66,7 @@ export default function Journey(){
  {time!==null&&<Hud view={view} status={status} time={t}/>}
  <span className="simulated">{now?'Simulated view, timetable estimate':'Simulated view, replay'}</span>
  </div>
- <div className="controls"><div className="camera-group" role="group" aria-label="View from">{views.map(v=><button key={v.id} aria-pressed={view===v.id} onClick={()=>setView(v.id)} className={view===v.id?'active':''}><span aria-hidden>{v.symbol}</span> {v.label}</button>)}</div><div className="settings"><label className="quality">Light <select value={light} onChange={e=>setLight(e.target.value as Light)}><option value="auto">Time of day</option><option value="day">Day</option><option value="sunset">Golden hour</option><option value="blue">Blue hour</option><option value="night">Night</option></select></label>{view==='aerial'&&<button aria-pressed={telephoto} className={telephoto?'active':''} onClick={()=>setTelephoto(!telephoto)}>Telephoto</button>}<label className="quality">Graphics <select value={quality} onChange={e=>setQuality(e.target.value as Quality)}><option value="low">Balanced</option><option value="high">Cinematic</option></select></label></div></div>
+ <div className="controls"><div className="camera-group" role="group" aria-label="View from">{views.map(v=><button key={v.id} aria-pressed={view===v.id} onClick={()=>setView(v.id)} className={view===v.id?'active':''}><span aria-hidden>{v.symbol}</span> {v.label}</button>)}</div><div className="settings"><button aria-pressed={audible} className={audible?'active':''} onClick={()=>setAudible(!audible)}>{audible?'Sound on':'Sound off'}</button>{audible&&view==='locomotive'&&<button onClick={()=>sound.current?.horn()}>Horn</button>}<label className="quality">Light <select value={light} onChange={e=>setLight(e.target.value as Light)}><option value="auto">Time of day</option><option value="day">Day</option><option value="sunset">Golden hour</option><option value="blue">Blue hour</option><option value="night">Night</option></select></label>{view==='aerial'&&<button aria-pressed={telephoto} className={telephoto?'active':''} onClick={()=>setTelephoto(!telephoto)}>Telephoto</button>}<label className="quality">Graphics <select value={quality} onChange={e=>setQuality(e.target.value as Quality)}><option value="low">Balanced</option><option value="high">Cinematic</option></select></label></div></div>
  </section>
  <aside className="journey"><div className="stats"><div><small>Next stop</small><strong>{status.next?.name??'None'}</strong></div><div><small>{status.source==='live'?'Expected':'Scheduled'}</small><strong>{status.eta===null?'Arrived':clockText(status.eta)}</strong></div><div><small>Speed</small><strong>{Math.round(status.speed)} <em>km/h</em></strong></div><div><small>Delay</small><strong>{delayText(status)}</strong></div></div>
  <div className="progress"><div style={{width:km/route.distance*100+'%'}}/></div><p className="segment">{km.toFixed(1)} km from Pune, {(route.distance-km).toFixed(1)} km to go</p>

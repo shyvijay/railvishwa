@@ -1,5 +1,6 @@
 import {Mesh,VertexData,type Scene,type TransformNode,type Material} from '@babylonjs/core';
 import type {Land} from './land';
+import {outside} from './corridor';
 import {clamp,mix,random,smooth} from './noise';
 type V=[number,number,number];
 class Shape{
@@ -67,13 +68,13 @@ export function createPlants(scene:Scene,root:TransformNode,land:Land,mats:{leaf
  function plant(i:number,j:number):Cell{
   const r=random(i,j,77),lists:Spot[][]=[[],[],[],[]],stones:Spot[]=[],cx=(i+.5)*SIZE,cz=(j+.5)*SIZE;
   for(let k=0;k<most*2;k++){
-   const x=i*SIZE+r()*SIZE,z=j*SIZE+r()*SIZE,q=r(),kind=r(),size=r(),a=r()*6.283,tint=r(),p=land.nearest(x,z),e=Math.abs(p.side-2.35);if(p.d<200&&e<(q<.4?17:24))continue;
+   const x=i*SIZE+r()*SIZE,z=j*SIZE+r()*SIZE,q=r(),kind=r(),size=r(),a=r()*6.283,tint=r(),p=land.nearest(x,z),e=outside(p.side,p.m);if(p.d<200&&e<(q<.4?14.6:21.6))continue;
    const h=land.height(x,z),town=land.town(x,z,p),want=mix(land.forest(x,z,h)*.72+.05,.13,town);if(q>want)continue;
    const slope=Math.abs(land.height(x+3,z)-h)+Math.abs(land.height(x,z+3)-h);if(slope>4.2)continue;
    const coast=h<130?.24+.2*town:town>.2&&h<400?.12:.03,t=kind<coast?3:kind<coast+(1-coast)*.42?0:kind<coast+(1-coast)*.72?1:2,s=(.62+size*.62)*(p.side>14&&p.side<31?.55:1); // low growth where the overhead camera flies
    lists[t].push({x:x-cx,y:h-.15,z:z-cz,s,a,tall:s*(.88+.25*tint),r:.66+.40*tint,g:.84+.22*size,b:.72+.3*(1-tint)});
   }
-  for(let k=0;k<(low?14:34);k++){const x=i*SIZE+r()*SIZE,z=j*SIZE+r()*SIZE,s=.25+r()**3*1.9,a=r()*6.283,p=land.nearest(x,z);if(p.d<200&&Math.abs(p.side-2.35)<9)continue;const h=land.height(x,z);if(land.town(x,z,p)>.3)continue;stones.push({x:x-cx,y:h+s*.12,z:z-cz,s,a});}
+  for(let k=0;k<(low?14:34);k++){const x=i*SIZE+r()*SIZE,z=j*SIZE+r()*SIZE,s=.25+r()**3*1.9,a=r()*6.283,p=land.nearest(x,z);if(p.d<200&&outside(p.side,p.m)<6.6)continue;const h=land.height(x,z);if(land.town(x,z,p)>.3)continue;stones.push({x:x-cx,y:h+s*.12,z:z-cz,s,a});}
   const cell:Cell={x:cx,z:cz,lists,near:[],far:[],rocks:clone(rock),close:null};fill(cell.rocks,stones);cell.rocks.receiveShadows=true;
   return cell;
  }
@@ -95,7 +96,7 @@ export function createPlants(scene:Scene,root:TransformNode,land:Land,mats:{leaf
   if(g!==lastLawn){
    const need:string[]=[];for(let i=-ring;i<=ring;i++)for(let j=-ring;j<=ring;j++)need.push((gi+i)+','+(gj+j));const have=new Set(lawn.map(l=>l.id)),free=lawn.filter(l=>!need.includes(l.id)),todo=need.filter(n=>!have.has(n));
    for(const n of todo){const l=free.shift()!,[i,j]=n.split(',').map(Number),r=random(i,j,131),list:Spot[]=[];l.id=n;
-    for(let k=0;k<count;k++){const px=i*G+r()*G,pz=j*G+r()*G,s=.42+r()*.5,a=r()*3.14,t=r(),p=land.nearest(px,pz);if(Math.abs(p.side-2.35)<6.1+t*1.6)continue;if(land.town(px,pz,p)>.35&&t<.6)continue;list.push({x:px-(i+.5)*G,y:land.height(px,pz)-.06,z:pz-(j+.5)*G,s,a,tall:s*(.5+.75*t*t),r:.82+.35*t,g:.92+.12*s,b:.8});}
+    for(let k=0;k<count;k++){const px=i*G+r()*G,pz=j*G+r()*G,s=.42+r()*.5,a=r()*3.14,t=r(),p=land.nearest(px,pz);if(outside(p.side,p.m)<3.7+t*1.6)continue;if(land.town(px,pz,p)>.35&&t<.6)continue;list.push({x:px-(i+.5)*G,y:land.height(px,pz)-.06,z:pz-(j+.5)*G,s,a,tall:s*(.5+.75*t*t),r:.82+.35*t,g:.92+.12*s,b:.8});}
     fill(l.mesh,list);place(l.mesh,(i+.5)*G,(j+.5)*G);if(performance.now()>end+6)break;}
    if(need.every(n=>lawn.some(l=>l.id===n)))lastLawn=g;
   }

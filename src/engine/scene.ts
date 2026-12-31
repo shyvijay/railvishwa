@@ -4,6 +4,7 @@ import {fitModel,loadModel,HEAD} from './train/model';
 import {createCurtain} from './cinematic/cloth';
 import {createWorld,lampColour} from './world/world';
 import {loadHeights,stationMeters} from './world/land';
+import {lastTrack} from './world/corridor';
 import {metersAtKm} from './railway/geography';
 import {dress,uploadSky,SKY_GLSL} from './world/look';
 import {skySteps,computeSky,type Sky} from './world/sky';
@@ -56,12 +57,13 @@ export async function createSimulation(canvas:HTMLCanvasElement,quality:Quality)
  if(!low&&SSAO2RenderingPipeline.IsSupported){const s=new SSAO2RenderingPipeline('contact',scene,{ssaoRatio:.5,blurRatio:.5},[camera],false,2);s.radius=1.1;s.totalStrength=1.15;s.base=.08;s.samples=12;s.maxZ=90;s.minZAspect=.4;s.expensiveBlur=true;s.textureSamples=4;}
  const pipeline=new DefaultRenderingPipeline('finish',true,scene,[camera]);pipeline.samples=low?2:4;pipeline.fxaaEnabled=true;pipeline.bloomEnabled=!low;pipeline.bloomThreshold=.9;pipeline.bloomWeight=.32;pipeline.bloomKernel=72;pipeline.bloomScale=.5;
  const grade=pipeline.imageProcessing;pipeline.imageProcessingEnabled=true;grade.toneMappingEnabled=true;grade.toneMappingType=ImageProcessingConfiguration.TONEMAPPING_ACES;grade.exposure=2.5;grade.contrast=1.06;grade.vignetteEnabled=true;grade.vignetteWeight=1.1;grade.vignetteColor=new Color4(0,0,0,0);grade.vignetteBlendMode=ImageProcessingConfiguration.VIGNETTEMODE_MULTIPLY;
+ const seat=model?.furnished?new Vector3(.56,2.40,2.50):new Vector3(.72,2.40,1.98),driver=model?.furnished?{x:-.52,y:2.64,z:8.0,look:7.2}:{x:-.53,y:2.52,z:7.45,look:.9};
  let view:View='passenger',telephoto=false;
  function setTelephoto(value:boolean){telephoto=value;setView(view);}
  function setView(v:View){
   view=v;train.setView(v);
-  if(v==='passenger'){camera.position.set(.72,2.40,1.98);camera.setTarget(new Vector3(25,1.7,18));camera.fov=1.0;camera.minZ=.15;}
-  if(v==='locomotive'){camera.position.set(-.53,2.52,head+7.45);camera.setTarget(new Vector3(-.53,2.45,95));camera.fov=.9;camera.minZ=.2;}
+  if(v==='passenger'){camera.position.copyFrom(seat);camera.setTarget(model?.furnished?new Vector3(25,1.2,18.2):new Vector3(25,1.7,18));camera.fov=1.0;camera.minZ=.12;}
+  if(v==='locomotive'){camera.position.set(driver.x,driver.y,head+driver.z);camera.setTarget(new Vector3(driver.x,2.45,95));camera.fov=model?.furnished?1.0:.9;camera.minZ=.12;}
   if(v==='aerial'){camera.position.copyFrom(telephoto?new Vector3(74,30,-88):new Vector3(10.5,9.2,head+18));camera.setTarget(telephoto?new Vector3(0,3,2):new Vector3(0,1.9,head-5));camera.fov=telephoto?.40:.86;camera.minZ=1;}
  }
  setView('passenger');
@@ -79,15 +81,15 @@ export async function createSimulation(canvas:HTMLCanvasElement,quality:Quality)
  // Slow devices trade sharpness for smoothness: two steps at most, judged over sixty frames.
  let frames=0,since=performance.now(),steps=0;
  function pace(){if(steps>1||++frames<60)return;const now=performance.now(),fps=60000/(now-since);frames=0;since=now;if(fps<27&&!document.hidden){steps++;engine.setHardwareScalingLevel(engine.getHardwareScalingLevel()*1.3);}}
- return {backend:'WebGL2',engine,scene,setView,setTelephoto,update(km:number,elapsed:number,light:Sun){
+ return {backend:'WebGL2',engine,scene,setView,setTelephoto,update(km:number,elapsed:number,light:Sun,speed=0,next=''){
   pace();const moved=Math.abs(light.elevation-shown);
   if(first||moved>3){apply(computeSky(light.elevation*Math.PI/180),light.elevation);work=null;}
   else if(!work&&moved>(light.elevation>12?.6:.15)){target=light.elevation;work=skySteps(target*Math.PI/180);}
   for(let i=0;work&&i<4;i++){const r=work.next();if(r.done){apply(r.value,target);work=null;}}
-  const w=world.update(km,first?900:low?3:5);first=false;train.setAlignment(w.carriage);
-  if(view==='locomotive'){const p=w.carriage(head),c=Math.cos(p.yaw),s=Math.sin(p.yaw);camera.position.set(p.x-.53*c+7.45*s,p.y+2.52,p.z+.53*s+7.45*c);camera.setTarget(new Vector3(camera.position.x+65*s,camera.position.y-.9,camera.position.z+65*c));}
+  const w=world.update(km,first?900:low?3:5);first=false;train.setAlignment(w.carriage);if(view==='locomotive')model?.desk(speed,next);
+  if(view==='locomotive'){const p=w.carriage(head),c=Math.cos(p.yaw),s=Math.sin(p.yaw);camera.position.set(p.x+driver.x*c+driver.z*s,p.y+driver.y,p.z-driver.x*s+driver.z*c);camera.setTarget(new Vector3(camera.position.x+65*s,camera.position.y-driver.look,camera.position.z+65*c));}
   if(view==='aerial'&&!telephoto){ // clear of the masts, and higher still over platform roofs
-   const m=metersAtKm(km),k=1-smooth(110,320,Math.min(...stationMeters.map(s=>Math.abs(s.m-m))));camera.position.set(mix(10.5,8.5,k),mix(9.2,13,k),head+18);camera.setTarget(new Vector3(0,1.9,head-5));
+   const m=metersAtKm(km),k=1-smooth(110,320,Math.min(...stationMeters.map(s=>Math.abs(s.m-m)))),wide=smooth(6,40,lastTrack(m));camera.position.set(mix(10.5,8.5,k)+wide*9,mix(9.2,13,k)+wide*11,head+18+wide*6);camera.setTarget(new Vector3(wide*9,1.9,head-5-wide*8));
   }
   curtain.update(elapsed);if(view==='passenger')camera.position.y=2.40+Math.sin(elapsed*5.2)*.009;
   // Sun direction, turned into the train's own frame.

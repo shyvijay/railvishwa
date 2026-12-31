@@ -33,15 +33,36 @@ function lettering(scene:Scene){
 }
 /** Distance from the middle of the first coach to the middle of the locomotive, and between coaches. */
 export const HEAD=22.5,PITCH=23.6;
-type Train={root:TransformNode;exterior:TransformNode;locomotiveExterior:TransformNode;cab:TransformNode;alignment:{group:TransformNode;offset:number}[]};
+type Train={root:TransformNode;interior:TransformNode;exterior:TransformNode;locomotiveExterior:TransformNode;cab:TransformNode;alignment:{group:TransformNode;offset:number}[]};
+const RED='#b3261e',ZERO=-225;
+/** Faces of the cab instruments. The speedometer and the screen follow the train; the rest are set dressing. */
+function instruments(scene:Scene){
+ const S=1024,C=S/4,t=new DynamicTexture('cab instruments',S,scene,true),c=t.getContext() as unknown as CanvasRenderingContext2D;t.anisotropicFilteringLevel=8;let shown=-1,note='';
+ const dial=(cell:number,label:string,max:number,major:number,value:number,red?:number)=>{const x=(cell%4+.5)*C,y=(Math.floor(cell/4)+.5)*C,R=C*.47,at=(v:number)=>(ZERO+270*v/max)*Math.PI/180;
+  c.fillStyle='#f1eee2';c.beginPath();c.arc(x,y,C*.5,0,7);c.fill();if(red!==undefined){c.strokeStyle=RED;c.lineWidth=9;c.beginPath();c.arc(x,y,R*.88,at(red),at(max));c.stroke();}
+  c.strokeStyle='#16191b';c.fillStyle='#16191b';c.textAlign='center';c.textBaseline='middle';c.font=`700 ${max>99?22:26}px Arial,sans-serif`;
+  for(let v=0;v<=max+1e-6;v+=major/5){const big=Math.abs(v/major-Math.round(v/major))<1e-3,a=at(v);c.lineWidth=big?5:2;c.beginPath();c.moveTo(x+Math.cos(a)*R*.95,y+Math.sin(a)*R*.95);c.lineTo(x+Math.cos(a)*R*(big?.78:.86),y+Math.sin(a)*R*(big?.78:.86));c.stroke();if(big)c.fillText(String(Math.round(v)),x+Math.cos(a)*R*.60,y+Math.sin(a)*R*.60);}
+  c.font='700 19px Arial,sans-serif';c.fillText(label,x,y+R*.72);const a=at(Math.min(max,value));c.strokeStyle=RED;c.lineWidth=8;c.lineCap='round';c.beginPath();c.moveTo(x-Math.cos(a)*R*.18,y-Math.sin(a)*R*.18);c.lineTo(x+Math.cos(a)*R*.80,y+Math.sin(a)*R*.80);c.stroke();c.lineCap='butt';c.fillStyle='#16191b';c.beginPath();c.arc(x,y,13,0,7);c.fill();};
+ c.fillStyle='#101315';c.fillRect(0,0,S,S);dial(1,'kg/cm²',10,2,5);dial(2,'kg/cm²',10,2,6);dial(3,'kg/cm²',10,2,8.4,9);dial(4,'kg/cm²',10,2,.2);dial(5,'kg/cm²',10,2,5);dial(6,'kV',30,5,25.4,27.5);dial(7,'kN',400,100,90,340);
+ c.fillStyle='#f5f1e4';c.fillRect(C*2,C*3,C,C);c.fillStyle='#222';c.font='700 21px Arial,sans-serif';c.fillText('12124 DECCAN QUEEN',C*2.5,C*3+30,C-20);c.strokeStyle='#8a8a84';c.lineWidth=2;for(let i=0;i<9;i++){c.beginPath();c.moveTo(C*2+18,C*3+62+i*21);c.lineTo(C*3-18-(i*37)%60,C*3+62+i*21);c.stroke();}
+ return {t,show(speed:number,next:string){const v=Math.round(speed);if(v===shown&&next===note)return;shown=v;note=next;dial(0,'km/h',160,20,v,140);
+  c.fillStyle='#07130f';c.fillRect(0,C*3,C*2,C);c.fillStyle='#8ff0b4';c.textAlign='left';c.font='700 72px Arial,sans-serif';c.fillText(String(v),26,C*3+62);c.font='26px Arial,sans-serif';c.fillText('km/h',26+(v>99?140:v>9?98:56),C*3+76);c.fillStyle='#d8e7de';c.font='28px Arial,sans-serif';c.fillText(next,26,C*3+138,C*2-52);c.fillStyle='#5a7a6a';c.font='22px Arial,sans-serif';c.fillText('25 kV   VCB closed   Panto up',26,C*3+190,C*2-52);
+  c.fillStyle='#8ff0b4';c.fillRect(26,C*3+220,(C*2-52)*Math.min(1,v/140),12);t.update();}};
+}
 export function fitModel(scene:Scene,air:Air,train:Train,parts:Part[],coaches:number){
  const letters=typeof document==='undefined'?undefined:lettering(scene),make=(name:string,kind:Parameters<typeof look>[3],color:string,spec=0,power=48)=>{const m=look(scene,air,'train '+name,kind,{color,spec});m.specularPower=power;return m;};
  const mats:Record<string,StandardMaterial>={blue:make('blue','paint','#1f4680',.28,260),cream:make('cream','paint','#e9e2cd',.28,260),red:make('red','paint','#8e2a20',.2,120),roof:make('roof','paint','#8f979b',.10,40),rubber:make('rubber','solid','#1b1d1f',.04,24),under:make('underframe','solid','#3b3a39',.05,20),steel:make('steel','steel','#a3a6a8',.5,60),copper:make('copper','steel','#a5653d',.4,60),lamp:make('lamp','solid','#f4eedb'),tail:make('tail lamp','paint','#a01410',.4,120)};
  const unlit=make('unlit tail lamp','paint','#7a1512',.4,120);mats.decal=letters?look(scene,air,'train lettering','solid',{map:letters,alphaTest:true}):mats.cream;
  const pane=make('coach window','pane','#141b20',.8,500),cabPane=make('cab window','pane','#141b20',.8,500);
+ // The saloon and cab have their own materials, because each is lit by its own lamps.
+ const ROOMS=new Set(['saloon','seat','cab']),rooms:{m:StandardMaterial;cab:boolean}[]=[],lit:{m:StandardMaterial;cab:boolean}[]=[],made=new Map<string,StandardMaterial>(),desk=typeof document==='undefined'?undefined:instruments(scene);desk?.show(0,'');
+ const skins:Record<string,[Parameters<typeof look>[3],string,number]>={panel:['solid','#d9d4c5',.08],trim:['solid','#6b7175',.16],cloth:['cloth','#2c4f7c',0],cover:['solid','#d8d1bf',.02],floor:['solid','#5d5f61',.10],light:['solid','#fff6e2',0],black:['solid','#1c1e20',.12],chrome:['steel','#b9bcbe',.6],green:['solid','#2b6b46',.1],amber:['solid','#d08a2a',.1],bag:['cloth','#54382c',0],red:['solid','#a02c22',.12],glass:['pane','#20282c',.8],clear:['gloss','#9db5ba',.8]};
+ function room(cab:boolean,name:string){const key=(cab?'cab ':'saloon ')+name;let m=made.get(key);if(m)return m;
+  if(name==='decal'&&letters)m=look(scene,air,'train board','solid',{map:letters,alphaTest:true});else if(name==='dials'&&desk)m=look(scene,air,'train dials','solid',{map:desk.t});else{const [kind,color,spec]=skins[name]??skins.trim;m=look(scene,air,'train '+key,kind,{color,spec});}
+  if(name==='clear')m.alpha=.06;if(name==='panel'||name==='cover')m.backFaceCulling=false;(name==='light'?lit:name==='clear'||name==='glass'?[]:rooms).push({m,cab});made.set(key,m);return m;}
  const sources=new Map<string,Mesh[]>();
  for(const p of parts){const m=new Mesh(`train ${p.vehicle} ${p.material}`,scene),d=new VertexData();d.positions=p.positions;d.normals=p.normals;d.uvs=p.uvs;d.colors=p.colors;d.indices=p.indices;d.applyToMesh(m);
-  m.material=p.material==='glass'?(p.vehicle==='coach'?pane:cabPane):p.material==='tail'&&p.vehicle==='loco'?unlit:mats[p.material];m.isPickable=false;m.receiveShadows=true;const list=sources.get(p.vehicle)??[];list.push(m);sources.set(p.vehicle,list);}
+  m.material=ROOMS.has(p.vehicle)?room(p.vehicle==='cab',p.material):p.material==='glass'?(p.vehicle==='coach'?pane:cabPane):p.material==='tail'&&p.vehicle==='loco'?unlit:mats[p.material];m.isPickable=false;m.receiveShadows=true;const list=sources.get(p.vehicle)??[];list.push(m);sources.set(p.vehicle,list);}
  // A soft shade beneath each vehicle, where little daylight reaches.
  const S=32,px=new Uint8Array(S*S*4);for(let y=0;y<S;y++)for(let x=0;x<S;x++){const u=1-Math.abs(x/(S-1)*2-1),v=1-Math.abs(y/(S-1)*2-1),e=(t:number)=>{const q=Math.min(1,t);return q*q*(3-2*q);};px[(y*S+x)*4+3]=Math.round(205*e(u*1.7)*e(v*14));}
  const soft=look(scene,air,'shade under train','solid',{color:'#000000'}),mask=RawTexture.CreateRGBATexture(px,S,S,scene,false,false,Texture.BILINEAR_SAMPLINGMODE);mask.hasAlpha=true;mask.wrapU=mask.wrapV=Texture.CLAMP_ADDRESSMODE;soft.opacityTexture=mask;soft.disableDepthWrite=true;
@@ -56,5 +77,13 @@ export function fitModel(scene:Scene,air:Air,train:Train,parts:Part[],coaches:nu
  fit('loco',train.locomotiveExterior,20.4);at(train.locomotiveExterior,HEAD);at(train.cab,HEAD);fit('coach',train.exterior,PITCH,coaches===1);
  for(const a of [...train.alignment])if(a.group.name==='carriage'){a.group.dispose();train.alignment.splice(train.alignment.indexOf(a),1);}
  for(let k=1;k<coaches;k++){const g=new TransformNode('carriage',scene);g.parent=train.root;fit('coach',g,PITCH,k===coaches-1);at(g,-k*PITCH);}
- return {casters,/** Lit windows after dark: warm in the coaches, dim in the cab. */light(dusk:number){pane.emissiveColor=new Color3(1,.62,.27).scale(dusk*.62);cabPane.emissiveColor=new Color3(1,.62,.3).scale(dusk*.3);mats.lamp.emissiveColor=new Color3(1,.92,.74).scale(.25+2.4*dusk);mats.tail.emissiveColor=new Color3(1.6,.05,.03).scale(dusk);}};
+ // Furnish the rooms. The curtain stays, moved to the edge of the new window.
+ const furnished=sources.has('saloon')&&sources.has('seat')&&sources.has('cab');
+ if(furnished){
+  for(const old of train.interior.getChildMeshes()){if(old.name.startsWith('curtain'))old.position.z+=3.24;else old.dispose();}for(const old of train.cab.getChildMeshes())old.dispose();
+  const put=(m:AbstractMesh,parent:TransformNode)=>{m.parent=parent;m.isPickable=false;if(/panel|trim|cloth|cover|floor|bag/.test(m.name))casters.push(m);};
+  for(const m of sources.get('saloon')!)put(m,train.interior);for(const m of sources.get('cab')!)put(m,train.cab);
+  for(const m of sources.get('seat')!){m.isVisible=false;for(let row=0;row<6;row++)for(const x of [-1,1]){const i=m.createInstance(m.name);put(i,train.interior);i.position.set(x,.94,2.42+row*.98);}}
+ }
+ return {casters,furnished,/** Speed and next stop on the driver's desk. */desk(speed:number,next:string){desk?.show(speed,next);},/** Lit windows after dark: warm in the coaches, dim in the cab. */light(dusk:number){for(const {m,cab} of rooms){const g=(cab?.10-.075*dusk:.12+.05*dusk)*(m.name.endsWith('dials')?5:1),w=[1,1-.18*dusk,.95-.38*dusk],d=m.diffuseTexture?Color3.White():m.diffuseColor;m.emissiveColor=new Color3(d.r*w[0],d.g*w[1],d.b*w[2]).scale(g);}for(const {m,cab} of lit)m.emissiveColor=new Color3(1,.93,.80).scale(cab?.7-.5*dusk:1.1);pane.emissiveColor=new Color3(1,.62,.27).scale(dusk*.62);cabPane.emissiveColor=new Color3(1,.62,.3).scale(dusk*.3);mats.lamp.emissiveColor=new Color3(1,.92,.74).scale(.25+2.4*dusk);mats.tail.emissiveColor=new Color3(1.6,.05,.03).scale(dusk);}};
 }
