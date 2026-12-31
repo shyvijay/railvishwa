@@ -1,5 +1,6 @@
 import {STATION_HALF,SECOND_TRACK,extraPairs,pairOffset,lastTrack} from './corridor';
 import {random} from './noise';
+import {furnish,isStall,decks} from './stationplan';
 // Where people stand, sit and walk at a station. Pure numbers, so tests can check them.
 /** A platform edge: its sideways position, and which way the platform lies from it. */
 export type Edge={side:number;into:1|-1;island:boolean;lane:number};
@@ -32,6 +33,10 @@ export function crowdAt(name:string,m0:number,low:boolean){
    for(const b of benches(m0))for(const d of [-.55,.12,.66])if(rnd()<.30*busy)people.push({m:b+d,side:e.side+e.into*at-Math.sin(face)*.10,turn:face,figure:rnd()<.55?4:5,size:1,seed:Math.floor(rnd()*1e6),bench:true});}
   for(let k=0;k<(low?1:2);k++)walkers.push({side:e.side+e.into*e.lane,into:e.into,start:rnd()*400,speed:1+rnd()*.35,size:.96+rnd()*.08,seed:Math.floor(rnd()*1e6)});
  });
+ // Someone minds each stall. On the side platforms, where there is room, customers stand at the counter.
+ const sell=random(hash(name),1,22),island=decks(m0).filter(d=>d.island).map(d=>d.back);
+ for(const f of furnish(m0))if(isStall(f.kind)){const front=-Math.sin(f.turn),turn=f.turn+Math.PI;people.push({m:f.m+(sell()-.5)*.9,side:f.side-front*.12,turn,figure:sell()<.7?0:3,size:1,seed:Math.floor(sell()*1e6),bench:false});
+  if(!island.includes(f.side))for(const d of [-.75,.45])if(sell()<.55*busy)people.push({m:f.m+d+sell()*.3,side:f.side+front*1.13,turn:turn+Math.PI+(sell()-.5)*.5,figure:Math.floor(sell()*4),size:.95+sell()*.1,seed:Math.floor(sell()*1e6),bench:false});}
  return {people,walkers};
 }
 const REACH=100;

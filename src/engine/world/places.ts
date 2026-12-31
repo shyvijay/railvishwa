@@ -4,6 +4,8 @@ import {stationMeters,STATION_HALF,type Land} from './land';
 import {SECOND_TRACK,extraPairs,pairOffset,lastTrack,outside} from './corridor';
 import {fill,type Spot} from './plants';
 import {sweep} from './track';
+import {createFurniture,type FurnitureMats} from './furniture';
+import {footbridges,stairZone,onTerminus} from './stationplan';
 import {random} from './noise';
 type Place=(m:TransformNode,x:number,z:number,y?:number)=>void;
 type V=[number,number,number];
@@ -17,7 +19,7 @@ function solid(scene:Scene,name:string,faces:{p:V[];uv:[number,number][]}[]){
 function walls(w:number,d:number,h:number,bay:number,storey:number,y0=0){const x=w/2,z=d/2,c:[number,number][]=[[-x,-z],[x,-z],[x,z],[-x,z]];return c.map((a,i)=>{const b=c[(i+1)%4],n=Math.max(1,Math.round(Math.hypot(b[0]-a[0],b[1]-a[1])/bay)),f=Math.round((h-y0)/storey);return {p:[[a[0],y0,a[1]],[a[0],h,a[1]],[b[0],h,b[1]],[b[0],y0,b[1]]] as V[],uv:[[i*7,0],[i*7,f],[i*7+n,f],[i*7+n,0]] as [number,number][]};});}
 const slab=(w:number,d:number,y:number)=>({p:[[-w/2,y,-d/2],[-w/2,y,d/2],[w/2,y,d/2],[w/2,y,-d/2]] as V[],uv:[[0,0],[0,d/2],[w/2,d/2],[w/2,0]] as [number,number][]});
 const HINDI:Record<string,[string,string,string]>={'Pune Junction':['पुणे जंक्शन','पुणे जंक्शन','PUNE JN.'],Lonavala:['लोणावळा','लोनावला','LONAVLA'],Khandala:['खंडाळा','खंडाला','KHANDALA'],Karjat:['कर्जत','कर्जत','KARJAT'],Kalyan:['कल्याण','कल्याण','KALYAN'],Dadar:['दादर','दादर','DADAR'],'Mumbai CSMT':['मुंबई छ.शि.म.ट.','मुंबई छ.शि.म.ट.','MUMBAI CSMT']};
-export function createPlaces(scene:Scene,root:TransformNode,land:Land,mats:{facade:Material;tiles:Material;sheet:Material;concrete:Material;pole:Material;paving:Material;lamp:StandardMaterial;sign:(t:BaseTexture)=>Material},low:boolean){
+export function createPlaces(scene:Scene,root:TransformNode,land:Land,mats:{facade:Material;tiles:Material;sheet:Material;concrete:Material;pole:Material;paving:Material;lamp:StandardMaterial;sign:(t:BaseTexture)=>Material;furniture:FurnitureMats},low:boolean){
  const kinds=[
   {body:solid(scene,'house walls',walls(9,7,3.4,3,3.4)),top:solid(scene,'house roof',[{p:[[-5.2,3.1,-4.3],[-5.2,5.3,0],[5.2,5.3,0],[5.2,3.1,-4.3]],uv:[[0,0],[0,2.4],[5,2.4],[5,0]]},{p:[[5.2,3.1,4.3],[5.2,5.3,0],[-5.2,5.3,0],[-5.2,3.1,4.3]],uv:[[0,0],[0,2.4],[5,2.4],[5,0]]},{p:[[-4.5,3.4,-3.5],[-4.5,3.4,3.5],[-4.5,5.15,0]],uv:[[0,0],[1,0],[.5,.5]]},{p:[[4.5,3.4,3.5],[4.5,3.4,-3.5],[4.5,5.15,0]],uv:[[0,0],[1,0],[.5,.5]]}]),roof:'tiles'},
   {body:solid(scene,'block walls',walls(17,11,15.5,3.4,3.1)),top:solid(scene,'block roof',[...walls(17.6,11.6,16.4,18,1,15.4),slab(17.6,11.6,15.9),...walls(4,4,18.6,18,2.7,15.9),slab(4,4,18.6)]),roof:'concrete'},
@@ -29,16 +31,18 @@ export function createPlaces(scene:Scene,root:TransformNode,land:Land,mats:{faca
  function build(i:number,j:number,place:Place):Cell{
   const r=random(i,j,303),lists:Spot[][]=[[],[],[]],cx=(i+.5)*SIZE,cz=(j+.5)*SIZE,LOT=32;
   for(let a=0;a<SIZE/LOT;a++)for(let b=0;b<SIZE/LOT;b++){
-   const q=r(),kind=r(),x=i*SIZE+(a+.35+r()*.3)*LOT,z=j*SIZE+(b+.35+r()*.3)*LOT,tone=plaster[Math.floor(r()*plaster.length)],g=.72+r()*.3,vary=r(),p=land.nearest(x,z);if(p.d<200&&(outside(p.side,p.m)<27.6||land.wet(p)))continue;
+   const q=r(),kind=r(),x=i*SIZE+(a+.35+r()*.3)*LOT,z=j*SIZE+(b+.35+r()*.3)*LOT,tone=plaster[Math.floor(r()*plaster.length)],g=.72+r()*.3,vary=r(),p=land.nearest(x,z);if(p.d<200&&(outside(p.side,p.m)<27.6||land.wet(p))||onTerminus(p.m,p.side,12))continue;
    if((a+i*16)%5===0||(b+j*16)%6===0)continue;const t=land.town(x,z,p);if(t<.12||q>t*.95+.08)continue;const h=land.height(x,z);if(Math.abs(land.height(x+9,z)-h)+Math.abs(land.height(x,z+9)-h)>4)continue;
    const v=t>.72&&kind<.16&&h<60?2:t>.55&&kind<.72?1:0;lists[v].push({x:x-cx,y:h-.3,z:z-cz,s:1,tall:v===0?1:v===1?[.4,.6,.8,1][Math.floor(vary*4)]:.6+.7*vary,w:.85+vary*.3,d:.9+.25*q,a:(Math.floor(vary*8)%2)*Math.PI/2+.3,r:tone[0]*g,g:tone[1]*g,b:tone[2]*g});
   }
   const cell:Cell={x:cx,z:cz,meshes:[]};lists.forEach((l,k)=>{if(!l.length)return;const body=clone(kinds[k].body),top=clone(kinds[k].top);fill(body,l);fill(top,l.map(s=>({...s,r:.9,g:.9,b:.9})));for(const m of [body,top]){place(m,cx,cz);cell.meshes.push(m);}});return cell;
  }
  // Stations: platforms that follow the curve, shelters, lamps and the yellow name boards.
- const post=MeshBuilder.CreateBox('station post',{width:.16,height:3.5,depth:.16},scene),lampPost=MeshBuilder.CreateCylinder('lamp post',{height:4.6,diameter:.09,tessellation:6},scene),lamp=MeshBuilder.CreateBox('station lamp',{width:.9,height:.09,depth:.24},scene),bench=MeshBuilder.CreateBox('bench',{width:.5,height:.42,depth:1.9},scene),plate=solid(scene,'name board',[1,-1].map(s=>({p:[[s*.04,-.68,-1.7*s],[s*.04,.68,-1.7*s],[s*.04,.68,1.7*s],[s*.04,-.68,1.7*s]] as V[],uv:[[0,0],[0,1],[1,1],[1,0]] as [number,number][]}))),leg=MeshBuilder.CreateBox('board leg',{width:.1,height:1.5,depth:.1},scene);
- post.material=lampPost.material=leg.material=mats.pole;lamp.material=mats.lamp;bench.material=mats.concrete;for(const m of [post,lampPost,lamp,bench,plate,leg])m.setEnabled(false);
- const stations=new Map<string,Mesh[]>();
+ const lampPost=MeshBuilder.CreateCylinder('lamp post',{height:4.6,diameter:.09,tessellation:6},scene),lamp=MeshBuilder.CreateBox('station lamp',{width:.9,height:.09,depth:.24},scene),plate=solid(scene,'name board',[1,-1].map(s=>({p:[[s*.04,-.68,-1.7*s],[s*.04,.68,-1.7*s],[s*.04,.68,1.7*s],[s*.04,-.68,1.7*s]] as V[],uv:[[0,0],[0,1],[1,1],[1,0]] as [number,number][]}))),leg=MeshBuilder.CreateBox('board leg',{width:.1,height:1.5,depth:.1},scene);
+ lampPost.material=leg.material=mats.pole;lamp.material=mats.lamp;for(const m of [lampPost,lamp,plate,leg])m.setEnabled(false);
+ const stations=new Map<string,Mesh[]>();let time=0;
+ const hip=solid(scene,'station roof',[{p:[[-7.9,0,-4.4],[-7.9,2.1,0],[7.9,2.1,0],[7.9,0,-4.4]],uv:[[0,0],[0,2.6],[8,2.6],[8,0]]},{p:[[7.9,0,4.4],[7.9,2.1,0],[-7.9,2.1,0],[-7.9,0,4.4]],uv:[[0,0],[0,2.6],[8,2.6],[8,0]]},{p:[[-7.5,0,-4],[-7.5,0,4],[-7.5,1.95,0]],uv:[[0,0],[1,0],[.5,.5]]},{p:[[7.5,0,4],[7.5,0,-4],[7.5,1.95,0]],uv:[[0,0],[1,0],[.5,.5]]}]);hip.material=mats.tiles;
+ const furniture=createFurniture(scene,root,mats.furniture,hip);
  function board(name:string){
   if(typeof document==='undefined')return mats.lamp;
   const t=new DynamicTexture('board '+name,{width:1024,height:420},scene,true),c=t.getContext() as unknown as CanvasRenderingContext2D,[a,b,e]=HINDI[name]??[name,name,name.toUpperCase()];
@@ -56,17 +60,20 @@ export function createPlaces(scene:Scene,root:TransformNode,land:Land,mats:{faca
   part('platform roof',islands.reduce((d,[a,b])=>d.merge(sweep(m0-half,m0+half,5,[[a+.7,4.75],[(a+b)/2,4.35],[b-.7,4.75]],o,.6)),sweep(m0-half,m0+half,5,roof(-1),o,.6)).merge(sweep(m0-half,m0+half,5,roof(1),o,.6)),mats.sheet);
   const at=(m:number,side:number,y:number,turn=0):Spot=>{const p=poseAtMeters(m);return {x:p.x-o.x+Math.cos(p.heading)*side,y:p.y-o.y+y,z:p.z-o.z-Math.sin(p.heading)*side,s:1,a:p.heading+turn};};
   const add=(src:Mesh,list:Spot[],mat?:Material)=>{const c=clone(src);if(mat)c.material=mat;fill(c,list);out.push(c);shadow.add(c);};
-  const posts:Spot[]=[],lamps:Spot[]=[],poles:Spot[]=[],seats:Spot[]=[],boards:Spot[]=[],legs:Spot[]=[];
-  for(let m=m0-half+3;m<m0+half;m+=9)for(const s of [L-3.7,Rr+3.7,...islands.map(([a,b])=>(a+b)/2)]){posts.push(at(m,s,2.9));lamps.push(at(m+4,s,4.2));seats.push(at(m+2.5,s+(s<0?.8:-.8),1.2));}
-  for(let m=from+6;m<to;m+=22)if(Math.abs(m-m0)>half+4)for(const s of [L-6,Rr+6,...islands.map(([a,b])=>(a+b)/2)]){poles.push(at(m,s,3.2));lamps.push(at(m,s+(s<0?.5:-.5),5.5));}
+  const zones=footbridges(m0).map(stairZone),lamps:Spot[]=[],poles:Spot[]=[],boards:Spot[]=[],legs:Spot[]=[];
+  for(let m=m0-half+3;m<m0+half;m+=9)for(const s of [L-3.7,Rr+3.7,...islands.map(([a,b])=>(a+b)/2)]){lamps.push(at(m+4,s,4.2));}
+  for(let m=from+6;m<to;m+=22)if(Math.abs(m-m0)>half+4&&!zones.some(([a,b])=>m>a-1&&m<b+1))for(const s of [L-6,Rr+6,...islands.map(([a,b])=>(a+b)/2)]){poles.push(at(m,s,3.2));lamps.push(at(m,s+(s<0?.5:-.5),5.5));}
   for(const m of [m0-STATION_HALF+9,m0-34,m0+2,m0+38,m0+STATION_HALF-9])for(const s of [L-5.1,Rr+5.1,...islands.map(([a,b])=>(a+b)/2)]){const across=Math.abs(m-m0)>60;boards.push(at(m,s,2.85,across?Math.PI/2:0));for(const e of [-1.3,1.3])legs.push(across?at(m,s+e,1.7):at(m+e,s,1.7));}
-  add(post,posts);add(lampPost,poles);add(lamp,lamps);add(bench,seats);add(plate,boards,board(name));add(leg,legs);
-  // A long station building behind the left platform.
-  const hall=clone(kinds[1].body),cap=clone(kinds[1].top),row:Spot[]=[-34,-17,0,17,34].map(d=>({...at(m0+d,L-W-8,.2,Math.PI/2),tall:.42,r:1,g:.90,b:.72}));fill(hall,row);fill(cap,row);out.push(hall,cap);shadow.add(hall);
+  add(lampPost,poles);add(lamp,lamps);add(plate,boards,board(name));add(leg,legs);
+  // A painted board along the edges of every roof.
+  const eave=(x:number,y:number)=>sweep(m0-half,m0+half,5,[[x-.03,y-.14],[x-.03,y+.10],[x+.03,y+.10],[x+.03,y-.14]],o,1,true),eaves=[[L-6.6,4.35],[L-.7,4.35],[Rr+.7,4.35],[Rr+6.6,4.35],...islands.flatMap(([a,b])=>[[a+.7,4.75],[b-.7,4.75]])].map(([x,y])=>eave(x,y));
+  part('roof edge',eaves.slice(1).reduce((a,b)=>a.merge(b),eaves[0]),mats.pole);
+  const f=furniture.build(name,m0,at,time);for(const m of f.meshes){out.push(m);if(/footbridge|house|roof|bench|post|terminus|trees/.test(m.name))shadow.add(m);} // the rest is small, and mostly under the roof
+out.push(...f.flat);
   out.forEach(m=>place(m,o.x,o.z,o.y));return out;
  }
  let last='',pending:[number,number][]=[];
- return {shadow,stations,update(x:number,z:number,meters:number,place:Place){
+ return {shadow,stations,/** Sets the platform clocks. */clock(seconds:number){time=seconds;furniture.tell(seconds);},update(x:number,z:number,meters:number,place:Place){
   for(const s of stationMeters){const d=Math.abs(s.m-meters),have=stations.get(s.name);if(d<1700&&!have)stations.set(s.name,station(s.name,s.m,place));else if(d>2200&&have){have.forEach(m=>{shadow.delete(m);m.dispose();});stations.delete(s.name);}}
   const ci=Math.floor(x/SIZE),cj=Math.floor(z/SIZE),id=ci+','+cj;if(id!==last){last=id;const R=Math.ceil(reach/SIZE);pending=[];for(let i=-R;i<=R;i++)for(let j=-R;j<=R;j++)if(Math.hypot(i,j)*SIZE<reach&&!cells.has((ci+i)+','+(cj+j)))pending.push([ci+i,cj+j]);pending.sort((a,b)=>Math.hypot(a[0]-ci,a[1]-cj)-Math.hypot(b[0]-ci,b[1]-cj));
    for(const [k,c] of cells)if(Math.hypot(c.x-x,c.z-z)>reach+SIZE*1.5){c.meshes.forEach(m=>{shadow.delete(m);m.dispose();});cells.delete(k);}}
