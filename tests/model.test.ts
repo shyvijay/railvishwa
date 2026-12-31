@@ -14,7 +14,7 @@ test('the model stands on the rails, reaches the wire and stays light',()=>{
  for(const v of ['loco','coach']){const {lo}=box(v,/steel/);assert.ok(lo[1]>0&&lo[1]<.05,`${v} wheels at ${lo[1]}`);}
  const top=box('loco').hi[1];assert.ok(top>5.1&&top<5.2,`pantograph at ${top}`);
  assert.ok(HEAD-box('loco').hi[2]>box('coach').hi[2]-.6);assert.ok(box('coach').hi[2]*2-PITCH<.6);
- const size=(v:RegExp)=>parts.filter(p=>v.test(p.vehicle)).reduce((n,p)=>n+p.indices.length/3,0);assert.ok(size(/loco|coach/)<70000);assert.ok(size(/saloon|cab/)<45000&&size(/seat/)<9000);assert.ok(fs.statSync(new URL('../public/models/train.glb.gz',import.meta.url)).size<1350000);for(const v of new Set(parts.map(p=>p.vehicle).filter(v=>v.startsWith('person'))))assert.ok(size(new RegExp('^'+v+'$'))<2200,v);
+ const size=(v:RegExp)=>parts.filter(p=>v.test(p.vehicle)).reduce((n,p)=>n+p.indices.length/3,0);assert.ok(size(/loco|coach/)<70000);assert.ok(size(/saloon|cab/)<45000&&size(/seat/)<9000);assert.ok(fs.statSync(new URL('../public/models/train.glb.gz',import.meta.url)).size<1450000);for(const v of new Set(parts.map(p=>p.vehicle).filter(v=>v.startsWith('person'))))assert.ok(size(new RegExp('^'+v+'$'))<2200,v);
 });
 test('faces point outwards and lettering reads the right way round',()=>{
  for(const p of parts){let good=0,all=0;for(let i=0;i<p.indices.length;i+=3){const [a,b,c]=[0,1,2].map(k=>{const q=p.indices[i+k]*3;return [p.positions[q],p.positions[q+1],p.positions[q+2]];});

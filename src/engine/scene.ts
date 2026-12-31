@@ -93,7 +93,7 @@ export async function createSimulation(canvas:HTMLCanvasElement,quality:Quality)
   const w=world.update(km,first?900:low?3:5);first=false;train.setAlignment(w.carriage);traffic?.update(metersAtKm(km),time);people?.update(metersAtKm(km),view==='passenger'?6:telephoto&&view==='aerial'?0:head+6,view==='aerial'?camera.position.y-3:0,elapsed,world.place);if(view==='locomotive')model?.desk(speed,next);
   if(view==='locomotive'){const p=w.carriage(head),c=Math.cos(p.yaw),s=Math.sin(p.yaw);camera.position.set(p.x+driver.x*c+driver.z*s,p.y+driver.y,p.z-driver.x*s+driver.z*c);camera.setTarget(new Vector3(camera.position.x+65*s,camera.position.y-driver.look,camera.position.z+65*c));}
   if(view==='aerial'&&!telephoto){ // clear of the masts, and higher still over platform roofs
-   const m=metersAtKm(km),k=1-smooth(110,320,Math.min(...stationMeters.map(s=>Math.abs(s.m-m)))),wide=smooth(6,40,lastTrack(m));camera.position.set(mix(10.5,8.5,k)+wide*9,mix(9.2,13,k)+wide*11,head+18+wide*6);camera.setTarget(new Vector3(wide*9,1.9,head-5-wide*8));
+   const m=metersAtKm(km),k=1-smooth(110,320,Math.min(...stationMeters.map(s=>Math.abs(s.m-m)))),wide=smooth(6,40,lastTrack(m));camera.position.set(mix(10.5,8.5,k)+wide*9,mix(8.2,13,k)+wide*11,head+21+wide*6);camera.setTarget(new Vector3(wide*9,1.9,head-1.5-wide*8));
   }
   curtain.update(elapsed);if(view==='passenger')camera.position.y=2.40+Math.sin(elapsed*5.2)*.009;
   // Sun direction, turned into the train's own frame.
