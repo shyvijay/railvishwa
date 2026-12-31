@@ -1,6 +1,7 @@
 import {Mesh,MeshBuilder,VertexData,DynamicTexture,TransformNode,type Scene,type Material,type StandardMaterial,type BaseTexture} from '@babylonjs/core';
 import {poseAtMeters} from '../railway/geography';
-import {stationMeters,STATION_HALF,SECOND_TRACK,type Land} from './land';
+import {stationMeters,STATION_HALF,type Land} from './land';
+import {SECOND_TRACK,extraPairs,pairOffset,lastTrack,outside} from './corridor';
 import {fill,type Spot} from './plants';
 import {sweep} from './track';
 import {random} from './noise';
@@ -28,7 +29,7 @@ export function createPlaces(scene:Scene,root:TransformNode,land:Land,mats:{faca
  function build(i:number,j:number,place:Place):Cell{
   const r=random(i,j,303),lists:Spot[][]=[[],[],[]],cx=(i+.5)*SIZE,cz=(j+.5)*SIZE,LOT=32;
   for(let a=0;a<SIZE/LOT;a++)for(let b=0;b<SIZE/LOT;b++){
-   const q=r(),kind=r(),x=i*SIZE+(a+.35+r()*.3)*LOT,z=j*SIZE+(b+.35+r()*.3)*LOT,tone=plaster[Math.floor(r()*plaster.length)],g=.72+r()*.3,vary=r(),p=land.nearest(x,z);if(p.d<200&&Math.abs(p.side-2.35)<30)continue;
+   const q=r(),kind=r(),x=i*SIZE+(a+.35+r()*.3)*LOT,z=j*SIZE+(b+.35+r()*.3)*LOT,tone=plaster[Math.floor(r()*plaster.length)],g=.72+r()*.3,vary=r(),p=land.nearest(x,z);if(p.d<200&&outside(p.side,p.m)<27.6)continue;
    if((a+i*16)%5===0||(b+j*16)%6===0)continue;const t=land.town(x,z,p);if(t<.12||q>t*.95+.08)continue;const h=land.height(x,z);if(Math.abs(land.height(x+9,z)-h)+Math.abs(land.height(x,z+9)-h)>4)continue;
    const v=t>.72&&kind<.16&&h<60?2:t>.55&&kind<.72?1:0;lists[v].push({x:x-cx,y:h-.3,z:z-cz,s:1,tall:v===0?1:v===1?[.4,.6,.8,1][Math.floor(vary*4)]:.6+.7*vary,w:.85+vary*.3,d:.9+.25*q,a:(Math.floor(vary*8)%2)*Math.PI/2+.3,r:tone[0]*g,g:tone[1]*g,b:tone[2]*g});
   }
@@ -46,17 +47,19 @@ export function createPlaces(scene:Scene,root:TransformNode,land:Land,mats:{faca
  }
  function station(name:string,m0:number,place:Place){
   const o=poseAtMeters(m0),from=m0-STATION_HALF,to=m0+STATION_HALF,out:Mesh[]=[],part=(n:string,d:VertexData,m:Material)=>{const x=new Mesh(n,scene);x.parent=root;d.applyToMesh(x);x.material=m;x.receiveShadows=true;x.isPickable=false;out.push(x);shadow.add(x);return x;};
-  const L=-1.72,Rr=SECOND_TRACK+1.72,W=7.5;
-  part('platform walls',sweep(from,to,5,[[L-W,-1],[L-W,.98],[L,.98],[L,-1]],o,.35).merge(sweep(from,to,5,[[Rr,-1],[Rr,.98],[Rr+W,.98],[Rr+W,-1]],o,.35)),mats.paving);
-  part('platform edge',sweep(from,to,5,[[L-.55,.99],[L-.2,.99]],o,1).merge(sweep(from,to,5,[[Rr+.2,.99],[Rr+.55,.99]],o,1)),mats.sign(null as unknown as BaseTexture));
+  const L=-1.72,Rr=lastTrack(m0)+1.72,W=7.5;
+  // Island platforms fill the gaps between pairs of tracks.
+  const islands=extraPairs(from,to).map((k,i,all)=>[(i?pairOffset(all[i-1],m0):0)+SECOND_TRACK+1.72,pairOffset(k,m0)-1.72]);
+  part('platform walls',islands.reduce((d,[a,b])=>d.merge(sweep(from,to,5,[[a,-1],[a,.98],[b,.98],[b,-1]],o,.35)),sweep(from,to,5,[[L-W,-1],[L-W,.98],[L,.98],[L,-1]],o,.35)).merge(sweep(from,to,5,[[Rr,-1],[Rr,.98],[Rr+W,.98],[Rr+W,-1]],o,.35)),mats.paving);
+  part('platform edge',islands.reduce((d,[a,b])=>d.merge(sweep(from,to,5,[[a+.2,.99],[a+.55,.99]],o,1)).merge(sweep(from,to,5,[[b-.55,.99],[b-.2,.99]],o,1)),sweep(from,to,5,[[L-.55,.99],[L-.2,.99]],o,1)).merge(sweep(from,to,5,[[Rr+.2,.99],[Rr+.55,.99]],o,1)),mats.sign(null as unknown as BaseTexture));
   const roof=(s:number):[number,number][]=>s<0?[[L-6.6,4.35],[L-3.7,4.75],[L-.7,4.35]]:[[Rr+.7,4.35],[Rr+3.7,4.75],[Rr+6.6,4.35]];const half=STATION_HALF*.55;
-  part('platform roof',sweep(m0-half,m0+half,5,roof(-1),o,.6).merge(sweep(m0-half,m0+half,5,roof(1),o,.6)),mats.sheet);
+  part('platform roof',islands.reduce((d,[a,b])=>d.merge(sweep(m0-half,m0+half,5,[[a+.7,4.75],[(a+b)/2,4.35],[b-.7,4.75]],o,.6)),sweep(m0-half,m0+half,5,roof(-1),o,.6)).merge(sweep(m0-half,m0+half,5,roof(1),o,.6)),mats.sheet);
   const at=(m:number,side:number,y:number,turn=0):Spot=>{const p=poseAtMeters(m);return {x:p.x-o.x+Math.cos(p.heading)*side,y:p.y-o.y+y,z:p.z-o.z-Math.sin(p.heading)*side,s:1,a:p.heading+turn};};
   const add=(src:Mesh,list:Spot[],mat?:Material)=>{const c=clone(src);if(mat)c.material=mat;fill(c,list);out.push(c);shadow.add(c);};
   const posts:Spot[]=[],lamps:Spot[]=[],poles:Spot[]=[],seats:Spot[]=[],boards:Spot[]=[],legs:Spot[]=[];
-  for(let m=m0-half+3;m<m0+half;m+=9)for(const s of [L-3.7,Rr+3.7]){posts.push(at(m,s,2.9));lamps.push(at(m+4,s,4.3));seats.push(at(m+2.5,s+(s<0?.8:-.8),1.2));}
-  for(let m=from+6;m<to;m+=22)if(Math.abs(m-m0)>half+4)for(const s of [L-6,Rr+6]){poles.push(at(m,s,3.2));lamps.push(at(m,s+(s<0?.5:-.5),5.5));}
-  for(const m of [m0-STATION_HALF+9,m0-34,m0+2,m0+38,m0+STATION_HALF-9])for(const s of [L-5.1,Rr+5.1]){const across=Math.abs(m-m0)>60;boards.push(at(m,s,2.85,across?Math.PI/2:0));for(const e of [-1.3,1.3])legs.push(across?at(m,s+e,1.7):at(m+e,s,1.7));}
+  for(let m=m0-half+3;m<m0+half;m+=9)for(const s of [L-3.7,Rr+3.7,...islands.map(([a,b])=>(a+b)/2)]){posts.push(at(m,s,2.9));lamps.push(at(m+4,s,4.2));seats.push(at(m+2.5,s+(s<0?.8:-.8),1.2));}
+  for(let m=from+6;m<to;m+=22)if(Math.abs(m-m0)>half+4)for(const s of [L-6,Rr+6,...islands.map(([a,b])=>(a+b)/2)]){poles.push(at(m,s,3.2));lamps.push(at(m,s+(s<0?.5:-.5),5.5));}
+  for(const m of [m0-STATION_HALF+9,m0-34,m0+2,m0+38,m0+STATION_HALF-9])for(const s of [L-5.1,Rr+5.1,...islands.map(([a,b])=>(a+b)/2)]){const across=Math.abs(m-m0)>60;boards.push(at(m,s,2.85,across?Math.PI/2:0));for(const e of [-1.3,1.3])legs.push(across?at(m,s+e,1.7):at(m+e,s,1.7));}
   add(post,posts);add(lampPost,poles);add(lamp,lamps);add(bench,seats);add(plate,boards,board(name));add(leg,legs);
   // A long station building behind the left platform.
   const hall=clone(kinds[1].body),cap=clone(kinds[1].top),row:Spot[]=[-34,-17,0,17,34].map(d=>({...at(m0+d,L-W-8,.2,Math.PI/2),tall:.42,r:1,g:.90,b:.72}));fill(hall,row);fill(cap,row);out.push(hall,cap);shadow.add(hall);

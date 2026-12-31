@@ -5,6 +5,7 @@ import {gunzipSync} from 'node:zlib';
 import {NullEngine,Scene,Mesh} from '@babylonjs/core';
 import {poseAtKm,poseAtMeters,metersAtKm,line,withoutSpurs} from '../src/engine/railway/geography';
 import {createLand,unpackHeights,SECOND_TRACK} from '../src/engine/world/land';
+import {trackCount,lastTrack,extraPairs,pairOffset} from '../src/engine/world/corridor';
 import {tileData} from '../src/engine/world/terrain';
 import {computeSky} from '../src/engine/world/sky';
 import {createWorld} from '../src/engine/world/world';
@@ -21,7 +22,12 @@ test('the line never doubles back, jumps or climbs like a road',()=>{
 });
 test('ground stays below both tracks and terminus tracks run on under the whole train',()=>{
  for(let km=0;km<=192;km+=.37)for(const back of [0,-70]){const p=poseAtMeters(metersAtKm(km)+back),c=Math.cos(p.heading),s=Math.sin(p.heading);
-  for(const side of [-2,0,SECOND_TRACK,SECOND_TRACK+2]){const h=land.height(p.x+c*side,p.z-s*side);assert.ok(h<p.y-.4&&h>p.y-1.2,`${h-p.y} at km ${km}`);}}
+  for(const side of [-2,0,SECOND_TRACK,lastTrack(metersAtKm(km)+back),lastTrack(metersAtKm(km)+back)+2]){const h=land.height(p.x+c*side,p.z-s*side);assert.ok(h<p.y-.4&&h>p.y-1.2,`${h-p.y} at km ${km}`);}}
+});
+test('two tracks widen to six from Kalyan and eight at Dadar, and never cross',()=>{
+ assert.deepEqual([0,69,130,138,160,183,192].map(k=>trackCount(metersAtKm(k))),[2,2,2,6,6,8,4]);
+ for(let km=135;km<192;km+=.05){const m=metersAtKm(km);let last=0;for(const k of extraPairs(m,m+1)){const x=pairOffset(k,m);assert.ok(x>=last-1e-6);last=x;}}
+ const m=metersAtKm(183);assert.ok(pairOffset(1,m)-pairOffset(0,m)-SECOND_TRACK>11,'room for an island platform');
 });
 test('the ghats fall away from the line; the fallback works without the relief file',()=>{
  const p=poseAtKm(80),c=Math.cos(p.heading),s=Math.sin(p.heading),around=[-600,-300,-150,150,300,600].map(o=>land.height(p.x+c*o,p.z-s*o)-p.y);

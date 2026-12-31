@@ -3,8 +3,8 @@ import {SKY_W,SKY_H,type Sky} from './sky';
 // Shared look for every surface: linear colour, sky-coloured haze with distance, valley mist,
 // and the procedural ground. It plugs into Babylon's standard material, so lights and
 // shadows stay the engine's own.
-export type Kind='solid'|'gloss'|'ground'|'leaf'|'grass'|'stone'|'facade'|'paint'|'steel'|'pane';
-const KINDS:Kind[]=['solid','gloss','ground','leaf','grass','stone','facade','paint','steel','pane'];
+export type Kind='solid'|'gloss'|'ground'|'leaf'|'grass'|'stone'|'facade'|'paint'|'steel'|'pane'|'cloth';
+const KINDS:Kind[]=['solid','gloss','ground','leaf','grass','stone','facade','paint','steel','pane','cloth'];
 export type Air={noise:BaseTexture;sky:RawTexture;x:number;y:number;z:number;cos:number;sin:number;sunX:number;sunZ:number;sunR:number;sunG:number;sunB:number;time:number;emit:number;mist:number;lamps:number;beam:number;nose:number;config:ImageProcessingConfiguration};
 export function createAir(scene:Scene,noise:BaseTexture):Air{
  const sky=new RawTexture(new Uint16Array(SKY_W*SKY_H*4),SKY_W,SKY_H,Constants.TEXTUREFORMAT_RGBA,scene,false,false,Texture.BILINEAR_SAMPLINGMODE,Constants.TEXTURETYPE_HALF_FLOAT);
@@ -43,6 +43,10 @@ vec3 around(vec3 d){vec3 up=skyColor(vec3(d.x,abs(d.y),d.z));vec3 low=skyColor(v
   CUSTOM_FRAGMENT_UPDATE_DIFFUSE:`
 #if LOOK==0 || LOOK==1 || LOOK==5 || LOOK>=7
  baseColor.rgb=linear(baseColor.rgb);
+#endif
+#if LOOK==10
+ {vec3 q=vPositionW*230.;float fine=1.-smoothstep(.25,1.2,length(fwidth(vPositionW))*230.);float weave=sin(q.x+q.y)*sin(q.z-q.y);
+  baseColor.rgb*=1.+.22*weave*fine+(texture2D(uNoiseT,vPositionW.xy*1.7+vPositionW.zz*.9).r-.5)*.25;}
 #endif
 #if LOOK==2
  {vec2 q=toWorld(vPositionW.xz);float far=length(vPositionW.xz),alt=vPositionW.y+uSunA.z;
@@ -85,7 +89,7 @@ vec3 around(vec3 d){vec3 up=skyColor(vec3(d.x,abs(d.y),d.z));vec3 low=skyColor(v
 #if LOOK==1
   vec3 mir=reflect(dir,normalW);float fres=.05+.95*pow(1.-abs(dot(dir,normalW)),5.);color.rgb+=skyColor(vec3(mir.x,abs(mir.y),mir.z))*fres*.55;
 #endif
-#if LOOK>=7
+#if LOOK>=7 && LOOK<10
   {vec3 nn=normalize(normalW);float facing=clamp(abs(dot(dir,nn)),0.,1.);vec3 r=reflect(dir,nn);float rim=pow(1.-facing,5.);float open=1.;
 #ifdef VERTEXCOLOR
   open=vColor.r*vColor.r;
@@ -98,6 +102,9 @@ vec3 around(vec3 d){vec3 up=skyColor(vec3(d.x,abs(d.y),d.z));vec3 low=skyColor(v
   color.rgb+=around(r)*(.075+.9*rim);
 #endif
   }
+#endif
+#if LOOK==10
+  color.rgb+=baseColor.rgb*pow(1.-clamp(abs(dot(dir,normalize(normalW))),0.,1.),3.)*.12*skyColor(vec3(0.,1.,0.));
 #endif
 #if LOOK==6
   vec3 mir=reflect(dir,normalW);color.rgb+=skyColor(vec3(mir.x,abs(mir.y),mir.z))*step(.5,1.-step(.2,dot(baseColor.rgb,vec3(1.))))*.35;color.rgb+=vec3(1.,.62,.28)*lookGlow*uSunA.w;

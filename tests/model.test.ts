@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import {NullEngine,Scene,Texture,TransformNode} from '@babylonjs/core';
+import {createCurtain} from '../src/engine/cinematic/cloth';
 import {createTrain} from '../src/engine/train/coach';
 import {fitModel,readModel,HEAD,PITCH} from '../src/engine/train/model';
 import {createAir} from '../src/engine/world/look';
@@ -13,7 +14,7 @@ test('the model stands on the rails, reaches the wire and stays light',()=>{
  for(const v of ['loco','coach']){const {lo}=box(v,/steel/);assert.ok(lo[1]>0&&lo[1]<.05,`${v} wheels at ${lo[1]}`);}
  const top=box('loco').hi[1];assert.ok(top>5.1&&top<5.2,`pantograph at ${top}`);
  assert.ok(HEAD-box('loco').hi[2]>box('coach').hi[2]-.6);assert.ok(box('coach').hi[2]*2-PITCH<.6);
- assert.ok(parts.reduce((n,p)=>n+p.indices.length/3,0)<70000);assert.ok(fs.statSync(new URL('../public/models/train.glb.gz',import.meta.url)).size<700000);
+ const size=(v:RegExp)=>parts.filter(p=>v.test(p.vehicle)).reduce((n,p)=>n+p.indices.length/3,0);assert.ok(size(/loco|coach/)<70000);assert.ok(size(/saloon|cab/)<45000&&size(/seat/)<9000);assert.ok(fs.statSync(new URL('../public/models/train.glb.gz',import.meta.url)).size<1200000);
 });
 test('faces point outwards and lettering reads the right way round',()=>{
  for(const p of parts){let good=0,all=0;for(let i=0;i<p.indices.length;i+=3){const [a,b,c]=[0,1,2].map(k=>{const q=p.indices[i+k]*3;return [p.positions[q],p.positions[q+1],p.positions[q+2]];});
@@ -25,9 +26,9 @@ test('faces point outwards and lettering reads the right way round',()=>{
  const d=parts.find(p=>p.vehicle==='loco'&&p.material==='decal')!;let sum=0;for(let i=0;i<d.uvs.length/2;i++)if(d.positions[i*3]>1.5&&Math.abs(d.positions[i*3+2])<3)sum+=(d.uvs[i*2]-.375)*d.positions[i*3+2];assert.ok(sum>0);
 });
 test('the model replaces the plain train at the right spacing and hides with each view',()=>{
- const engine=new NullEngine(),scene=new Scene(engine),train=createTrain(scene),fit=fitModel(scene,createAir(scene,new Texture(null,scene)),train,parts,5),z=(g:TransformNode)=>g.position.z;
+ const engine=new NullEngine(),scene=new Scene(engine),train=createTrain(scene),curtain=createCurtain(scene,train.interior,false),fit=fitModel(scene,createAir(scene,new Texture(null,scene)),train,parts,5),z=(g:TransformNode)=>g.position.z;
  const seen:number[]=[];train.setAlignment((o:number)=>{seen.push(o);return {x:0,y:0,z:o,yaw:0,pitch:0,heading:0} as never;});
  for(const o of [HEAD,-PITCH,-2*PITCH,-3*PITCH,-4*PITCH])assert.ok(seen.some(s=>Math.abs(s-o)<1e-6),`no vehicle at ${o}: ${seen}`);
- assert.ok(!seen.includes(-20)&&Number.isFinite(z(train.exterior)));fit.light(1);assert.ok(fit.casters.length>20);
+ assert.ok(!seen.includes(-20)&&Number.isFinite(z(train.exterior)));fit.light(1);fit.desk(80,'Next Dadar');assert.ok(fit.furnished&&!scene.meshes.some(m=>/window pillar|cab side pillar/.test(m.name)));assert.ok(!curtain.mesh.isDisposed()&&curtain.mesh.position.z>3);assert.ok(fit.casters.length>20);
  train.setView('passenger');assert.equal(train.exterior.getChildMeshes()[0].isEnabled(),false);train.setView('aerial');assert.equal(train.exterior.getChildMeshes()[0].isEnabled(),true);scene.dispose();engine.dispose();
 });

@@ -1,5 +1,6 @@
 import {poseAtMeters,line,geoSegments,metersAtKm,kmAtMeters} from '../railway/geography';
 import {route} from '../railway/route';
+import {STATION_HALF,outside} from './corridor';
 import {clamp,mix,smooth,fbm,noise} from './noise';
 // Heights for the whole route. Bhor Ghat comes from the packed relief; elsewhere the ground
 // follows the line's elevation and gains generated hills with distance.
@@ -10,10 +11,9 @@ export async function loadHeights():Promise<Float32Array|undefined>{
   return unpackHeights(new Int16Array(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()));
  }catch{return undefined;}
 }
-/** Second track and platforms sit to the right of the train's own track. */
 /** Track laid past each terminus. */
 export const OVERRUN=600;
-export const SECOND_TRACK=4.7,STATION_HALF=130;
+export {SECOND_TRACK,STATION_HALF} from './corridor';
 export const stationMeters=route.points.map(p=>({name:p.name,m:metersAtKm(p.km)}));
 const towns=[[0,1,9000],[34,.45,1800],[48,.35,900],[61.2,.5,420],[64,.55,1700],[69,.3,600],[92,.5,1500],[119,.6,2600],[138,.9,5000],[158,.95,8000],[170,1,8000],[183,1,8000],[192,1,8000]].map(([km,size,reach])=>({m:metersAtKm(km),size,reach}));
 export type Near={d:number;side:number;m:number;y:number};
@@ -51,7 +51,7 @@ export function createLand(ghats?:Float32Array){
   if(w<=0)h=generated(x,z);else{h=relief(x,z)+2.2*fbm(x/70,z/70,3,43);if(w<1)h=mix(generated(x,z),h,w);}
   const p=nearest(x,z);if(p.d<190){
    // Rail formation: level bed, earth slopes for banks and cuttings, then natural ground.
-   const wide=1-smooth(STATION_HALF,STATION_HALF+60,Math.min(...stationMeters.map(s=>Math.abs(s.m-p.m)))),bed=p.y-.55,e=Math.max(0,Math.abs(p.side-2.35)-5.4-wide*11-Math.min(coarse,70)*1.45);
+   const wide=1-smooth(STATION_HALF,STATION_HALF+60,Math.min(...stationMeters.map(s=>Math.abs(s.m-p.m)))),bed=p.y-.55,e=Math.max(0,outside(p.side,p.m)-3.05-wide*11-Math.min(coarse,70)*1.45);
    h=mix(h,bed,1-smooth(0,95,e));h=clamp(h,bed-e*.62,bed+e*.75);
   }
   return h;

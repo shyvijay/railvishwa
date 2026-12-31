@@ -9,7 +9,8 @@ from mathutils import Vector, Matrix
 from mathutils.bvhtree import BVHTree
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 RAIL = .045
-MATS = ['blue', 'cream', 'roof', 'rubber', 'glass', 'steel', 'under', 'lamp', 'tail', 'copper', 'decal', 'red']
+MATS = ['blue', 'cream', 'roof', 'rubber', 'glass', 'steel', 'under', 'lamp', 'tail', 'copper', 'decal', 'red',
+        'panel', 'trim', 'cloth', 'cover', 'floor', 'light', 'black', 'chrome', 'dials', 'screen', 'green', 'amber', 'bag', 'clear']
 random.seed(12124)
 
 class Part:
@@ -241,14 +242,193 @@ def panto(p, y, top, up, insulator, e):
         for s in (-1, 1): p.rod('steel', (s * .55, h.y + d, head - .025), (s * .92, h.y + d, head - .22), .017, 5)
         for x in (-.32, .32): p.rod('steel', (x, h.y, head - .10), (x, h.y + d, head - .03), .012, 4)
 
+# ---- Inside: the passenger saloon, a double seat, and the driver's cab ----
+def soft(p, mat, size, at, rot=None, r=.3, bulge=.0):
+    """A padded block: rounded edges and slightly swollen faces."""
+    b = bmesh.new(); bmesh.ops.create_cube(b, size=2); bmesh.ops.subdivide_edges(b, edges=b.edges[:], cuts=5, use_grid_fill=True)
+    e = [min(.95, r * min(size) / q) for q in size]
+    for v in b.verts:
+        c = [max(-1 + a, min(1 - a, x)) for x, a in zip(v.co, e)]; d = Vector([(x - y) / a for x, y, a in zip(v.co, c, e)])
+        if d.length > 1e-6: d *= max(abs(d.x), abs(d.y), abs(d.z)) / d.length
+        q = Vector([y + k * a for y, k, a in zip(c, d, e)]); k = min(range(3), key=lambda i: size[i]); o = [q[i] for i in range(3) if i != k]
+        q[k] *= 1 + bulge * (1 - o[0] ** 2) * (1 - o[1] ** 2); v.co = Vector([a * w / 2 for a, w in zip(q, size)])
+    p.add(b, Matrix.Translation(at) @ (rot.to_4x4() if rot else Matrix()), mat)
+def loops(p, mat, rings, matrix, close=False):
+    """Joins matching outlines, each (points, z), into a smooth surround."""
+    c = bmesh.new(); r = [[c.verts.new((x, y, z)) for x, y in pts] for pts, z in rings]; n = len(r[0])
+    for a, b in zip(r, r[1:]):
+        for k in range(n): c.faces.new((a[k], a[(k + 1) % n], b[(k + 1) % n], b[k]))
+    if close: c.faces.new(r[-1])
+    p.add(c, matrix, mat)
+def panel(p, mat, outer, holes, matrix):
+    """A flat sheet with holes cut in it."""
+    c = bmesh.new(); edges = []
+    for pts in [outer] + holes:
+        v = [c.verts.new((x, y, 0)) for x, y in pts]; edges += [c.edges.new((v[k], v[(k + 1) % len(v)])) for k in range(len(v))]
+    bmesh.ops.triangle_fill(c, edges=edges, use_beauty=True, normal=(0, 0, 1))
+    for f in c.faces:
+        if f.normal.z < 0: f.normal_flip()
+    p.add(c, matrix, mat)
+def moved(pts, dx, dy): return [(x + dx, y + dy) for x, y in pts]
+def rect(x0, y0, x1, y1): return [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+def opening(p, w, h, r, matrix, deep=.09, wall='panel', glass=True):
+    """The moulded recess round a window: a rolled lip, a sloping reveal, a rubber seal and the glass."""
+    o = lambda g: rounded(w + 2 * g, h + 2 * g, r + g)
+    loops(p, wall, [(o(.055), 0), (o(.050), .012), (o(.036), .018), (o(.022), .012), (o(.012), -.006), (o(0), -deep)], matrix)
+    loops(p, 'black', [(o(.002), -deep + .012), (o(-.012), -deep + .016), (o(-.024), -deep + .010), (o(-.026), -deep - .02)], matrix)
+    if glass: loops(p, 'clear', [(o(-.02), -deep - .004), (o(-.021), -deep - .004)], matrix, True)
+def curve_sheet(p, mat, pts, y0, y1, n=1):
+    c = bmesh.new(); g = [[c.verts.new((x, y0 + (y1 - y0) * k / n, z)) for x, z in pts] for k in range(n + 1)]
+    for a, b in zip(g, g[1:]):
+        for k in range(len(pts) - 1): c.faces.new((a[k], b[k], b[k + 1], a[k + 1]))
+    p.add(c, None, mat)
+
+FLOOR = .94
+def saloon():
+    p = Part(); Y0, Y1 = -2.28, 9.12; inner = 1.50
+    p.box('floor', (2.96, Y1 - Y0, .05), (0, (Y0 + Y1) / 2, FLOOR - .025)); p.box('trim', (.50, Y1 - Y0, .006), (0, (Y0 + Y1) / 2, FLOOR + .003))
+    for x in (-.255, .255): p.box('chrome', (.012, Y1 - Y0, .010), (x, (Y0 + Y1) / 2, FLOOR + .004))
+    sill, head = 1.90, 3.03; centre = 2.45
+    for s in (-1, 1):
+        for k in range(3, 8):
+            y = (k - 3.5) * 2.28; m = frame_at((s * inner, y, centre), (-s, 0, 0)); hole = rounded(1.72 + .11, .90 + .11, .13 + .055)
+            panel(p, 'panel', rect(-1.14, sill - centre - .06, 1.14, head - centre), [hole], m); opening(p, 1.72, .90, .13, m, .10)
+            for e in (-1,): p.box('trim', (.010, .012, head - sill + .05), (s * (inner - .002), y + e * 1.14, (sill + head) / 2 - .03), .003)
+            # roller blind in its cassette, drawn a little way down
+            p.lathe('trim', [(.034, -.88), (.040, -.87), (.040, .87), (.034, .88)], (s * (inner - .045), y, 2.965), 'Y', 12); d = .05 + .05 * ((k * 7) % 3)
+            p.box('cover', (.004, 1.62, d), (s * (inner - .012), y, 2.955 - d / 2)); p.lathe('chrome', [(.008, -.81), (.008, .81)], (s * (inner - .012), y, 2.955 - d), 'Y', 8)
+            for a in (-.28, .28): p.lathe('chrome', [(.022, 0), (.022, .012), (.014, .02)], (s * (inner - .002) - (.02 if s > 0 else 0), y + a, 1.875), 'X', 10)
+        # moulded ledge, lower lining, heater grille, skirting
+        curve_sheet(p, 'panel', [(s * a, z) for a, z in ((1.50, 1.845), (1.485, 1.838), (1.40, 1.826), (1.378, 1.812), (1.374, 1.79), (1.392, 1.770), (1.46, 1.745), (1.475, 1.72), (1.475, 1.12), (1.462, 1.10), (1.455, 1.04), (1.455, FLOOR))][::s], Y0, Y1)
+        p.box('trim', (.012, Y1 - Y0, .012), (s * 1.474, (Y0 + Y1) / 2, 1.60), .003); p.box('trim', (.02, Y1 - Y0, .11), (s * 1.452, (Y0 + Y1) / 2, FLOOR + .055), .006)
+        for y in range(-2, 10): p.box('black', (.006, .62, .05), (s * 1.473, y + .2, 1.22)); [p.box('chrome', (.010, .62, .006), (s * 1.472, y + .2, 1.20 + q * .013)) for q in range(4)]
+        # ceiling cove, lamp trough and rack
+        curve_sheet(p, 'panel', [(s * a, z) for a, z in ((1.50, 3.03), (1.496, 3.08), (1.47, 3.16), (1.41, 3.25), (1.31, 3.33), (1.18, 3.385), (1.02, 3.42), (.86, 3.435), (.84, 3.452))][::-s], Y0, Y1)
+        curve_sheet(p, 'light', [(s * .84, 3.452), (s * .70, 3.452)][::-s], Y0, Y1); curve_sheet(p, 'panel', [(s * a, z) for a, z in ((.70, 3.452), (.68, 3.435), (.42, 3.45), (.20, 3.455), (.18, 3.462))][::-s], Y0, Y1)
+        for x, z in ((1.44, 3.0), (1.33, 2.985), (1.22, 2.985), (1.11, 2.985), (1.00, 3.0), (.965, 3.045)): p.rod('chrome', (s * x, Y0, z), (s * x, Y1, z), .013, 8)
+        for k in range(12):
+            y = -2.28 + k * 1.14
+            if y > Y1: break
+            for a, b in (((1.50, 2.94), (1.36, 2.955)), ((1.36, 2.955), (.99, 2.970)), ((.99, 2.970), (.955, 3.05))): p.rod('trim', (s * a[0], y, a[1]), (s * b[0], y, b[1]), .016, 8)
+            p.box('trim', (.03, .07, .12), (s * 1.49, y, 2.96), .01)
+            p.lathe('light', [(.030, 0), (.030, .006), (.02, .010)], (s * 1.18, y + .57, 2.955), 'Z', 12); p.box('trim', (.20, .34, .018), (s * 1.20, y + .57, 2.972), .006)
+    # luggage
+    for x, y, w, d, h, m in ((1.22, 3.35, .40, .62, .26, 'bag'), (1.20, 4.25, .42, .50, .22, 'cloth'), (1.23, 6.1, .38, .70, .27, 'red'), (-1.2, 3.8, .42, .60, .25, 'bag'), (-1.22, 5.5, .40, .52, .24, 'cloth'), (1.21, 7.7, .4, .55, .25, 'bag')):
+        soft(p, m, (w, d, h), (x, y, 3.005 + h / 2), None, .35, .03)
+        if m != 'cloth': [p.box('black', (w * 1.004, .012, h * .9), (x, y + a * d * .25, 3.005 + h / 2), .002) for a in (-1, 1)]
+        p.rod('black', (x - math.copysign(w / 2 + .012, x), y - .09, 3.0 + h * .6), (x - math.copysign(w / 2 + .012, x), y + .09, 3.0 + h * .6), .012, 6)
+    # air duct down the middle
+    p.box('trim', (.36, Y1 - Y0, .02), (0, (Y0 + Y1) / 2, 3.47)); [p.box('black', (.30, .012, .012), (0, Y0 + .08 + q * .16, 3.457)) for q in range(int((Y1 - Y0) / .16))]
+    p.box('panel', (3.0, .06, 2.62), (0, Y0, 2.25))
+    # end wall: sliding door, passenger display, notices
+    p.box('panel', (3.0, .06, 2.62), (0, Y1, 2.25)); p.box('chrome', (.94, .03, 2.06), (0, Y1 - .035, FLOOR + 1.03), .01); p.box('trim', (.86, .03, 1.98), (0, Y1 - .05, FLOOR + 1.0), .01)
+    p.window(.50, 1.0, frame_at((0, Y1 - .068, 2.25), (0, -1, 0)), .06, .03); p.rod('chrome', (.33, Y1 - .10, 1.75), (.33, Y1 - .10, 2.25), .014, 8)
+    p.box('black', (1.10, .05, .20), (0, Y1 - .05, 3.18), .015); p.decal(1.02, .14, frame_at((0, Y1 - .078, 3.18), (0, -1, 0)), 0, 0, 1, .25)
+    p.box('red', (.12, .10, .36), (.95, Y1 - .09, 1.55), .05, seg=2); p.box('green', (.30, .01, .14), (.95, Y1 - .035, 2.75), .003)
+    return p
+def seat():
+    """A pair of reclining seats facing forward; the origin is on the floor under the cushions."""
+    p = Part(); tilt = Matrix.Rotation(-.21, 3, 'X')
+    for x in (-.245, .245):
+        soft(p, 'cloth', (.465, .50, .15), (x, .02, .475), Matrix.Rotation(.06, 3, 'X'), .42, .10)
+        soft(p, 'cloth', (.44, .13, .62), (x, -.285, .80), tilt, .42, .14); [soft(p, 'cloth', (.07, .17, .52), (x + a * .205, -.265, .80), tilt, .48) for a in (-1, 1)]
+        soft(p, 'cloth', (.40, .13, .25), (x, -.385, 1.17), tilt, .45, .10); soft(p, 'cover', (.30, .142, .19), (x, -.387, 1.195), tilt, .30, .10)
+        # the back shell, with folded table, net and grab handle
+        p.box('trim', (.455, .035, .82), (x, -.405, .92), .016, tilt, 2); p.box('panel', (.37, .024, .25), (x, -.452, .965), .012, tilt, 2); p.box('chrome', (.05, .02, .03), (x, -.500, 1.10), .006, tilt)
+        for q in range(6): p.rod('black', (x - .17 + q * .068, -.372, .56), (x - .17 + q * .068, -.418, .74), .004, 4)
+        for q in range(3): p.rod('black', (x - .185, -.374 - q * .021, .57 + q * .085), (x + .185, -.374 - q * .021, .57 + q * .085), .004 + .003 * (q == 2), 5)
+        p.rod('chrome', (x - .16, .20, .30), (x + .16, .20, .30), .012, 8)
+    for x in (-.49, 0, .49):
+        soft(p, 'black', (.05, .36, .045), (x, -.02, .675), None, .45); p.box('trim', (.03, .07, .22), (x, -.14, .56), .01, Matrix.Rotation(.2, 3, 'X')); p.box('trim', (.03, .06, .20), (x, .10, .56), .01)
+    p.box('trim', (.94, .40, .05), (0, 0, .37), .015); p.box('chrome', (.80, .05, .05), (0, .06, .32), .01)
+    for x in (-.30, .30): p.box('trim', (.06, .12, .30), (x, 0, .16), .015, Matrix.Rotation(-.1, 3, 'X')); p.box('trim', (.09, .34, .025), (x, 0, .013), .01)
+    return p
+
+def cab():
+    p = Part(); CF = 1.02; L = 9.95
+    # The raked front wall, matching the windscreens outside.
+    slope = Vector((0, .87, .36)).normalized(); origin = Vector((0, L - (.16 + (2.70 - 2.25) * .4138) - .10, 2.70)); m = frame_at(origin, -slope); m = m @ Matrix.Diagonal((1, 1, 1, 1))
+    w, h = 1.24, .86; hole = lambda x: moved(rounded(w + .11, h + .11, .155), x, 0)
+    panel(p, 'panel', rect(-1.50, -.62, 1.50, .84), [hole(-.70), hole(.70)], m)
+    for x in (-.70, .70): opening(p, w, h, .10, m @ Matrix.Translation((x, 0, 0)), .10)
+    out = lambda x, y, z: m @ Vector((x, y, z))
+    for x in (-.70, .70):                                              # wipers, parked low, and sun blinds
+        p.rod('black', out(x + .36, -.40, -.13), out(x - .18, -.33, -.13), .009, 5); p.rod('black', out(x + .30, -.33, -.12), out(x - .34, -.32, -.12), .011, 5)
+        p.box('trim', (1.10, .05, .055), out(x, .435, .035), .015); p.box('green', (1.08, .006, .09), out(x, .38, .03), .002, Matrix.Rotation(-.12, 3, 'X')); p.rod('chrome', out(x - .53, .335, .035), out(x + .53, .335, .035), .007, 6)
+    p.box('trim', (.13, .05, .92), out(0, 0, .02), .02, m.to_3x3() @ Matrix.Rotation(math.pi / 2, 3, 'X'))
+    # side walls with drop windows, doors behind
+    for s in (-1, 1):
+        ms = frame_at((s * 1.47, 8.66, 2.62), (-s, 0, 0)); ow = moved(rounded(.62 + .11, .66 + .11, .135), 0, 0)
+        yy = lambda y: (y - 8.66) * ms.to_3x3()[1][0]
+        a, b = sorted((yy(6.2), yy(9.72))); panel(p, 'panel', rect(a, -1.62, b, .62), [moved(ow, yy(8.80), 0)], ms); opening(p, .62, .66, .08, ms @ Matrix.Translation((yy(8.80), 0, 0)), .08)
+        soft(p, 'black', (.10, .62, .05), (s * 1.42, 8.80, 2.225), None, .45); p.rod('chrome', (s * 1.42, 9.22, 1.9), (s * 1.42, 9.22, 2.9), .015, 8)
+        p.box('trim', (.012, 3.4, .012), (s * 1.468, 8.0, 1.95), .003); p.box('trim', (.02, 3.4, .12), (s * 1.46, 8.0, CF + .06), .006)
+        curve_sheet(p, 'panel', [(s * a, z) for a, z in ((1.47, 3.22), (1.45, 3.29), (1.38, 3.36), (1.24, 3.40), (1.0, 3.42), (0, 3.43))][::-s], 6.2, 9.72)
+    p.box('floor', (2.96, 3.6, .05), (0, 7.98, CF - .025)); p.box('panel', (2.96, .06, 2.5), (0, 6.2, 2.25)); p.box('trim', (.74, .03, 1.95), (0, 6.24, 2.0), .01)
+    p.box('panel', (2.94, .04, 1.30), (0, 9.66, 1.62))
+    # ceiling lamps, fans, handset, notices
+    for x in (-.75, .75): p.box('trim', (.20, .70, .035), (x, 8.55, 3.385), .015); p.box('light', (.13, .60, .012), (x, 8.55, 3.365), .004)
+    for x in (-1.16, 1.16):
+        c = Vector((x, 9.10, 3.12)); p.rod('trim', c, c + Vector((0, .10, .24)), .016, 8); d = Vector((-x * .25, -1, -.12)).normalized(); f = frame_at(c, d); p.lathe('trim', [(.045, -.07), (.05, -.02), (.035, .03)], c, 'Y', 12)
+        for r, z in ((.15, 0), (.15, .055), (.10, .075), (.05, .085)): q = [f @ Vector((r * math.cos(t * math.pi / 10), r * math.sin(t * math.pi / 10), z)) for t in range(20)]; [p.rod('chrome', q[k], q[(k + 1) % 20], .0035, 4) for k in range(20)]
+        for k in range(10): t = k * math.pi / 5; p.rod('chrome', f @ Vector((.15 * math.cos(t), .15 * math.sin(t), .055)), f @ Vector((.03 * math.cos(t), .03 * math.sin(t), .088)), .003, 4); p.rod('chrome', f @ Vector((.15 * math.cos(t), .15 * math.sin(t), 0)), f @ Vector((.15 * math.cos(t), .15 * math.sin(t), .055)), .003, 4)
+        for k in range(3): p.box('amber', (.10, .05, .004), f @ (Matrix.Rotation(k * 2.094, 3, 'Z') @ Vector((.075, 0, .035))), .001, f.to_3x3() @ Matrix.Rotation(k * 2.094, 3, 'Z') @ Matrix.Rotation(.4, 3, 'X'))
+    # The desk: a curved top, a padded edge and a raked instrument panel in three sections.
+    top = 1.86; back = 9.60
+    prof = [(8.62, 1.12), (8.62, 1.60), (8.55, 1.74), (8.50, 1.80), (8.51, 1.835), (8.55, 1.852), (8.72, 1.862), (8.90, 1.872), (8.95, 1.885), (9.20, 2.115), (9.235, 2.130), (9.62, 2.130)]
+    c = bmesh.new(); xs = [-1.45, -1.2, -.9, -.6, -.3, 0, .3, .6, .9, 1.2, 1.45]; wrap = lambda x: -.10 * (abs(x) / 1.45) ** 3
+    g = [[c.verts.new((x, y + (wrap(x) if y < 9.4 else 0), z)) for y, z in prof] for x in xs]
+    for a, b in zip(g, g[1:]):
+        for k in range(len(prof) - 1): c.faces.new((a[k], b[k], b[k + 1], a[k + 1])).material_index = MATS.index('trim' if k > 6 or k < 2 else 'panel')
+    p.add(c); [p.rod('black', (a, 8.505 + wrap(a), 1.80), (b, 8.505 + wrap(b), 1.80), .028, 10) for a, b in zip(xs, xs[1:])]
+    n = Vector((0, -.23, .25)).normalized(); mp = frame_at((0, 9.075, 2.0), n); at = lambda x, y, z=0: mp @ Vector((-x if mp.to_3x3()[0][0] < 0 else x, y, z + .004)); rot = mp.to_3x3()
+    sx = -1 if rot[0][0] < 0 else 1
+    for x0, x1 in ((-1.30, -.44), (-.40, .40), (.44, 1.30)): p.box('black', (x1 - x0, .30, .010), at((x0 + x1) / 2, 0, .002), .004, rot)
+    def gauge(x, y, r, cell):
+        o = Matrix.Translation(at(x, y, .006)) @ rot.to_4x4(); ring = [(math.cos(k * math.pi / 16), math.sin(k * math.pi / 16)) for k in range(32)]; q = lambda f: [(a * r * f, b * r * f) for a, b in ring]
+        loops(p, 'chrome', [(q(1.10), 0), (q(1.10), .016), (q(1.05), .024), (q(.98), .020), (q(.96), .008)], o); c = bmesh.new(); uv = c.loops.layers.uv.new('UVMap'); f = c.faces.new([c.verts.new((a, b, .008)) for a, b in q(.97)])
+        for l, (a, b) in zip(f.loops, ring): l[uv].uv = ((cell % 4 + .5 + .48 * a) / 4, 1 - (cell // 4 + .5 - .48 * b) / 4)
+        p.add(c, o, 'dials')
+    def face(x, y, w, h, uv, mat='dials'):
+        c = bmesh.new(); l0 = c.loops.layers.uv.new('UVMap'); f = c.faces.new([c.verts.new((a * w / 2, b * h / 2, .011)) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]); u0, v0, u1, v1 = uv
+        for l, t in zip(f.loops, ((u0, v0), (u1, v0), (u1, v1), (u0, v1))): l[l0].uv = t
+        p.add(c, Matrix.Translation(at(x, y, .004)) @ rot.to_4x4(), mat)
+    for k, x in enumerate((-1.20, -1.02, -.84, -.66, -.52)): gauge(x, .035 if k < 4 else -.02, .078 if k < 4 else .050, 1 + k)
+    gauge(-.24, .005, .125, 0)                                          # speedometer, in front of the driver's eyes
+    for x, cell in ((.0, 6), (.16, 7)): gauge(x, .05, .062, cell)
+    p.box('trim', (.40, .27, .035), at(.68, .01, .012), .012, rot, 2); face(.68, .01, .34, .215, (0, 0, .5, .25))
+    loops(p, 'black', [(rounded(.36, .235, .012), .030), (rounded(.345, .22, .008), .031)], Matrix.Translation(at(.68, .01, .001)) @ rot.to_4x4())
+    for i in range(9):                                                 # fault lamps and buttons
+        for j in range(2): p.box(('green', 'amber', 'red', 'trim')[(i * 3 + j * 2) % 4], (.032, .022, .012), at(.93 + i * .038, .085 - j * .036, .008), .003, rot)
+    for i in range(8): p.lathe('chrome', [(.017, 0), (.017, .008)], at(.94 + i * .045, -.02, .003), 'Z', 12); p.box('black', (.010, .012, .035), at(.94 + i * .045, -.02, .020), .003, rot @ Matrix.Rotation(.35 if i % 3 else -.35, 3, 'X'))
+    for i in range(10): o = Matrix.Translation(at(-.04 + i * .040, -.055, .006)) @ rot.to_4x4(); q = lambda r: rounded(2 * r, 2 * r, r * .99, 3); loops(p, ('green', 'red', 'amber', 'trim', 'black')[i % 5], [(q(.0135), 0), (q(.0135), .012), (q(.010), .016)], o, True)
+    for i in range(6): p.box('black', (.045, .020, .010), at(.96 + i * .058, -.095, .006), .003, rot)
+    for x in (-1.12, -.94, -.76): p.box('chrome', (.09, .018, .004), at(x, -.085, .006), .001, rot)
+    # controls on the flat of the desk
+    def lever(x, y, lean, knob, r=.033, tall=.17, boot=.06):
+        b = Vector((x, y, top + .004)); d = Vector((.0, lean, 1)).normalized(); p.lathe('black', [(boot, 0), (boot * .95, .018), (boot * .55, .035), (.018, .06)], b, 'Z', 16); p.rod('chrome', b + d * .04, b + d * tall, .010, 10); e = b + d * tall
+        p.lathe(knob, [(r * .3, -r), (r * .8, -r * .6), (r, 0), (r * .8, r * .6), (r * .3, r)], e, 'Z', 16)
+    p.box('trim', (.30, .26, .03), (-.98, 8.70, top + .012), .012, seg=2); lever(-1.05, 8.72, .35, 'red', .030, .15); lever(-.91, 8.70, -.2, 'black', .028, .13)   # train and loco brakes
+    p.box('trim', (.24, .27, .035), (.06, 8.70, top + .014), .014, seg=2); p.lathe('black', [(.085, 0), (.085, .03), (.07, .04)], (.06, 8.72, top + .03), 'Z', 24); b = Vector((.06, 8.72, top + .085)); p.rod('chrome', b - Vector((0, 0, .03)), b, .02, 12); p.rod('black', b + Vector((-.10, -.03, .012)), b + Vector((.10, .03, .012)), .019, 12)
+    p.box('chrome', (.10, .10, .008), (.29, 8.68, top + .006), .003); p.lathe('red', [(.018, 0), (.018, .022), (.036, .026), (.038, .040), (.022, .052)], (.29, 8.68, top + .008), 'Z', 20)
+    p.box('black', (.07, .20, .045), (.52, 8.71, top + .028), .018, Matrix.Rotation(.15, 3, 'Z'), 3); p.box('black', (.055, .06, .035), (.535, 8.79, top + .058), .014, Matrix.Rotation(.15, 3, 'Z'), 2)   # radio handset
+    q = [Vector((.54 + .018 * math.cos(k * 1.1), 8.60 - k * .004, top + .012 + .012 * math.sin(k * 1.1))) for k in range(34)]; [p.rod('black', a, b, .004, 4) for a, b in zip(q, q[1:])]
+    p.box('cover', (.23, .31, .012), (-.42, 8.73, top + .012), .002, Matrix.Rotation(.10, 3, 'Z')); p.box('chrome', (.10, .02, .02), (-.437, 8.875, top + .022), .005, Matrix.Rotation(.10, 3, 'Z'))
+    c = bmesh.new(); uv = c.loops.layers.uv.new('UVMap'); f = c.faces.new([c.verts.new((a * .105, b * .14, 0)) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]); [setattr(l[uv], 'uv', t) for l, t in zip(f.loops, ((.5, 0), (.75, 0), (.75, .25), (.5, .25)))]; p.add(c, Matrix.Translation((-.42, 8.725, top + .0195)) @ Matrix.Rotation(.10, 4, 'Z'), 'dials')
+    p.lathe('chrome', [(.034, 0), (.036, .10), (.030, .11), (.030, .16), (.014, .17)], (.86, 8.74, top + .002), 'Z', 18); p.lathe('amber', [(.0365, .02), (.0365, .085)], (.86, 8.74, top + .002), 'Z', 18)   # flask
+    p.lathe('chrome', [(.05, 0), (.05, .02), (.035, .035)], (0, 9.12, 3.36), 'Z', 16)
+    # the driver's and assistant's chairs, backs just in view when looking round
+    for x in (-.60, .75): soft(p, 'cloth', (.50, .48, .12), (x, 7.55, 1.55), None, .4, .1); soft(p, 'cloth', (.48, .12, .62), (x, 7.28, 1.92), Matrix.Rotation(-.12, 3, 'X'), .4, .1); p.rod('chrome', (x, 7.55, CF), (x, 7.55, 1.5), .04, 12)
+    return p
+
 def finish(p, name):
     bmesh.ops.triangulate(p.bm, faces=[f for f in p.bm.faces if len(f.verts) > 4]); me = bpy.data.meshes.new(name); p.bm.to_mesh(me); p.bm.free()
     for m in MATS: me.materials.append(bpy.data.materials.get(m) or bpy.data.materials.new(m))
     for f in me.polygons: f.use_smooth = True
     me.set_sharp_from_angle(angle=math.radians(32)); o = bpy.data.objects.new(name, me); bpy.context.collection.objects.link(o); return o
-def shade(o):
+def shade(o, room=False):
     """Ambient shade per vertex: how much sky and surroundings each corner can see, ground included."""
-    me = o.data; vs = [v.co.copy() for v in me.vertices]; tree = BVHTree.FromPolygons(vs, [list(f.vertices) for f in me.polygons]); layer = me.color_attributes.new('Col', 'BYTE_COLOR', 'CORNER'); dirs = []
+    me = o.data; vs = [v.co.copy() for v in me.vertices]; tree = BVHTree.FromPolygons(vs, [list(f.vertices) for f in me.polygons if MATS[f.material_index] != 'clear']); layer = me.color_attributes.new('Col', 'BYTE_COLOR', 'CORNER'); dirs = []
     for k in range(28):
         z = 1 - (k + .5) / 28; a = k * 2.39996; r = math.sqrt(1 - z * z); dirs.append(Vector((r * math.cos(a), r * math.sin(a), z)))
     cache = {}; count = len(me.loops); normals = [0.0] * (count * 3); me.corner_normals.foreach_get('vector', normals); corner = [0] * count; me.loops.foreach_get('vertex_index', corner); out = [1.0] * (count * 4)
@@ -258,7 +438,12 @@ def shade(o):
             vi = corner[li]; n = Vector(normals[li * 3:li * 3 + 3]); key = (vi, round(n.x, 1), round(n.y, 1), round(n.z, 1)); g = cache.get(key)
             if g is None:
                 q = n.to_track_quat('Z', 'Y'); start = vs[vi].lerp(c, .04) + n * .012; total = 0
-                for d in dirs:
+                if room:
+                    near = sky = 0
+                    for d in dirs:
+                        hit = tree.ray_cast(start, q @ d, 30); sky += hit[0] is None; near += 1 if hit[0] is None else min(1, hit[3] / .55) ** .7
+                    total = (.55 * near / len(dirs) + .45 * min(1, 3.2 * sky / len(dirs))) * len(dirs)
+                for d in () if room else dirs:
                     w = q @ d; hit = tree.ray_cast(start, w, 1.6); s = 1 if hit[0] is None else min(1, hit[3] / 1.6) ** .8
                     if w.z < 0: s = min(s, .35 + .65 * min(1, (start.z + .1) / max(.05, -w.z) / 2.2))
                     total += s
@@ -268,7 +453,8 @@ def shade(o):
 
 def main():
     bpy.ops.wm.read_factory_settings(use_empty=True); objs = []
-    for name, make in (('coach', coach), ('loco', loco)): o = finish(make(), name); shade(o); objs.append(o); print(name, sum(len(f.vertices) - 2 for f in o.data.polygons), 'triangles')
+    for name, make in (('coach', coach), ('loco', loco), ('saloon', saloon), ('seat', seat), ('cab', cab)): o = finish(make(), name); shade(o, name in ('saloon', 'cab')); objs.append(o); print(name, sum(len(f.vertices) - 2 for f in o.data.polygons), 'triangles')
+    if 'saloon' in sys.argv or 'cab' in sys.argv: return inside(objs, sys.argv[-1])
     if 'preview' in sys.argv: return preview(objs)
     path = os.path.join(ROOT, 'public/models/train.glb'); bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', export_yup=True, export_materials='EXPORT', export_vertex_color='ACTIVE', export_all_vertex_colors=False, export_animations=False)
     raw = open(path, 'rb').read(); open(path + '.gz', 'wb').write(gzip.compress(raw, 9, mtime=0)); os.remove(path); print(len(raw), '->', os.path.getsize(path + '.gz'))
@@ -284,4 +470,22 @@ def preview(objs):
     for i, (a, t, f) in enumerate((((7.5, 17, 3.4), (0, 8.2, 1.9), 32), ((9, -12, 3.2), (0, -17.5, 1.9), 26), ((9, 13, 9), (0, 2, 2.5), 26))):
         if str(i) not in sys.argv and any(q in sys.argv for q in '012'): continue
         cam.location = a; cam.rotation_euler = (Vector(t) - Vector(a)).to_track_quat('-Z', 'Y').to_euler(); cam.data.lens = f; s.render.filepath = os.path.join(sys.argv[-1], f'p{i}.png'); bpy.ops.render.render(write_still=True)
+def inside(objs, folder):
+    by = {o.name: o for o in objs}; s = bpy.context.scene; s.render.engine = 'CYCLES'; s.cycles.samples = 24; s.cycles.use_denoising = False; s.render.resolution_x, s.render.resolution_y = 946, 570
+    col = dict(panel=(.62, .60, .54), trim=(.20, .21, .22), cloth=(.05, .12, .28), cover=(.75, .72, .64), floor=(.16, .16, .17), light=(1, 1, .9), black=(.02, .02, .022), chrome=(.55, .56, .57), dials=(.8, .8, .75), green=(.03, .30, .12), amber=(.8, .35, .03), bag=(.09, .05, .04), clear=(1, 1, 1), red=(.45, .03, .02), rubber=(.02, .02, .02), glass=(.05, .07, .08), decal=(.9, .5, .1))
+    for k, c in col.items():
+        m = bpy.data.materials[k]; b = m.node_tree.nodes['Principled BSDF']; b.inputs['Base Color'].default_value = (*c, 1); b.inputs['Roughness'].default_value = .25 if k == 'chrome' else .5; b.inputs['Metallic'].default_value = k == 'chrome'
+        if k == 'clear': b.inputs['Alpha'].default_value = .03
+        if k == 'light': b.inputs['Emission Color'].default_value = (1, .95, .85, 1); b.inputs['Emission Strength'].default_value = 4
+    w = bpy.data.worlds.new('w'); s.world = w; w.use_nodes = True; w.node_tree.nodes['Background'].inputs[0].default_value = (.6, .75, 1, 1); w.node_tree.nodes['Background'].inputs[1].default_value = 1.6
+    for n in ('coach', 'loco'): by[n].hide_render = True
+    for k in range(-1, 7):
+        for x in (-1.0, 1.0): q = by['seat'].copy(); q.location = (x, 2.42 + k * .98, FLOOR); s.collection.objects.link(q)
+    by['seat'].hide_render = True; cam = bpy.data.objects.new('c', bpy.data.cameras.new('c')); s.collection.objects.link(cam); s.camera = cam; cam.data.sensor_fit = 'VERTICAL'; cam.data.clip_start = .05
+    for name, at, to, fov in (('saloon', (.50, 2.50, 2.36), (25, 18.8, 1.4), 1.0), ('cab', (-.50, 8.02, 2.60), (-.50, 73, 1.2), .95)):
+        if name not in sys.argv: continue
+        by['cab'].hide_render = name != 'cab'; by['saloon'].hide_render = name == 'cab'
+        for o in s.collection.objects:
+            if o.name.startswith('seat.'): o.hide_render = name == 'cab'
+        cam.location = at; cam.rotation_euler = (Vector(to) - Vector(at)).to_track_quat('-Z', 'Y').to_euler(); cam.data.angle = fov; s.render.filepath = os.path.join(folder, 'in-' + name + '.png'); bpy.ops.render.render(write_still=True)
 if __name__ == '__main__': main()
