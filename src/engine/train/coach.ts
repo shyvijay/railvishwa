@@ -1,14 +1,14 @@
 import {Scene, MeshBuilder, TransformNode, StandardMaterial, Mesh, VertexData, Vector3, Color3} from '@babylonjs/core';
-import {box,mat} from '../terrain/world';
-import {textured} from '../terrain/materials';
+import {box,mat,textured} from './parts';
 const ring=[[-1.34,.86],[-1.53,1.08],[-1.53,3.00],[-1.42,3.31],[-1.1,3.55],[-.60,3.67],[.60,3.67],[1.1,3.55],[1.42,3.31],[1.53,3.00],[1.53,1.08],[1.34,.86]];
+/** Extrudes a closed profile. Shallow corners are smooth; sharp ones stay crisp. */
 function shell(scene:Scene,parent:TransformNode,name:string,profile:number[][],length:number,material:StandardMaterial){
- const positions:number[]=[],indices:number[]=[],normals:number[]=[],uvs:number[]=[];
- for(const z of [-length/2,length/2])for(let i=0;i<profile.length;i++){positions.push(profile[i][0],profile[i][1],z);uvs.push(i/(profile.length-1),z/length+.5);}
- const n=profile.length;
- for(let i=0;i<n;i++){const j=(i+1)%n;indices.push(i,n+i,j,j,n+i,n+j);}
- // Profile winding is clockwise when viewed from the front. Reverse facing if needed.
- VertexData.ComputeNormals(positions,indices,normals);
+ const positions:number[]=[],indices:number[]=[],normals:number[]=[],uvs:number[]=[],n=profile.length;
+ const face=profile.map((a,i)=>{const b=profile[(i+1)%n],x=b[0]-a[0],y=b[1]-a[1],l=Math.hypot(x,y)||1;return [-y/l,x/l];});
+ const corner=(i:number,at:number)=>{const f=face[i],g=face[at===0?(i-1+n)%n:(i+1)%n];if(f[0]*g[0]+f[1]*g[1]<.78)return f;const x=f[0]+g[0],y=f[1]+g[1],l=Math.hypot(x,y);return [x/l,y/l];};
+ for(let i=0;i<n;i++){const j=(i+1)%n,k=positions.length/3;for(const [v,q] of [[i,corner(i,0)],[j,corner(i,1)]] as const)for(const z of [-length/2,length/2]){positions.push(profile[v][0],profile[v][1],z);normals.push(q[0],q[1],0);uvs.push(v/(n-1),z/length+.5);}
+  indices.push(k,k+1,k+2,k+2,k+1,k+3);}
+ for(const e of [-1,1]){const k=positions.length/3;for(const [x,y] of profile){positions.push(x,y,e*length/2);normals.push(0,0,e);uvs.push(x*.3,y*.3);}for(let i=1;i<n-1;i++)indices.push(k,e>0?k+i+1:k+i,e>0?k+i:k+i+1);}
  const m=new Mesh(name,scene),data=new VertexData();data.positions=positions;data.indices=indices;data.normals=normals;data.uvs=uvs;data.applyToMesh(m);
  m.parent=parent;m.material=material;return m;
 }
@@ -17,7 +17,7 @@ function cylinder(scene:Scene,parent:TransformNode,name:string,diameter:number,h
 }
 export function createTrain(scene:Scene){
  const root=new TransformNode('train',scene);
- const navy=textured(scene,'paint navy','#315570',.35,.05),cream=textured(scene,'ivory livery','#d4d9d4',.22,.06),roof=textured(scene,'brushed roof','#888f91',.35,.15,4),metal=mat(scene,'steel trim','#797f81',.38),dark=textured(scene,'rubber and bogies','#20272b',.07,.18,3),seat=textured(scene,'woven upholstery','#234b59',.09,.24,3),wall=textured(scene,'molded interior panels','#b9b9ad',.12,.08,2),wood=textured(scene,'wood laminate','#695b47',.1,.21,3),floor=textured(scene,'coach flooring','#6f706a',.07,.22,5),glass=mat(scene,'window glass','#9db5ba',.8);glass.alpha=.10;
+ const navy=textured(scene,'paint navy','#315570',.35,.05),cream=textured(scene,'ivory livery','#d4d9d4',.22,.06),roof=textured(scene,'brushed roof','#888f91',.35,.15,4),metal=mat(scene,'steel trim','#797f81',.38),dark=textured(scene,'rubber and bogies','#20272b',.07,.18,3),seat=textured(scene,'woven upholstery','#3d7389',.05,.10,3),wall=textured(scene,'molded interior panels','#b9b9ad',.12,.08,2),cover=textured(scene,'antimacassar upholstery','#c9c3ae',.05,.2,3),wood=textured(scene,'wood laminate','#695b47',.1,.21,3),floor=textured(scene,'coach flooring','#6f706a',.07,.22,5),glass=mat(scene,'window glass','#9db5ba',.8);glass.alpha=.06;
  const tinted=mat(scene,'reflective window','#253c43',.8);tinted.emissiveColor=new Color3(.035,.055,.06);
  const lamps=mat(scene,'headlight','#e5e7c4',.8);lamps.emissiveColor=new Color3(.85,.82,.54);
  const interior=new TransformNode('passenger-interior',scene);interior.parent=root;
@@ -37,9 +37,10 @@ export function createTrain(scene:Scene){
    }
  }
  for(let z=-7.8;z<8;z+=2.4)for(const x of [-.96,.96]){
-   const cushion=MeshBuilder.CreateBox('fabric seat cushion',{width:.78,height:.16,depth:.70},scene);cushion.parent=interior;cushion.position.set(x,1.31,z);cushion.material=seat;
-   const back=MeshBuilder.CreateBox('sloped fabric seatback',{width:.78,height:.91,depth:.18},scene);back.parent=interior;back.position.set(x,1.72,z-.31);back.rotation.x=-.10;back.material=seat;
-   box(scene,interior,'headrest',.66,.21,.21,x,2.18,z-.36,cream);
+   const pad=(name:string,w:number,t:number,l:number,y:number,dz:number,tilt:number,m:StandardMaterial)=>{const r=t*.46,shape:Vector3[]=[];for(let i=0;i<=24;i++){const a=i/24*Math.PI*2;shape.push(new Vector3(Math.sign(Math.cos(a))*(w/2-r)+Math.cos(a)*r,Math.sign(Math.sin(a))*(t/2-r)+Math.sin(a)*r,0));}
+    const o=MeshBuilder.ExtrudeShape(name,{shape,path:[new Vector3(0,0,-l/2),new Vector3(0,0,l/2)],cap:Mesh.CAP_ALL},scene);o.parent=interior;o.position.set(x,y,z+dz);o.rotation.x=tilt;o.material=m;return o;};
+   pad('fabric seat cushion',.80,.17,.62,1.31,.02,0,seat);pad('sloped fabric seatback',.80,.17,.98,1.80,-.36,Math.PI/2-.16,seat);
+   pad('headrest',.62,.13,.30,2.26,-.38,Math.PI/2-.16,cover);
    for(const offset of [-.31,.31])box(scene,interior,'armrest',.075,.075,.53,x+offset,1.59,z,metal);
    box(scene,interior,'seat support',.12,.48,.12,x,1.06,z,metal);
  }
@@ -98,7 +99,7 @@ export function createTrain(scene:Scene){
    box(scene,cab,'cab side panel',.14,1.04,3.12,x,1.47,8,wall);
  }
  box(scene,cab,'windscreen divider',.075,1.5,.09,0,2.55,9.5,dark);
- for(const x of [-.74,.74])box(scene,cab,'windscreen',1.38,1.28,.035,x,2.59,9.53,glass);
+ for(const x of [-.74,.74])box(scene,cab,'windscreen',1.38,1.50,.035,x,2.48,9.53,glass);
  const dash=box(scene,cab,'driver control console',2.80,.31,.8,0,1.75,8.75,dark);dash.rotation.x=-.12;
  for(let i=0;i<3;i++){const x=-.62+i*.39;cylinder(scene,cab,'instrument bezel',.25,.06,x,1.95,8.52,metal,'y');cylinder(scene,cab,'instrument face',.20,.065,x,1.96,8.52,tinted,'y');}
  for(const x of [.68,.93]){box(scene,cab,'switch',.095,.08,.14,x,1.95,8.55,cream);box(scene,cab,'switch base',.16,.04,.20,x,1.90,8.55,metal);}
@@ -120,8 +121,8 @@ export function createTrain(scene:Scene){
    for(const [material,list] of batches){
      if(list.length<2)continue;
      group.computeWorldMatrix(true);list.forEach(m=>m.computeWorldMatrix(true));
-     const merged=Mesh.MergeMeshes(list,true,true,undefined,false,true);
-     if(merged){merged.name=group.name+' / '+material.name;merged.setParent(group);merged.isPickable=false;}
+     const merged=Mesh.MergeMeshes(list,true,true);
+     if(merged){merged.material=material;merged.name=group.name+' / '+material.name;merged.setParent(group);merged.isPickable=false;}
    }
  }
  const alignment=root.getChildTransformNodes(true).map(group=>({group,offset:group.position.z}));

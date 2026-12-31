@@ -5,16 +5,16 @@ import {geographyStatus} from '../engine/railway/geography';
 import {statusAt,timeAtKm} from '../engine/status/status';
 import {stops,START,END,clockText,durationText,istMidnight} from '../engine/status/timetable';
 import {readClock,replay,type Clock} from '../engine/status/clock';
-import {sunElevation,lightingFor} from '../engine/status/daylight';
+import {sunPosition,PRESET,type Lighting,type Sun} from '../engine/status/daylight';
 import RouteMap from './RouteMap';
 import Hud,{delayText,headline} from './Hud';
-import type {View,Quality,Lighting} from '../engine/scene';
+import type {View,Quality} from '../engine/scene';
 type Sim=Awaited<ReturnType<typeof import('../engine/scene').createSimulation>>;
 type Light=Lighting|'auto';
 const views:{id:View;label:string;symbol:string}[]=[{id:'passenger',label:'Window',symbol:'▣'},{id:'locomotive',label:'Cab',symbol:'⇧'},{id:'aerial',label:'Overhead',symbol:'◇'}];
-function lightAt(choice:Light,time:number,km:number):Lighting{
- if(choice!=='auto')return choice;
- const {lat,lon}=geographyStatus(km);return lightingFor(sunElevation(istMidnight(Date.now())+time*1000,lat,lon));
+function sunAt(choice:Light,time:number,km:number):Sun{
+ if(choice!=='auto')return PRESET[choice];
+ const {lat,lon}=geographyStatus(km);return sunPosition(istMidnight(Date.now())+time*1000,lat,lon);
 }
 export default function Journey(){
  const canvas=useRef<HTMLCanvasElement>(null),sim=useRef<Sim|null>(null),viewer=useRef<HTMLDivElement>(null);
@@ -26,13 +26,13 @@ export default function Journey(){
  useEffect(()=>{let cancelled=false;let stopResize=()=>{};setBackend('Loading engine');setError('');
   import('../engine/scene').then(async({createSimulation})=>{if(cancelled||!canvas.current)return;
    const s=await createSimulation(canvas.current,quality);if(cancelled){s.dispose();return;}sim.current=s;setBackend(s.backend);s.setView(state.current.view);s.setTelephoto(state.current.telephoto);
-   let last=performance.now(),elapsed=0,lit=-1e9,lighting:Lighting='day',choice:Light|null=null;
+   let last=performance.now(),elapsed=0,lit=-1e9,sun:Sun=PRESET.day,choice:Light|null=null;
    const resize=()=>s.engine.resize();const observer=new ResizeObserver(resize);observer.observe(canvas.current);stopResize=()=>observer.disconnect();
    s.engine.runRenderLoop(()=>{const now=performance.now(),dt=Math.min(.12,(now-last)/1000);last=now;
     const v=state.current,t=readClock(v.clock,Date.now()),st=statusAt(t);
     if(st.speed>0&&(v.clock.mode==='now'||v.clock.playing))elapsed+=dt;
-    if(v.light!==choice||now-lit>1000){choice=v.light;lit=now;lighting=lightAt(choice,t,st.km);}
-    s.update(st.km,elapsed,lighting);s.scene.render();
+    if(v.light!==choice||now-lit>1000){choice=v.light;lit=now;sun=sunAt(choice,t,st.km);}
+    s.update(st.km,elapsed,sun);s.scene.render();
    });
   }).catch(e=>{if(!cancelled){setError(e instanceof Error?e.message:'Graphics initialization failed');setBackend('Unavailable');}});
   return()=>{cancelled=true;stopResize();sim.current?.dispose();sim.current=null;};
@@ -52,7 +52,7 @@ export default function Journey(){
  <section className="viewer-card" aria-label="Train view">
  <div className="scene" ref={viewer}><canvas ref={canvas} aria-label="Simulated 3D view from the train"/>
  <div className="scene-top"><span className="location"><i/> {landscape(km)}</span><button className="glass-button" onClick={()=>{if(document.fullscreenElement)void document.exitFullscreen();else void viewer.current?.requestFullscreen?.();}} aria-label="Toggle fullscreen">⛶</button></div>
- {error&&<div className="error"><strong>3D view unavailable</strong><p>The status still works. For the view, try a browser with WebGL2 or WebGPU.</p><button onClick={()=>window.location.reload()}>Retry</button></div>}
+ {error&&<div className="error"><strong>3D view unavailable</strong><p>The status still works. For the view, try a browser with WebGL2.</p><button onClick={()=>window.location.reload()}>Retry</button></div>}
  {backend==='Loading engine'&&!error&&<div className="loading">Loading the view…</div>}
  {time!==null&&<Hud view={view} status={status} time={t}/>}
  <span className="simulated">{now?'Simulated view, timetable estimate':'Simulated view, replay'}</span>
