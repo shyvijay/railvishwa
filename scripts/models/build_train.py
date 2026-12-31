@@ -10,7 +10,8 @@ from mathutils.bvhtree import BVHTree
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 RAIL = .045
 MATS = ['blue', 'cream', 'roof', 'rubber', 'glass', 'steel', 'under', 'lamp', 'tail', 'copper', 'decal', 'red',
-        'panel', 'trim', 'cloth', 'cover', 'floor', 'light', 'black', 'chrome', 'dials', 'screen', 'green', 'amber', 'bag', 'clear']
+        'panel', 'trim', 'cloth', 'cover', 'floor', 'light', 'black', 'chrome', 'dials', 'screen', 'green', 'amber', 'bag', 'clear',
+        'skin', 'hair', 'top', 'bottom']
 random.seed(12124)
 
 class Part:
@@ -471,6 +472,91 @@ def emupanto():
     def insulator(x, y, z, h): p.lathe('red', [(.05, 0), (.09, h * .3), (.05, h * .5), (.09, h * .8), (.05, h)], (x, y, z), 'Z', 7)
     panto(p, -4.6, 3.74, True, insulator, 1); return p
 
+# ---- People: simple figures seen from a few metres. Colours are given to each one on the site ----
+def flesh(p, mat, rings, n=9, side=None):
+    """Joins ovals into a limb or body. Each ring: x, y, z, half-width, half-depth; level unless `side` gives the limb's direction."""
+    c = bmesh.new(); r = []
+    for k, (x, y, z, a, b) in enumerate(rings):
+        if side: d = (Vector(rings[min(k + 1, len(rings) - 1)][:3]) - Vector(rings[max(k - 1, 0)][:3])).normalized(); u = d.cross(Vector((0, 1, .01))).normalized() if abs(d.y) < .8 else Vector((1, 0, 0)); v = d.cross(u)
+        else: u, v = Vector((1, 0, 0)), Vector((0, 1, 0))
+        r.append([c.verts.new(Vector((x, y, z)) + u * a * math.cos(2 * math.pi * k2 / n) + v * b * math.sin(2 * math.pi * k2 / n)) for k2 in range(n)])
+    for a, b in zip(r, r[1:]):
+        for k in range(n): c.faces.new((a[k], a[(k + 1) % n], b[(k + 1) % n], b[k]))
+    c.faces.new(r[0]); c.faces.new(r[-1]); bmesh.ops.recalc_face_normals(c, faces=c.faces); p.add(c, None, mat)
+def head(p, x, y, z, style, k=1):
+    """z is the base of the neck."""
+    at = lambda *q: [(x + a * k, y + b * k, z + c * k, d * k, e * k) for a, b, c, d, e in q]
+    flesh(p, 'skin', at((0, -.005, -.04, .062, .060), (0, .0, .05, .052, .055), (0, .012, .075, .050, .062), (0, .026, .095, .056, .076), (0, .018, .15, .071, .092), (0, .010, .20, .076, .096), (0, .006, .25, .070, .088), (0, .0, .285, .045, .058)), 10)
+    flesh(p, 'skin', at((0, .112, .150, .015, .012), (0, .124, .158, .013, .012), (0, .108, .195, .007, .008)), 5)
+    flesh(p, 'hair', at((0, -.045, .09 if style != 'short' else .13, .058, .050), (0, -.034, .15, .079, .072), (0, -.024, .20, .085, .084), (0, -.004, .245, .083, .096), (0, .0, .285, .064, .076), (0, -.004, .308, .026, .032)), 10)
+    if style == 'bun': flesh(p, 'hair', at((0, -.125, .13, .015, .015), (0, -.135, .15, .042, .038), (0, -.137, .175, .046, .042), (0, -.13, .205, .018, .018)), 7)
+    if style == 'plait': flesh(p, 'hair', at((0, -.10, .16, .034, .030), (0, -.115, .05, .036, .028), (0, -.135, -.10, .030, .026), (0, -.14, -.26, .024, .020), (0, -.14, -.36, .008, .008)), 6)
+def arm(p, sleeve, pts, s, thick=1):
+    a, b, c = (Vector(q) for q in pts); lerp = lambda u, v, t: tuple(u.lerp(v, t)); t = thick
+    cut = .75 if sleeve == 'short' else 1
+    up = lambda k, h: tuple(a + Vector((-s * k, 0, h)))
+    flesh(p, 'top', [(*up(.045, .040), .016 * t, .030 * t), (*up(.022, .030), .036 * t, .048 * t), (*up(.004, .0), .050 * t, .056 * t), (*lerp(a, b, .3), .053 * t, .054 * t), (*lerp(a, b, cut), .047 * t, .048 * t)] + ([(*lerp(b, c, .5), .040, .040), (*lerp(b, c, .92), .036, .036)] if sleeve == 'long' else []), 7, True)
+    flesh(p, 'skin', ([(*lerp(a, b, .7), .036, .038), (*b, .035, .036), (*lerp(b, c, .5), .031, .032)] if sleeve == 'short' else []) + [(*lerp(b, c, .9), .023, .026), (*c, .024, .036), (*lerp(b, c, 1.22), .022, .040), (*lerp(b, c, 1.38), .010, .020)], 6, True)
+def torso(p, k=1, skirt=0, belly=0, hem=True):
+    """Hips to shoulders, 0.86 to 1.45 m."""
+    low = [(0, 0, .80 - skirt, .176 + skirt * .12, .122 + skirt * .10)] if hem else []
+    flesh(p, 'top', low + [(0, 0, .88, .172 * k if hem else .15 * k, (.118 if hem else .10) + belly), (0, .006, .98, .152 * k, .108 + belly * 1.3), (0, .004, 1.10, .158 * k, .110 + belly), (0, 0, 1.24, .180 * k, .118), (0, -.006, 1.35, .184 * k, .105), (0, -.010, 1.415, .140 * k, .080), (0, -.008, 1.45, .070, .062)], 12)
+def leg(p, s, y=0, wide=1, mat='bottom'):
+    flesh(p, mat, [(s * .078, y * .1, .93, .066, .084), (s * .088, y * .2, .80, .080 * wide, .090 * wide), (s * .092, y * .5, .50, .060 * wide, .064 * wide), (s * .095, y * .8 - .006, .30, .056 * wide, .062 * wide), (s * .096, y - .012, .085, .050 * wide, .060 * wide)], 8)
+    flesh(p, 'black', [(s * .098, y + .045, 0, .046, .130), (s * .098, y + .045, .035, .048, .132), (s * .097, y + .020, .075, .040, .085), (s * .096, y - .012, .105, .034, .042)], 8)
+def man():
+    p = Part(); torso(p, 1.04, belly=.012); leg(p, -1, .03); leg(p, 1, -.02); head(p, 0, -.01, 1.44, 'short')
+    arm(p, 'short', ((-.205, -.01, 1.385), (-.255, -.035, 1.12), (-.245, .035, .88)), -1); arm(p, 'short', ((.205, -.01, 1.385), (.265, -.03, 1.13), (.200, .175, 1.10)), 1)
+    p.box('black', (.034, .010, .075), (.175, .265, 1.14), .003, Matrix.Rotation(-.6, 3, 'X')); return p
+def student():
+    p = Part(); torso(p, .96); leg(p, -1, -.02, .92); leg(p, 1, .04, .92); head(p, 0, -.005, 1.44, 'short', .98)
+    arm(p, 'long', ((-.192, -.01, 1.385), (-.235, -.04, 1.13), (-.175, .10, 1.0)), -1, .95); arm(p, 'long', ((.192, -.01, 1.385), (.235, -.05, 1.13), (.235, .02, .89)), 1, .95)
+    soft(p, 'bag', (.30, .17, .44), (0, -.185, 1.20), None, .6, .15); soft(p, 'bag', (.22, .07, .20), (0, -.285, 1.10), None, .6, .1)
+    for s in (-1, 1): flesh(p, 'black', [(s * .10, -.10, 1.41, .024, .008), (s * .105, .02, 1.435, .024, .008), (s * .115, .112, 1.32, .024, .008), (s * .125, .118, 1.18, .022, .008), (s * .14, .02, 1.02, .018, .008)], 5, True)
+    return p
+def saree():
+    p = Part(); torso(p, .92, belly=.008, hem=False)
+    # The draped skirt with front pleats, then the end carried over the left shoulder.
+    c = bmesh.new(); r = []; n = 22
+    for z, a, b in ((1.04, .150, .114), (.92, .172, .130), (.75, .180, .142), (.45, .172, .140), (.18, .186, .158), (.03, .205, .182)):
+        fold = max(0, (1.0 - z)); r.append([c.verts.new(((a + .010 * fold * math.sin(q * 11)) * math.sin(q), (b + (.026 * fold * math.cos(q * 9) if math.cos(q) > .55 else .006 * fold * math.sin(q * 7))) * math.cos(q), z)) for q in (2 * math.pi * k / n for k in range(n))])
+    for a, b in zip(r, r[1:]):
+        for k in range(n): c.faces.new((a[k], a[(k + 1) % n], b[(k + 1) % n], b[k]))
+    bmesh.ops.recalc_face_normals(c, faces=c.faces); p.add(c, None, 'bottom')
+    path = [((.150, .075, 1.00), .10), ((.05, .128, 1.12), .11), ((-.055, .135, 1.27), .10), ((-.125, .075, 1.395), .085), ((-.140, -.02, 1.455), .078), ((-.135, -.105, 1.37), .085), ((-.130, -.145, 1.15), .095), ((-.130, -.165, .88), .105), ((-.130, -.170, .62), .11)]
+    c = bmesh.new(); g = []
+    for k, (q, w) in enumerate(path):
+        q = Vector(q); d = (Vector(path[min(k + 1, 8)][0]) - Vector(path[max(0, k - 1)][0])).normalized(); out = Vector((q.x * .5, q.y, .55 if k == 4 else 0)).normalized(); u = d.cross(out).normalized(); g.append([c.verts.new(q + u * w * t + out * (.014 - .035 * t * t)) for t in (-1, -.5, 0, .5, 1)])
+    for a, b in zip(g, g[1:]):
+        for k in range(4): c.faces.new((a[k], b[k], b[k + 1], a[k + 1]))
+    back = c.copy(); bmesh.ops.reverse_faces(back, faces=back.faces); p.add(c, None, 'bottom'); p.add(back, None, 'bottom')
+    for s in (-1, 1): flesh(p, 'black', [(s * .085, .12, 0, .042, .09), (s * .085, .12, .03, .040, .085)], 7)
+    head(p, 0, -.01, 1.43, 'bun', .96); arm(p, 'short', ((-.180, -.01, 1.37), (-.225, -.03, 1.12), (-.13, .13, 1.03)), -1, .9); arm(p, 'short', ((.180, -.01, 1.37), (.235, -.04, 1.12), (.225, .03, .90)), 1, .9)
+    soft(p, 'bag', (.09, .26, .20), (.268, -.01, .76), None, .5, .1); p.rod('bag', (.255, -.06, .85), (.215, .0, 1.38), .010, 5); return p
+def kurta():
+    p = Part(); torso(p, .92, .26); leg(p, -1, .02, 1.05); leg(p, 1, -.02, 1.05); head(p, 0, -.01, 1.43, 'plait', .96)
+    arm(p, 'long', ((-.180, -.01, 1.37), (-.225, -.04, 1.12), (-.215, .03, .89)), -1, .92); arm(p, 'long', ((.180, -.01, 1.37), (.240, -.03, 1.13), (.15, .15, 1.12)), 1, .92)
+    for s in (-1, 1): flesh(p, 'bottom', [(s * .105, -.135, 1.00, .036, .012), (s * .105, -.118, 1.25, .040, .012), (s * .098, -.06, 1.425, .040, .014), (s * .088, .045, 1.415, .040, .014), (s * .080, .128, 1.25, .042, .012), (s * .090, .132, .95, .046, .010), (s * .092, .150, .72, .050, .008)], 6, True)
+    return p
+def sitting(woman=False):
+    """Seated on something 0.45 m high; the origin is on the floor below the hips."""
+    p = Part(); lift = -.42; q = Part(); k = .92 if woman else 1; torso(q, k, belly=.01, hem=False); head(q, 0, -.01, 1.44, 'bun' if woman else 'short', .96 if woman else 1)
+    for s in (-1, 1): arm(q, 'short', ((s * .20 * k, -.01, 1.385), (s * .25 * k, .0, 1.14), (s * .13, .24, 1.03)), s, .9 if woman else 1)
+    if woman: flesh(q, 'bottom', [(.13, .10, 1.02, .09, .014), (.04, .130, 1.12, .10, .014), (-.06, .130, 1.27, .095, .014), (-.125, .070, 1.40, .08, .014), (-.135, -.03, 1.455, .075, .014), (-.13, -.115, 1.36, .08, .014), (-.13, -.14, 1.05, .09, .012)], 6, True)
+    q.bm.transform(Matrix.Translation((0, -.02, lift))); p.add(q.bm)
+    if woman: flesh(p, 'bottom', [(0, -.10, .54, .165, .09), (0, .10, .54, .185, .09), (0, .34, .54, .175, .08), (0, .46, .48, .175, .075), (0, .48, .30, .180, .085), (0, .47, .06, .200, .110)], 12, True)
+    for s in (-1, 1):
+        if not woman: flesh(p, 'bottom', [(s * .085, -.08, .53, .088, .085), (s * .095, .08, .53, .086, .080), (s * .105, .30, .53, .070, .066), (s * .108, .42, .51, .060, .058), (s * .108, .455, .44, .056, .056), (s * .106, .45, .28, .054, .056), (s * .106, .44, .09, .050, .056)], 8, True)
+        flesh(p, 'black', [(s * .108, .50, 0, .045, .13), (s * .108, .50, .035, .046, .13), (s * .107, .465, .10, .036, .05)], 8)
+    return p
+def distant():
+    p = Part(); flesh(p, 'bottom', [(0, 0, 0, .10, .10), (0, 0, .5, .13, .09), (0, 0, .9, .17, .12)], 5); flesh(p, 'top', [(0, 0, .86, .18, .12), (0, 0, 1.30, .24, .12), (0, 0, 1.45, .10, .07)], 6)
+    flesh(p, 'skin', [(0, .01, 1.45, .05, .05), (0, .02, 1.60, .075, .09), (0, .0, 1.70, .06, .07)], 5); flesh(p, 'hair', [(0, -.03, 1.58, .08, .07), (0, -.01, 1.70, .08, .09), (0, 0, 1.755, .04, .05)], 5); return p
+def walkbody():
+    p = Part(); torso(p, 1.0); flesh(p, 'bottom', [(0, 0, .84, .150, .105), (0, 0, .94, .158, .112)], 10); head(p, 0, .0, 1.44, 'short'); return p
+def walkleg(): p = Part(); leg(p, 0, 0); return p
+def walkarm(): p = Part(); arm(p, 'short', ((0, 0, 1.385), (0, -.02, 1.12), (0, .09, .90)), 1); return p
+
 def finish(p, name):
     bmesh.ops.triangulate(p.bm, faces=[f for f in p.bm.faces if len(f.verts) > 4]); me = bpy.data.meshes.new(name); p.bm.to_mesh(me); p.bm.free()
     for m in MATS: me.materials.append(bpy.data.materials.get(m) or bpy.data.materials.new(m))
@@ -503,25 +589,32 @@ def shade(o, room=False):
 
 def main():
     bpy.ops.wm.read_factory_settings(use_empty=True); objs = []
-    for name, make in (('coach', coach), ('loco', loco), ('saloon', saloon), ('seat', seat), ('cab', cab), ('emu', emu), ('emufront', lambda: emu(True)), ('emupanto', emupanto)): o = finish(make(), name); shade(o, name in ('saloon', 'cab')); objs.append(o); print(name, sum(len(f.vertices) - 2 for f in o.data.polygons), 'triangles')
+    for name, make in (('coach', coach), ('loco', loco), ('saloon', saloon), ('seat', seat), ('cab', cab), ('emu', emu), ('emufront', lambda: emu(True)), ('emupanto', emupanto),
+                       ('personman', man), ('personstudent', student), ('personsaree', saree), ('personkurta', kurta), ('personsitting', sitting), ('personsittingwoman', lambda: sitting(True)), ('personfar', distant), ('walkbody', walkbody), ('walkleg', walkleg), ('walkarm', walkarm)): o = finish(make(), name); shade(o, name in ('saloon', 'cab')); objs.append(o); print(name, sum(len(f.vertices) - 2 for f in o.data.polygons), 'triangles')
     if 'saloon' in sys.argv or 'cab' in sys.argv: return inside(objs, sys.argv[-1])
     if 'preview' in sys.argv: return preview(objs)
     path = os.path.join(ROOT, 'public/models/train.glb'); bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', export_yup=True, export_materials='EXPORT', export_vertex_color='ACTIVE', export_all_vertex_colors=False, export_animations=False)
     raw = open(path, 'rb').read(); open(path + '.gz', 'wb').write(gzip.compress(raw, 9, mtime=0)); os.remove(path); print(len(raw), '->', os.path.getsize(path + '.gz'))
 def preview(objs):
-    col = dict(blue=(.03, .11, .30), cream=(.75, .72, .62), roof=(.32, .34, .35), rubber=(.015,) * 3, glass=(.02, .03, .035), steel=(.35, .36, .37), under=(.05, .05, .052), lamp=(1, .95, .8), tail=(.5, .01, .01), copper=(.45, .2, .09), decal=(.9, .8, .3), red=(.35, .05, .03))
+    col = dict(blue=(.03, .11, .30), cream=(.75, .72, .62), roof=(.32, .34, .35), rubber=(.015,) * 3, glass=(.02, .03, .035), steel=(.35, .36, .37), under=(.05, .05, .052), lamp=(1, .95, .8), tail=(.5, .01, .01), copper=(.45, .2, .09), decal=(.9, .8, .3), red=(.35, .05, .03), skin=(.36, .19, .11), hair=(.02, .016, .014), top=(.55, .30, .08), bottom=(.10, .16, .33), black=(.03, .03, .03), bag=(.25, .06, .05))
     for k, c in col.items():
         m = bpy.data.materials[k]; b = m.node_tree.nodes.get('Principled BSDF') if m.node_tree else None
         if b is None: m.use_nodes = True; b = m.node_tree.nodes.get('Principled BSDF')
         b.inputs['Base Color'].default_value = (*c, 1); b.inputs['Roughness'].default_value = .1 if k == 'glass' else .35; b.inputs['Metallic'].default_value = 1 if k in ('steel', 'copper') else 0
+    by = {o.name: o for o in objs}
+    for o in objs: o.hide_render = o.name.startswith(('person', 'walk'))
     if 'emu' in sys.argv:
-        by = {o.name: o for o in objs}; by['emufront'].location.y = -.6; by['emu'].location.y = by['emupanto'].location.y = -21.9
+        by['emufront'].location.y = -.6; by['emu'].location.y = by['emupanto'].location.y = -21.9
         for o in objs: o.hide_render = not o.name.startswith('emu')
     objs[0].location.y = -22.6; s = bpy.context.scene; s.render.engine = 'CYCLES'; s.cycles.samples = 5; s.cycles.use_denoising = False; s.render.resolution_x, s.render.resolution_y = 1100, 560
     w = bpy.data.worlds.new('w'); s.world = w; w.use_nodes = True; w.node_tree.nodes['Background'].inputs[0].default_value = (.55, .68, .9, 1); sun = bpy.data.objects.new('s', bpy.data.lights.new('s', 'SUN')); sun.data.energy = 3; sun.rotation_euler = (.7, .5, .4); s.collection.objects.link(sun)
+    if 'people' in sys.argv:
+        for o in objs: o.hide_render = not o.name.startswith('person')
+        for k, n in enumerate(('personsittingwoman', 'personfar', 'personsaree', 'personkurta', 'personsitting')): by[n].location = ((k - 2) * .85, 0, RAIL); by[n].rotation_euler = (0, 0, (.5, 2.6, .3, -.5, .7)[k])
+        objs[0].location.y = 0
     bpy.ops.mesh.primitive_plane_add(size=200, location=(0, 0, RAIL)); cam = bpy.data.objects.new('c', bpy.data.cameras.new('c')); s.collection.objects.link(cam); s.camera = cam
-    for i, (a, t, f) in enumerate((((7.5, 17, 3.4), (0, 8.2, 1.9), 32), ((9, -12, 3.2), (0, -17.5, 1.9), 26), ((9, 13, 9), (0, 2, 2.5), 26))):
-        if str(i) not in sys.argv and any(q in sys.argv for q in '012'): continue
+    for i, (a, t, f) in enumerate((((7.5, 17, 3.4), (0, 8.2, 1.9), 32), ((9, -12, 3.2), (0, -17.5, 1.9), 26), ((9, 13, 9), (0, 2, 2.5), 26), ((.2, 5.6, 1.6), (0, 0, .95), 40))):
+        if str(i) not in sys.argv and any(q in sys.argv for q in '0123'): continue
         cam.location = a; cam.rotation_euler = (Vector(t) - Vector(a)).to_track_quat('-Z', 'Y').to_euler(); cam.data.lens = f; s.render.filepath = os.path.join(sys.argv[-1], f'p{i}.png'); bpy.ops.render.render(write_still=True)
 def inside(objs, folder):
     by = {o.name: o for o in objs}; s = bpy.context.scene; s.render.engine = 'CYCLES'; s.cycles.samples = 24; s.cycles.use_denoising = False; s.render.resolution_x, s.render.resolution_y = 946, 570

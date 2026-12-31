@@ -125,6 +125,7 @@ export function look(scene:Scene,air:Air,name:string,kind:Kind,options:{color?:s
 }
 /** Gives an existing material the shared look. */
 export function dress(m:StandardMaterial,air:Air,kind:Kind){
+ if(m.pluginManager?.getPlugin('RailLook'))return m; // a second look would define every shader function twice
  m.fogEnabled=false;m.maxSimultaneousLights=2;(m as unknown as {imageProcessingConfiguration:ImageProcessingConfiguration}).imageProcessingConfiguration=air.config;
  // Untextured colours are authored as sRGB; the shader works in linear light.
  m.diffuseColor=m.diffuseColor.toLinearSpace();

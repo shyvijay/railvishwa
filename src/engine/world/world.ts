@@ -21,7 +21,7 @@ export function createWorld(scene:Scene,low:boolean,heights?:Float32Array){
  // Positions are kept relative to a nearby anchor: 32-bit floats lose centimetres at 60 km.
  let ax=0,ay=0,az=0,set=false;const placed=new Map<TransformNode,[number,number,number]>();
  const place=(m:TransformNode,x:number,z:number,y=0)=>{if(!placed.has(m))m.onDisposeObservable.addOnce(()=>placed.delete(m));placed.set(m,[x,y,z]);m.position.set(x-ax,y-ay,z-az);};
- return {root,air,land,terrain,plants,places,track,lamp,paving,update(km:number,budgetMs=5){
+ return {root,place,air,land,terrain,plants,places,track,lamp,paving,update(km:number,budgetMs=5){
   const meters=metersAtKm(km),o=poseAtMeters(meters);
   if(!set||Math.hypot(o.x-ax,o.z-az)>3000){set=true;ax=Math.round(o.x);ay=Math.round(o.y);az=Math.round(o.z);for(const [m,[x,y,z]] of placed)m.position.set(x-ax,y-ay,z-az);}
   const left=terrain.update(o.x,o.z,budgetMs,place)+(track.update(meters,place),places.update(o.x,o.z,meters,place))+plants.update(o.x,o.z,budgetMs,place);
