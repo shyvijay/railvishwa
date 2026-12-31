@@ -12,8 +12,9 @@
   - `plants.ts`, `track.ts`, `places.ts` place instanced trees, grass, track, stations and buildings, repeatably for each map cell. `textures.ts` paints the textures.
   - `public/world/ghats.bin` is the packed Bhor Ghat relief, made by `scripts/geo-processing/bake_heights.ts`. Without it the view falls back to generated hills.
 - **engine/train/coach.ts**: the coach and cab interiors, and a plain outside used by the film and if the model file cannot load.
-- **engine/train/model.ts**: loads `public/models/train.glb.gz` (locomotive, coach, saloon, seats and cab, about 1 MB, built with Blender by `scripts/models/build_train.py`), gives it paint, steel, glass and lettering, and places the coaches. Balanced draws 5 coaches, Cinematic 9. The cab's speedometer and screen follow the estimated speed; its other dials are fixed.
+- **engine/train/model.ts**: loads `public/models/train.glb.gz` (locomotive, coach, saloon, seats, cab and suburban cars, about 1.1 MB, built with Blender by `scripts/models/build_train.py`), gives it paint, steel, glass and lettering, and places the coaches. Balanced draws 5 coaches, Cinematic 9. The cab's speedometer and screen follow the estimated speed; its other dials are fixed.
 - **engine/sound.ts**: all sounds, made in the browser from noise and tones. Starts only when the listener turns it on.
+- **engine/world/traffic.ts**: suburban trains as scenery. Positions are a pure function of the clock, so seeking a replay always shows the same trains. Tests check that no two share a track.
 - **engine/world/corridor.ts**: how many tracks run beside the train and where; terrain, plants, towns, track and stations all follow it.
 
 ## Review checklist

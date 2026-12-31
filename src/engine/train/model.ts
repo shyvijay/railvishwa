@@ -24,13 +24,15 @@ export async function loadModel():Promise<Part[]|undefined>{
   return readModel(m[0]===0x1f&&m[1]===0x8b?await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer():b);
  }catch{return undefined;}
 }
-function lettering(scene:Scene){
+export function lettering(scene:Scene){
  const t=new DynamicTexture('train lettering',{width:2048,height:512},scene,true),c=t.getContext() as unknown as CanvasRenderingContext2D,font=(px:number)=>{c.font=`700 ${px}px "Noto Sans Devanagari","Mukta","Kohinoor Devanagari","Nirmala UI",Arial,sans-serif`;};
  c.clearRect(0,0,2048,512);c.textAlign='center';c.textBaseline='middle';c.fillStyle='#f3ead0';
- font(112);c.fillText('डेक्कन क्वीन  DECCAN QUEEN',768,70,1500);font(76);c.fillText('पुणे – मुंबई   PUNE – MUMBAI',512,194,980);font(96);c.fillText('12124',1280,196,480);c.fillText('WAP-7',256,324,480);
+ font(112);c.fillText('डेक्कन क्वीन  DECCAN QUEEN',768,70,1500);font(76);c.fillText('पुणे – मुंबई   PUNE – MUMBAI',512,194,980);font(96);c.fillText('12124',1280,196,480);c.fillText('WAP-7',256,324,480);c.fillStyle='#ffb52e';font(96);c.fillText('मुंबई लोकल  LOCAL',512,452,980);c.fillStyle='#f3ead0';
  c.beginPath();c.arc(1792,256,253,0,7);c.fillStyle='#f3ead0';c.fill();c.beginPath();c.arc(1792,256,228,0,7);c.lineWidth=16;c.strokeStyle='#12356f';c.stroke();c.fillStyle='#12356f';font(104);c.fillText('डेक्कन क्वीन',1792,168,360);font(98);c.fillText('DECCAN',1792,282,390);c.fillText('QUEEN',1792,380,300);
  t.update();t.anisotropicFilteringLevel=8;return t;
 }
+/** One mesh from one part of the model file. */
+export function meshOf(scene:Scene,p:Part){const m=new Mesh(`train ${p.vehicle} ${p.material}`,scene),d=new VertexData();d.positions=p.positions;d.normals=p.normals;d.uvs=p.uvs;d.colors=p.colors;d.indices=p.indices;d.applyToMesh(m);m.isPickable=false;m.receiveShadows=true;return m;}
 /** Distance from the middle of the first coach to the middle of the locomotive, and between coaches. */
 export const HEAD=22.5,PITCH=23.6;
 type Train={root:TransformNode;interior:TransformNode;exterior:TransformNode;locomotiveExterior:TransformNode;cab:TransformNode;alignment:{group:TransformNode;offset:number}[]};
@@ -61,8 +63,8 @@ export function fitModel(scene:Scene,air:Air,train:Train,parts:Part[],coaches:nu
   if(name==='decal'&&letters)m=look(scene,air,'train board','solid',{map:letters,alphaTest:true});else if(name==='dials'&&desk)m=look(scene,air,'train dials','solid',{map:desk.t});else{const [kind,color,spec]=skins[name]??skins.trim;m=look(scene,air,'train '+key,kind,{color,spec});}
   if(name==='clear')m.alpha=.06;if(name==='panel'||name==='cover')m.backFaceCulling=false;(name==='light'?lit:name==='clear'||name==='glass'?[]:rooms).push({m,cab});made.set(key,m);return m;}
  const sources=new Map<string,Mesh[]>();
- for(const p of parts){const m=new Mesh(`train ${p.vehicle} ${p.material}`,scene),d=new VertexData();d.positions=p.positions;d.normals=p.normals;d.uvs=p.uvs;d.colors=p.colors;d.indices=p.indices;d.applyToMesh(m);
-  m.material=ROOMS.has(p.vehicle)?room(p.vehicle==='cab',p.material):p.material==='glass'?(p.vehicle==='coach'?pane:cabPane):p.material==='tail'&&p.vehicle==='loco'?unlit:mats[p.material];m.isPickable=false;m.receiveShadows=true;const list=sources.get(p.vehicle)??[];list.push(m);sources.set(p.vehicle,list);}
+ for(const p of parts){if(p.vehicle.startsWith('emu'))continue;const m=meshOf(scene,p);
+  m.material=ROOMS.has(p.vehicle)?room(p.vehicle==='cab',p.material):p.material==='glass'?(p.vehicle==='coach'?pane:cabPane):p.material==='tail'&&p.vehicle==='loco'?unlit:mats[p.material];const list=sources.get(p.vehicle)??[];list.push(m);sources.set(p.vehicle,list);}
  // A soft shade beneath each vehicle, where little daylight reaches.
  const S=32,px=new Uint8Array(S*S*4);for(let y=0;y<S;y++)for(let x=0;x<S;x++){const u=1-Math.abs(x/(S-1)*2-1),v=1-Math.abs(y/(S-1)*2-1),e=(t:number)=>{const q=Math.min(1,t);return q*q*(3-2*q);};px[(y*S+x)*4+3]=Math.round(205*e(u*1.7)*e(v*14));}
  const soft=look(scene,air,'shade under train','solid',{color:'#000000'}),mask=RawTexture.CreateRGBATexture(px,S,S,scene,false,false,Texture.BILINEAR_SAMPLINGMODE);mask.hasAlpha=true;mask.wrapU=mask.wrapV=Texture.CLAMP_ADDRESSMODE;soft.opacityTexture=mask;soft.disableDepthWrite=true;
@@ -85,5 +87,5 @@ export function fitModel(scene:Scene,air:Air,train:Train,parts:Part[],coaches:nu
   for(const m of sources.get('saloon')!)put(m,train.interior);for(const m of sources.get('cab')!)put(m,train.cab);
   for(const m of sources.get('seat')!){m.isVisible=false;for(let row=0;row<6;row++)for(const x of [-1,1]){const i=m.createInstance(m.name);put(i,train.interior);i.position.set(x,.94,2.42+row*.98);}}
  }
- return {casters,furnished,/** Speed and next stop on the driver's desk. */desk(speed:number,next:string){desk?.show(speed,next);},/** Lit windows after dark: warm in the coaches, dim in the cab. */light(dusk:number){for(const {m,cab} of rooms){const g=(cab?.10-.075*dusk:.12+.05*dusk)*(m.name.endsWith('dials')?5:1),w=[1,1-.18*dusk,.95-.38*dusk],d=m.diffuseTexture?Color3.White():m.diffuseColor;m.emissiveColor=new Color3(d.r*w[0],d.g*w[1],d.b*w[2]).scale(g);}for(const {m,cab} of lit)m.emissiveColor=new Color3(1,.93,.80).scale(cab?.7-.5*dusk:1.1);pane.emissiveColor=new Color3(1,.62,.27).scale(dusk*.62);cabPane.emissiveColor=new Color3(1,.62,.3).scale(dusk*.3);mats.lamp.emissiveColor=new Color3(1,.92,.74).scale(.25+2.4*dusk);mats.tail.emissiveColor=new Color3(1.6,.05,.03).scale(dusk);}};
+ return {casters,letters,furnished,/** Speed and next stop on the driver's desk. */desk(speed:number,next:string){desk?.show(speed,next);},/** Lit windows after dark: warm in the coaches, dim in the cab. */light(dusk:number){for(const {m,cab} of rooms){const g=(cab?.10-.075*dusk:.12+.05*dusk)*(m.name.endsWith('dials')?5:1),w=[1,1-.18*dusk,.95-.38*dusk],d=m.diffuseTexture?Color3.White():m.diffuseColor;m.emissiveColor=new Color3(d.r*w[0],d.g*w[1],d.b*w[2]).scale(g);}for(const {m,cab} of lit)m.emissiveColor=new Color3(1,.93,.80).scale(cab?.7-.5*dusk:1.1);pane.emissiveColor=new Color3(1,.62,.27).scale(dusk*.62);cabPane.emissiveColor=new Color3(1,.62,.3).scale(dusk*.3);mats.lamp.emissiveColor=new Color3(1,.92,.74).scale(.25+2.4*dusk);mats.tail.emissiveColor=new Color3(1.6,.05,.03).scale(dusk);}};
 }
