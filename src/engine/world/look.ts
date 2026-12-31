@@ -5,23 +5,24 @@ import {SKY_W,SKY_H,type Sky} from './sky';
 // shadows stay the engine's own.
 export type Kind='solid'|'gloss'|'ground'|'leaf'|'grass'|'stone'|'facade'|'paint'|'steel'|'pane'|'cloth';
 const KINDS:Kind[]=['solid','gloss','ground','leaf','grass','stone','facade','paint','steel','pane','cloth'];
-export type Air={noise:BaseTexture;sky:RawTexture;x:number;y:number;z:number;cos:number;sin:number;sunX:number;sunZ:number;sunR:number;sunG:number;sunB:number;time:number;emit:number;mist:number;lamps:number;beam:number;nose:number;config:ImageProcessingConfiguration};
+export type Air={noise:BaseTexture;sky:RawTexture;x:number;y:number;z:number;cos:number;sin:number;sunX:number;sunZ:number;sunR:number;sunG:number;sunB:number;time:number;emit:number;mist:number;lamps:number;beam:number;nose:number;/** Up to two tunnels near the viewer, as portal planes: x, z and the way in. */bores:number[][];/** Track height at each of those portals. */sills:number[];wave:number;config:ImageProcessingConfiguration};
 export function createAir(scene:Scene,noise:BaseTexture):Air{
  const sky=new RawTexture(new Uint16Array(SKY_W*SKY_H*4),SKY_W,SKY_H,Constants.TEXTUREFORMAT_RGBA,scene,false,false,Texture.BILINEAR_SAMPLINGMODE,Constants.TEXTURETYPE_HALF_FLOAT);
  sky.wrapU=sky.wrapV=Constants.TEXTURE_CLAMP_ADDRESSMODE;const config=new ImageProcessingConfiguration();config.isEnabled=false;
- return {noise,sky,x:0,y:0,z:0,cos:1,sin:0,sunX:1,sunZ:0,sunR:0,sunG:0,sunB:0,time:0,emit:0,mist:0,lamps:0,beam:0,nose:29.6,config};
+ return {noise,sky,x:0,y:0,z:0,cos:1,sin:0,sunX:1,sunZ:0,sunR:0,sunG:0,sunB:0,time:0,emit:0,mist:0,lamps:0,beam:0,nose:29.6,bores:[0,1,2,3].map(()=>[0,0,0,0]),sills:[0,0,0,0],wave:0,config};
 }
 export function uploadSky(air:Air,sky:Sky,floor:number[]){const out=new Uint16Array(sky.data.length);for(let i=0;i<out.length;i++)out[i]=ToHalfFloat(sky.data[i]+(i%4===3?0:floor[i%4]));air.sky.update(out);}
 export const SKY_GLSL=`
 vec3 skyColor(vec3 d){float h=length(d.xz)+1e-5;float a=atan(abs(d.x*uSunA.y-d.z*uSunA.x),dot(d.xz,uSunA.xy))/3.14159265;float e=asin(clamp(d.y,-1.,1.))/1.5707963;return texture2D(uSkyT,vec2(a*.98+.01,.5+.5*sign(e)*sqrt(abs(e)))).rgb;}
 `;
+const BORES=['uBoreA','uBoreB','uBoreC','uBoreD'];
 class LookPlugin extends MaterialPluginBase{
- constructor(m:StandardMaterial,private air:Air,private kind:number){super(m,'RailLook',200,{LOOK:0});this._enable(true);}
- override prepareDefines(defines:MaterialDefines){(defines as unknown as {LOOK:number}).LOOK=this.kind;}
+ constructor(m:StandardMaterial,private air:Air,private kind:number,private bored:boolean){super(m,'RailLook',200,{LOOK:0,BORED:0});this._enable(true);}
+ override prepareDefines(defines:MaterialDefines){const d=defines as unknown as {LOOK:number;BORED:number};d.LOOK=this.kind;d.BORED=this.bored?1:0;}
  override getClassName(){return 'RailLook';}
  override getSamplers(s:string[]){s.push('uNoiseT','uSkyT');}
- override getUniforms(){return {ubo:[{name:'uWorld',size:4,type:'vec4'},{name:'uSunA',size:4,type:'vec4'},{name:'uSunC',size:4,type:'vec4'},{name:'uAir',size:4,type:'vec4'}],vertex:'uniform vec4 uAir;',fragment:'uniform vec4 uWorld;uniform vec4 uSunA;uniform vec4 uSunC;uniform vec4 uAir;'};}
- override bindForSubMesh(u:UniformBuffer){const a=this.air;u.updateFloat4('uWorld',a.x,a.z,a.cos,a.sin);u.updateFloat4('uSunA',a.sunX,a.sunZ,a.y,a.emit);u.updateFloat4('uSunC',a.sunR,a.sunG,a.sunB,a.lamps);u.updateFloat4('uAir',a.time,a.mist,a.beam,a.nose);u.setTexture('uNoiseT',a.noise);u.setTexture('uSkyT',a.sky);}
+ override getUniforms(){return {ubo:[{name:'uWorld',size:4,type:'vec4'},{name:'uSunA',size:4,type:'vec4'},{name:'uSunC',size:4,type:'vec4'},{name:'uAir',size:4,type:'vec4'},...BORES.map(name=>({name,size:4,type:'vec4'})),{name:'uWave',size:4,type:'vec4'},{name:'uSill',size:4,type:'vec4'}],vertex:'uniform vec4 uAir;',fragment:'uniform vec4 uWorld;uniform vec4 uSunA;uniform vec4 uSunC;uniform vec4 uAir;uniform vec4 uBoreA;uniform vec4 uBoreB;uniform vec4 uBoreC;uniform vec4 uBoreD;uniform vec4 uWave;uniform vec4 uSill;'};}
+ override bindForSubMesh(u:UniformBuffer){const a=this.air;u.updateFloat4('uWorld',a.x,a.z,a.cos,a.sin);u.updateFloat4('uSunA',a.sunX,a.sunZ,a.y,a.emit);u.updateFloat4('uSunC',a.sunR,a.sunG,a.sunB,a.lamps);u.updateFloat4('uAir',a.time,a.mist,a.beam,a.nose);BORES.forEach((n,i)=>u.updateFloat4(n,a.bores[i][0],a.bores[i][1],a.bores[i][2],a.bores[i][3]));u.updateFloat4('uWave',a.wave,0,0,0);u.updateFloat4('uSill',a.sills[0],a.sills[1],a.sills[2],a.sills[3]);u.setTexture('uNoiseT',a.noise);u.setTexture('uSkyT',a.sky);}
  override getCustomCode(type:string):Record<string,string>|null{
   if(type==='vertex')return {CUSTOM_VERTEX_UPDATE_WORLDPOS:`
 #if LOOK==3 || LOOK==4
@@ -38,9 +39,14 @@ vec2 toView(vec2 p){return vec2(p.x*uWorld.z-p.y*uWorld.w,p.x*uWorld.w+p.y*uWorl
 float h21(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 vec3 linear(vec3 c){return pow(max(c,0.),vec3(2.2));}
 float lookGlow=0.;
+// The mouth of a tunnel: x, z and the way in, and the track height there. s is the side of the second track.
+bool mouth(vec4 b,float y,float s){vec2 d=vPositionW.xz-b.xy;float deep=dot(d,b.zw),side=(d.x*b.w-d.y*b.z)*s-2.35;return deep>-1.&&deep<27.&&abs(side)<6.2&&vPositionW.y<y+8.4;}
 // What a polished surface sees: the sky above, sunlit ground below.
 vec3 around(vec3 d){vec3 up=skyColor(vec3(d.x,abs(d.y),d.z));vec3 low=skyColor(vec3(d.x,.05,d.z))*.22+uSunC.rgb*max(uSunC.w<.5?.055:.02,0.);return mix(low,up,smoothstep(-.06,.05,d.y));}`,
   CUSTOM_FRAGMENT_UPDATE_DIFFUSE:`
+#if LOOK==2
+ if(mouth(uBoreA,uSill.x,1.)||mouth(uBoreB,uSill.y,-1.)||mouth(uBoreC,uSill.z,1.)||mouth(uBoreD,uSill.w,-1.))discard;
+#endif
 #if LOOK==0 || LOOK==1 || LOOK==5 || LOOK>=7
  baseColor.rgb=linear(baseColor.rgb);
 #endif
@@ -109,11 +115,17 @@ vec3 around(vec3 d){vec3 up=skyColor(vec3(d.x,abs(d.y),d.z));vec3 low=skyColor(v
 #if LOOK==6
   vec3 mir=reflect(dir,normalW);color.rgb+=skyColor(vec3(mir.x,abs(mir.y),mir.z))*step(.5,1.-step(.2,dot(baseColor.rgb,vec3(1.))))*.35;color.rgb+=vec3(1.,.62,.28)*lookGlow*uSunA.w;
 #endif
+  // Inside a tunnel daylight fades within a few metres, and small wall lamps take over.
+  float day=1.;
+#if BORED==1
+  {float a=min(dot(vPositionW.xz-uBoreA.xy,uBoreA.zw),dot(vPositionW.xz-uBoreB.xy,uBoreB.zw)),b=min(dot(vPositionW.xz-uBoreC.xy,uBoreC.zw),dot(vPositionW.xz-uBoreD.xy,uBoreD.zw));day=1.-smoothstep(-1.,20.,max(a,b))*.985;
+  float lamp=pow(.5+.5*cos(6.2831853*(vPositionW.z+uWave.x)/48.),7.);color.rgb=mix(emissiveColor*baseColor.rgb+diffuseColor*baseColor.rgb*vec3(1.,.78,.50)*(.045+.20*lamp),color.rgb,day);}
+#endif
   // the locomotive's own headlight
-  if(uAir.z>0.){vec3 h=vPositionW-vec3(0.,2.,uAir.w);float r=length(h);float cone=smoothstep(.93,.995,h.z/max(r,.1));color.rgb+=baseColor.rgb*vec3(1.,.90,.70)*uAir.z*cone*(.35+.65*max(0.,dot(normalW,-h/r)))/(1.+r*r/1600.);}
+  if(uAir.z>0.){vec3 h=vPositionW-vec3(0.,2.,uAir.w);float r=length(h);float cone=smoothstep(.93,.995,h.z/max(r,.1));color.rgb+=diffuseColor*baseColor.rgb*vec3(1.,.90,.70)*uAir.z*cone*(.35+.65*max(0.,dot(normalW,-h/r)))/(1.+r*r/1600.);}
   // haze: blue light scatters out first; low mist lies in the valleys
   float alt=max(0.,vEyePosition.y+uSunA.z);vec3 beta=vec3(3.6,5.0,8.0)*1e-5+3.2e-5;float my=dir.y*dist/70.;float valley=uAir.y*exp(-max(0.,(vEyePosition.y-uAir.z)/70.))*(abs(my)>1e-3?(1.-exp(-clamp(my,-6.,30.)))/my:1.);
-  vec3 tr=exp(-dist*(beta+min(valley,uAir.y*9.)));vec3 glow=skyColor(normalize(vec3(dir.x,max(dir.y,.03)+.02,dir.z)));color.rgb=color.rgb*tr+glow*(1.-tr);}
+  vec3 tr=exp(-dist*(beta+min(valley,uAir.y*9.)));vec3 glow=skyColor(normalize(vec3(dir.x,max(dir.y,.03)+.02,dir.z)));color.rgb=color.rgb*mix(vec3(1.),tr,day)+glow*(1.-tr)*day;}
 `};
  }
 }
@@ -129,5 +141,5 @@ export function dress(m:StandardMaterial,air:Air,kind:Kind){
  m.fogEnabled=false;m.maxSimultaneousLights=2;(m as unknown as {imageProcessingConfiguration:ImageProcessingConfiguration}).imageProcessingConfiguration=air.config;
  // Untextured colours are authored as sRGB; the shader works in linear light.
  m.diffuseColor=m.diffuseColor.toLinearSpace();
- new LookPlugin(m,air,KINDS.indexOf(kind));return m;
+ new LookPlugin(m,air,KINDS.indexOf(kind),/train|^local |^riders|curtain|ballast|rail steel|copper wire|sleepers|tunnel lining/.test(m.name));return m;
 }

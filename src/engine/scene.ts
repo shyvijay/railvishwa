@@ -4,6 +4,9 @@ import {fitModel,loadModel,HEAD} from './train/model';
 import {createCurtain} from './cinematic/cloth';
 import {createPeople} from './world/people';
 import {createTraffic} from './world/traffic';
+import {watched,stand,standAt,type Stand} from './world/sideshot';
+import {createPassing} from './world/passing';
+import {enclosed,tunnelAt,bridgeAt,type Span} from './railway/structures';
 import {createWorld,lampColour} from './world/world';
 import {loadHeights,stationMeters} from './world/land';
 import {lastTrack} from './world/corridor';
@@ -43,6 +46,7 @@ export async function createSimulation(canvas:HTMLCanvasElement,quality:Quality)
  const model=parts&&fitModel(scene,air,train,parts,low?5:9),head=model?HEAD:20;air.nose=head+9.7;
  const people=parts&&createPeople(scene,air,parts,world.root,model?.furnished?train.interior:undefined,low);
  const traffic=parts&&createTraffic(scene,air,parts,model?.letters,low,people?.doorways);
+ const passing=parts&&createPassing(scene,air,parts,low);
  const inside:{m:StandardMaterial;c:Color3}[]=[],lamps:StandardMaterial[]=[];
  for(const mesh of train.root.getChildMeshes()){const m=mesh.material;if(!(m instanceof StandardMaterial)||m.metadata?.dressed||m.name.includes('train'))continue;m.metadata={dressed:true};
   const cabin=mesh.isDescendantOf(train.interior)&&m.alpha===1;if(m.name==='headlight')lamps.push(m);
@@ -62,7 +66,7 @@ export async function createSimulation(canvas:HTMLCanvasElement,quality:Quality)
  const pipeline=new DefaultRenderingPipeline('finish',true,scene,[camera]);pipeline.samples=low?2:4;pipeline.fxaaEnabled=true;pipeline.bloomEnabled=!low;pipeline.bloomThreshold=.9;pipeline.bloomWeight=.32;pipeline.bloomKernel=72;pipeline.bloomScale=.5;
  const grade=pipeline.imageProcessing;pipeline.imageProcessingEnabled=true;grade.toneMappingEnabled=true;grade.toneMappingType=ImageProcessingConfiguration.TONEMAPPING_ACES;grade.exposure=2.5;grade.contrast=1.06;grade.vignetteEnabled=true;grade.vignetteWeight=1.1;grade.vignetteColor=new Color4(0,0,0,0);grade.vignetteBlendMode=ImageProcessingConfiguration.VIGNETTEMODE_MULTIPLY;
  const seat=model?.furnished?new Vector3(.56,2.40,2.50):new Vector3(.72,2.40,1.98),driver=model?.furnished?{x:-.52,y:2.64,z:8.0,look:7.2}:{x:-.53,y:2.52,z:7.45,look:.9};
- let view:View='passenger',telephoto=false;
+ const stands=new Map<Span,Stand>();let view:View='passenger',telephoto=false;
  function setTelephoto(value:boolean){telephoto=value;setView(view);}
  function setView(v:View){
   view=v;train.setView(v);
@@ -70,14 +74,17 @@ export async function createSimulation(canvas:HTMLCanvasElement,quality:Quality)
   if(v==='locomotive'){camera.position.set(driver.x,driver.y,head+driver.z);camera.setTarget(new Vector3(driver.x,2.45,95));camera.fov=model?.furnished?1.0:.9;camera.minZ=.12;}
   if(v==='aerial'){camera.position.copyFrom(telephoto?new Vector3(74,30,-88):new Vector3(10.5,9.2,head+18));camera.setTarget(telephoto?new Vector3(0,3,2):new Vector3(0,1.9,head-5));camera.fov=telephoto?.40:.86;camera.minZ=1;}
  }
+ /** Moves the camera towards a spot between the rails ahead of the engine, looking back at it. */
+ function lead(p:{x:number;y:number;z:number;yaw:number},k:number){const side=1.6,spot=new Vector3(p.x+Math.cos(p.yaw)*side,p.y+4.1,p.z-Math.sin(p.yaw)*side),at=camera.position.clone(),aim=camera.getTarget().subtract(at),far=Vector3.Lerp(at,spot,k);camera.position.copyFrom(far);camera.setTarget(Vector3.Lerp(at.add(aim.scale((at.z-(head-1.5))/Math.max(.05,-aim.z))),new Vector3(0,2.2,head+4),k));}
  setView('passenger');
+ let evening=0,dark=-1; // dusk outside, and the light in the train, which also comes on in tunnels
  let shown=1e9,work:Generator<void,Sky>|null=null,target=0,gain=1,up=[0,0,0],direct=[0,0,0],first=true;
  function apply(sky:Sky,elevation:number){
   gain=adapt(sky,elevation);const night=1-smooth(-13,-5,elevation),floor=[.010,.0145,.026].map(v=>v*night),k=gain*Math.PI*1.35,blue=1-smooth(-5,-.5,elevation),tint=[mix(1,.50,blue),mix(1,.80,blue),mix(1,1.30,blue),1],scaled={...sky,data:sky.data.map((v,i)=>i%4===3?1:v*k*tint[i%4])};uploadSky(air,scaled,floor);
   up=sky.up.map((v,c)=>(v*2.1+(sky.up[0]+sky.up[1]+sky.up[2])*.28)*tint[c]*gain+floor[c]*3.2);direct=sky.sun.map(v=>v*gain);const down=sky.down.map((v,c)=>v*1.7*tint[c]*gain+floor[c]*1.5);
   ambient.diffuse=new Color3(up[0],up[1],up[2]);ambient.groundColor=new Color3(down[0],down[1],down[2]);sun.diffuse=new Color3(direct[0],direct[1],direct[2]);sun.specular=sun.diffuse;
-  const dusk=1-smooth(-3,5,elevation);air.sunR=direct[0];air.sunG=direct[1];air.sunB=direct[2];air.lamps=dusk;air.beam=dusk*1.6;air.emit=mix(.35,1.25,night);air.mist=mix(.00005,.00013,1-smooth(4,30,elevation));
-  world.lamp.emissiveColor=lampColour(1.7*dusk,1);world.paving.emissiveColor=lampColour(.16*dusk,1);model?.light(dusk);traffic?.light(dusk);people?.light(dusk);for(const m of lamps)m.emissiveColor=lampColour(mix(.9,2.6,dusk),1);
+  const dusk=1-smooth(-3,5,elevation);air.sunR=direct[0];air.sunG=direct[1];air.sunB=direct[2];air.lamps=dusk;evening=dusk;dark=-1;air.emit=mix(.35,1.25,night);air.mist=mix(.00005,.00013,1-smooth(4,30,elevation));
+  world.lamp.emissiveColor=lampColour(1.7*dusk,1);world.paving.emissiveColor=lampColour(.16*dusk,1);people?.light(dusk);world.trackside.light(dusk);for(const m of lamps)m.emissiveColor=lampColour(mix(.9,2.6,dusk),1);
   // The coach's own warm lights take over as daylight fades.
   for(const {m,c} of inside){const g=mix(.11,.17,dusk),w=[1,mix(.98,.80,dusk),mix(.94,.55,dusk)],d=m.diffuseTexture?new Color3(w[0],w[1],w[2]):new Color3(c.r,c.g*w[1],c.b*w[2]);m.emissiveColor=d.scale(g);}
   skyMat.setVector4('uCloud',{x:up[0],y:up[1],z:up[2],w:Math.cos(elevation*Math.PI/180)} as never);skyMat.setFloat('uStars',night);shown=elevation;
@@ -85,21 +92,34 @@ export async function createSimulation(canvas:HTMLCanvasElement,quality:Quality)
  // Slow devices trade sharpness for smoothness: two steps at most, judged over sixty frames.
  let frames=0,since=performance.now(),steps=0;
  function pace(){if(steps>1||++frames<60)return;const now=performance.now(),fps=60000/(now-since);frames=0;since=now;if(fps<27&&!document.hidden){steps++;engine.setHardwareScalingLevel(engine.getHardwareScalingLevel()*1.3);}}
- return {backend:'WebGL2',/** 0 to 1: how close another moving train is. */passing:()=>traffic?.near??0,engine,scene,setView,setTelephoto,update(km:number,elapsed:number,light:Sun,speed=0,next='',time=0){
+ return {backend:'WebGL2',/** 0 to 1: how close another moving train is. */passing:()=>Math.max(traffic?.near??0,passing?.near??0),/** What the train is running through, for the sound. */around:(km:number)=>{const m=metersAtKm(km)+(view==='passenger'?6:head);return {tunnel:enclosed(m),bridge:bridgeAt(m)?1:0};},engine,scene,setView,setTelephoto,update(km:number,elapsed:number,light:Sun,speed=0,next='',time=0){
   pace();const moved=Math.abs(light.elevation-shown);
   if(first||moved>3){apply(computeSky(light.elevation*Math.PI/180),light.elevation);work=null;}
   else if(!work&&moved>(light.elevation>12?.6:.15)){target=light.elevation;work=skySteps(target*Math.PI/180);}
   for(let i=0;work&&i<4;i++){const r=work.next();if(r.done){apply(r.value,target);work=null;}}
-  const w=world.update(km,first?900:low?3:5);first=false;train.setAlignment(w.carriage);traffic?.update(metersAtKm(km),time);people?.update(metersAtKm(km),view==='passenger'?6:telephoto&&view==='aerial'?0:head+6,view==='aerial'?camera.position.y-3:0,elapsed,world.place);if(view==='locomotive')model?.desk(speed,next);
+  const w=world.update(km,first?900:low?3:5);first=false;train.setAlignment(w.carriage);passing?.update(metersAtKm(km),time);traffic?.update(metersAtKm(km),time,passing?.locals);
+  const covered=enclosed(metersAtKm(km)+(view==='passenger'?6:head),25,10),lit=Math.max(evening,covered);if(Math.abs(lit-dark)>.02||lit!==dark&&(lit===0||lit===1)){dark=lit;model?.light(lit);traffic?.light(lit);passing?.light(lit);}air.beam=Math.max(evening*1.6,covered*1.3);
+  people?.update(metersAtKm(km),view==='passenger'?6:telephoto&&view==='aerial'?0:head+6,view==='aerial'?camera.position.y-3:0,elapsed,world.place);if(view==='locomotive')model?.desk(speed,next);
   if(view==='locomotive'){const p=w.carriage(head),c=Math.cos(p.yaw),s=Math.sin(p.yaw);camera.position.set(p.x+driver.x*c+driver.z*s,p.y+driver.y,p.z-driver.x*s+driver.z*c);camera.setTarget(new Vector3(camera.position.x+65*s,camera.position.y-driver.look,camera.position.z+65*c));}
-  if(view==='aerial'&&!telephoto){ // clear of the masts, and higher still over platform roofs
-   const m=metersAtKm(km),k=1-smooth(110,320,Math.min(...stationMeters.map(s=>Math.abs(s.m-m)))),wide=smooth(6,40,lastTrack(m));camera.position.set(mix(10.5,8.5,k)+wide*9,mix(9.2,13,k)+wide*11,head+18+wide*6);camera.setTarget(new Vector3(wide*9,1.9,head-5-wide*8));
+  const bridge=view==='aerial'?watched(metersAtKm(km)+head):undefined;
+  if(bridge){ // from beside the bridge, turning to follow the train across
+   const m=metersAtKm(km);let s=stands.get(bridge);if(!s)stands.set(bridge,s=stand(bridge,world.land));
+   const at=standAt(bridge,m+head),p=w.carriage(at-m),x=s.side<0?-s.out:lastTrack(at)+s.out,aim=w.carriage(Math.max(bridge.from-8,Math.min(bridge.to+4,m+head-24))-m);
+   camera.fov=.86;camera.position.set(p.x+Math.cos(p.yaw)*x,p.y+s.y,p.z-Math.sin(p.yaw)*x);camera.setTarget(new Vector3(aim.x,aim.y+(bridge.water?1:-1.5),aim.z));
+  }else if(view==='aerial'&&!telephoto){camera.fov=.86; // clear of the masts, and higher still over platform roofs
+   const m=metersAtKm(km),k=1-smooth(110,320,Math.min(...stationMeters.map(s=>Math.abs(s.m-m)))),wide=smooth(6,40,lastTrack(m));   camera.position.set(mix(10.5,8.5,k)+wide*9,mix(8.2,13,k)+wide*11,head+21+wide*6);camera.setTarget(new Vector3(wide*9,1.9,head-1.5-wide*8));
+   // At a tunnel the camera drops in front of the engine and leads it through.
+   const go=enclosed(m+head+24,70,70);if(go>0)lead(w.carriage(head+24),go);
+  }
+  else if(view==='aerial'&&telephoto){
+   const m=metersAtKm(km);if(tunnelAt(m+head)&&tunnelAt(m-60)){camera.fov=.86;lead(w.carriage(head+24),1);}
+   else{const x=74,z=-88,o=w.origin,c=Math.cos(o.heading),s=Math.sin(o.heading);camera.fov=.40;camera.position.set(x,Math.max(30,world.land.height(o.x+x*c+z*s,o.z-x*s+z*c)-o.y+9),z);camera.setTarget(new Vector3(0,3,2));}
   }
   curtain.update(elapsed);if(view==='passenger')camera.position.y=2.40+Math.sin(elapsed*5.2)*.009;
   // Sun direction, turned into the train's own frame.
   const a=light.azimuth*Math.PI/180,e=light.elevation*Math.PI/180,sx=Math.sin(a)*air.cos-Math.cos(a)*air.sin,sz=Math.sin(a)*air.sin+Math.cos(a)*air.cos,low_=Math.max(e,.02);
   air.sunX=sx;air.sunZ=sz;air.time=performance.now()/1000;sun.direction.set(-sx*Math.cos(low_),-Math.sin(low_),-sz*Math.cos(low_));sun.setEnabled(light.elevation>-1);
   skyMat.setVector3('eye',camera.position);skyMat.setVector4('uSunA',{x:sx,y:sz,z:air.y,w:Math.sin(e)} as never);skyMat.setVector4('uSunC',{x:air.sunR,y:air.sunG,z:air.sunB,w:0} as never);skyMat.setVector4('uTurn',{x:air.cos,y:air.sin,z:air.x*.0004,w:air.z*.0004} as never);skyMat.setFloat('uTime',air.time);
-  list.renderList=[...fixed,...world.plants.shadow,...world.places.shadow,...(traffic?.shadow??[]),...(people?.shadow??[])].filter(m=>m.isEnabled());
+  list.renderList=[...fixed,...world.plants.shadow,...world.places.shadow,...world.works.shadow,...world.trackside.shadow,...(passing?.shadow??[]),...(traffic?.shadow??[]),...(people?.shadow??[])].filter(m=>m.isEnabled());
  },dispose(){scene.dispose();engine.dispose();}};
 }

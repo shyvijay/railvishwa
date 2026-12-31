@@ -43,7 +43,7 @@ export default function Journey(){
  // Sound keeps its own timer too, and starts only when the listener asks for it.
  useEffect(()=>{if(!audible)return;const s=sound.current??=createSound();s.start();let last=performance.now();
   const id=setInterval(()=>{const now=performance.now(),dt=Math.min(.3,(now-last)/1000);last=now;const v=state.current,t=readClock(v.clock,Date.now()),st=statusAt(t),moving=v.clock.mode==='now'||(v.clock.playing&&t<END);
-   s.update(dt,{speed:st.speed,view:v.view,moving,passing:sim.current?.passing()??0,stopped:st.speed<.5,station:Math.max(0,1-Math.min(...route.points.map(p=>Math.abs(p.km-st.km)))/.35),urban:landscape(st.km)==='Urban corridor',night:sunAt(v.light,t,st.km).elevation<-3});},50);
+   s.update(dt,{speed:st.speed,view:v.view,moving,passing:sim.current?.passing()??0,...(sim.current?.around(st.km)??{tunnel:0,bridge:0}),stopped:st.speed<.5,station:Math.max(0,1-Math.min(...route.points.map(p=>Math.abs(p.km-st.km)))/.35),urban:landscape(st.km)==='Urban corridor',night:sunAt(v.light,t,st.km).elevation<-3});},50);
   const hide=()=>{if(document.hidden)s.stop();else s.start();};document.addEventListener('visibilitychange',hide);
   return()=>{clearInterval(id);document.removeEventListener('visibilitychange',hide);s.stop();};},[audible]);
  useEffect(()=>()=>{sound.current?.dispose();sound.current=null;},[]);
@@ -58,6 +58,7 @@ export default function Journey(){
   <p>{now?<>Timetable estimate for {clockText(t)} IST. Not live tracking.</>:<>Replay of the timetable at {clockText(t)}. <button className="link" onClick={()=>setClock({mode:'now'})}>Back to now</button></>}</p></div></section>
  {parked&&time!==null&&<div className="parked"><span>{status.phase==='waiting'?'Today’s':'Tomorrow’s'} train leaves Pune in {durationText(untilNext)}.</span><button onClick={()=>ride(START)}>Ride from Pune</button><button onClick={()=>ride(timeAtKm(65.4))}>Ride the ghats</button></div>}
  <div className="workspace">
+ <div className="stage">
  <section className="viewer-card" aria-label="Train view">
  <div className="scene" ref={viewer}><canvas ref={canvas} aria-label="Simulated 3D view from the train"/>
  <div className="scene-top"><span className="location"><i/> {landscape(km)}</span><button className="glass-button" onClick={()=>{if(document.fullscreenElement)void document.exitFullscreen();else void viewer.current?.requestFullscreen?.();}} aria-label="Toggle fullscreen">⛶</button></div>
@@ -68,6 +69,8 @@ export default function Journey(){
  </div>
  <div className="controls"><div className="camera-group" role="group" aria-label="View from">{views.map(v=><button key={v.id} aria-pressed={view===v.id} onClick={()=>setView(v.id)} className={view===v.id?'active':''}><span aria-hidden>{v.symbol}</span> {v.label}</button>)}</div><div className="settings"><button aria-pressed={audible} className={audible?'active':''} onClick={()=>setAudible(!audible)}>{audible?'Sound on':'Sound off'}</button>{audible&&view==='locomotive'&&<button onClick={()=>sound.current?.horn()}>Horn</button>}<label className="quality">Light <select value={light} onChange={e=>setLight(e.target.value as Light)}><option value="auto">Time of day</option><option value="day">Day</option><option value="sunset">Golden hour</option><option value="blue">Blue hour</option><option value="night">Night</option></select></label>{view==='aerial'&&<button aria-pressed={telephoto} className={telephoto?'active':''} onClick={()=>setTelephoto(!telephoto)}>Telephoto</button>}<label className="quality">Graphics <select value={quality} onChange={e=>setQuality(e.target.value as Quality)}><option value="low">Balanced</option><option value="high">Cinematic</option></select></label></div></div>
  </section>
+ {!now&&<section className="playback" aria-label="Replay controls"><button className="play" onClick={()=>ride(t>=END?START:t,rate,!playing)} aria-label={playing?'Pause replay':'Play replay'}>{playing?'Ⅱ':'▶'}</button><div className="slider-wrap"><label htmlFor="seek">Replay time <span>{clockText(t)}</span></label><input id="seek" type="range" min={START} max={END} step="10" value={t} aria-valuetext={clockText(t)} onChange={e=>ride(Number(e.target.value),rate,clock.playing)}/></div><div className="rate" role="group" aria-label="Replay speed">{[1,2,5,10].map(r=><button key={r} aria-pressed={rate===r} className={rate===r?'active':''} onClick={()=>ride(t,r,playing)}>{r}×</button>)}</div></section>}
+ </div>
  <aside className="journey"><div className="stats"><div><small>Next stop</small><strong>{status.next?.name??'None'}</strong></div><div><small>{status.source==='live'?'Expected':'Scheduled'}</small><strong>{status.eta===null?'Arrived':clockText(status.eta)}</strong></div><div><small>Speed</small><strong>{Math.round(status.speed)} <em>km/h</em></strong></div><div><small>Delay</small><strong>{delayText(status)}</strong></div></div>
  <div className="progress"><div style={{width:km/route.distance*100+'%'}}/></div><p className="segment">{km.toFixed(1)} km from Pune, {(route.distance-km).toFixed(1)} km to go</p>
  <ol className="stations">{route.points.map(p=>{const stop=stops.find(s=>s.name===p.name),here=status.at?.name===p.name,passed=!here&&km>p.km;
@@ -75,7 +78,6 @@ export default function Journey(){
  <RouteMap km={km}/><p className="segment">{geo.lat.toFixed(4)}° N, {geo.lon.toFixed(4)}° E. {geo.mapped?'Mapped track here.':'Approximate track here.'}</p>
  </aside>
  </div>
- {!now&&<section className="playback" aria-label="Replay controls"><button className="play" onClick={()=>ride(t>=END?START:t,rate,!playing)} aria-label={playing?'Pause replay':'Play replay'}>{playing?'Ⅱ':'▶'}</button><div className="slider-wrap"><label htmlFor="seek">Replay time <span>{clockText(t)}</span></label><input id="seek" type="range" min={START} max={END} step="10" value={t} aria-valuetext={clockText(t)} onChange={e=>ride(Number(e.target.value),rate,clock.playing)}/></div><div className="rate" role="group" aria-label="Replay speed">{[1,2,5,10].map(r=><button key={r} aria-pressed={rate===r} className={rate===r?'active':''} onClick={()=>ride(t,r,playing)}>{r}×</button>)}</div></section>}
  <footer><span>Times come from the published timetable, not an official railway feed. Position and speed between stops are estimated. Check NTES or call 139 before you travel.</span><span><a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> · <a href="https://www.opentopodata.org/datasets/srtm/">SRTM elevation (NASA/USGS)</a></span></footer>
  </main>;
 }

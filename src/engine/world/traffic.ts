@@ -38,11 +38,12 @@ export function createTraffic(scene:Scene,air:Air,parts:Part[],letters:Texture|u
  const shadow=sets.filter(s=>/cream|blue|roof|under/.test(s.material)&&s.vehicle!=='emupanto').map(s=>s.mesh);
  return {shadow,/** 0 to 1: how close the nearest moving train is. */near:0,running:[] as Local[],
   light(dusk:number){pane.emissiveColor=new Color3(1,.86,.62).scale(dusk*.7);lamp.emissiveColor=new Color3(1,.95,.82).scale(.4+2*dusk);tail.emissiveColor=new Color3(1.5,.05,.03).scale(.25+.75*dusk);},
-  update(meters:number,time:number){
+  update(meters:number,time:number,main:Local[]=[]){
    this.near=0;this.running=[];riders?.clear();for(const s of sets)s.count=0;
-   if(meters>STOPS[0]-reach-1500){
+   const suburban=meters>STOPS[0]-reach-1500;
+   if(suburban||main.length){
     const o=poseAtMeters(meters),half=(cars-1)/2;
-    for(let id=0;id<TRAINS&&this.running.length<6;id++){const t=localAt(id,time);if(Math.abs(t.m-meters)>reach)continue;this.running.push(t);
+    for(let k=0;k<main.length+(suburban?TRAINS:0)&&this.running.length<6;k++){const t=k<main.length?main[k]:localAt(k-main.length,time),id=t.id;if(Math.abs(t.m-meters)>reach)continue;this.running.push(t);
      for(let i=0;i<cars;i++){const q=t.m+(half-i)*PITCH,side=t.side(q),slew=(t.side(q+4)-t.side(q-4))/8,p=relativePose(poseAtMeters(q),o),x=p.x+Math.cos(p.yaw)*side,z=p.z-Math.sin(p.yaw)*side;
       const end=i===0||i===cars-1,yaw=p.yaw+Math.atan(slew)+(i===cars-1?Math.PI:0),c=Math.cos(yaw),n=Math.sin(yaw),leads=(i===0)===t.up,far=Math.hypot(x,z)>(low?110:260); // fine metalwork is too small to see from there
       this.near=Math.max(this.near,(1-smooth(4,60,Math.hypot(x-2,z)))*Math.min(1,t.speed/12));

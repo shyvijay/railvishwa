@@ -57,3 +57,8 @@ export function tileTexture(scene:Scene,[r,g,b]=[158,84,60]){
  const S=64,px=new Uint8Array(S*S*4);for(let y=0;y<S;y++)for(let x=0;x<S;x++){const w=.5+.5*Math.cos(x/S*Math.PI*8),row=(y%16)/16,k=.55+.35*w+.2*row+.12*noise(x/9,y/9,91,0);px.set([r*k,g*k,b*k,255].map(c=>clamp(Math.round(c),0,255)),(y*S+x)*4);}
  return texture(scene,'roof tiles',px,S,S);
 }
+/** Rough-hewn blocks in staggered rows, as on the old ghat portals. */
+export function masonryTexture(scene:Scene){
+ const S=256,px=new Uint8Array(S*S*4),row=32,wide=64;for(let y=0;y<S;y++)for(let x=0;x<S;x++){const j=Math.floor(y/row),sx=(x+(j%2)*wide/2)%S,i=Math.floor(sx/wide),u=sx%wide,v=y%row,edge=Math.min(u,wide-u,v,row-v),tone=.80+.34*(Math.abs(Math.sin(i*12.9898+j*78.233)*43758.5453)%1),k=(edge<2?.55:edge<4?.85:1)*tone*(.82+.36*noise(x/7,y/7,17,0))*(v<6?.94:1);px.set([128*k,117*k,103*k,255].map(c=>clamp(Math.round(c),0,255)),(y*S+x)*4);}
+ return texture(scene,'masonry',px,S,S);
+}

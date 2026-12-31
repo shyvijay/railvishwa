@@ -2,22 +2,23 @@ import {Mesh,MeshBuilder,VertexData,type Scene,type TransformNode,type Material}
 import {poseAtMeters,totalGeometryM} from '../railway/geography';
 import {OVERRUN} from './land';
 import {SECOND_TRACK,extraPairs,pairOffset,lastTrack} from './corridor';
+import {tunnelAt,bridgeAt} from '../railway/structures';
 import {fill,type Spot} from './plants';
 const CHUNK=120;
 /** Sweeps a cross-section (pairs of [sideways, height]) along the line. */
 export function sweep(from:number,to:number,step:number,shape:[number,number][]|((m:number)=>[number,number][]),origin:{x:number;y:number;z:number},uvScale=.5,closed=false,sag?:(m:number)=>number){
- const cut=(m:number)=>typeof shape==='function'?shape(m):shape,first=cut(from),n=Math.max(1,Math.round((to-from)/step)),pos:number[]=[],nor:number[]=[],uv:number[]=[],idx:number[]=[],pairs=first.length-(closed?0:1);
+ const cut=(m:number)=>typeof shape==='function'?shape(m):shape,first=cut(from),n=Math.max(1,Math.round((to-from)/step)),pos:number[]=[],nor:number[]=[],uv:number[]=[],idx:number[]=[],pairs=first.length-(closed?0:1),start=((from*uvScale)%1+1)%1; // whole repeats are dropped, so the pattern never jumps inside a piece
  for(let i=0;i<=n;i++){const m=from+(to-from)*i/n,profile=cut(m),p=poseAtMeters(m),c=Math.cos(p.heading),s=Math.sin(p.heading),drop=sag?.(m)??0;let along=0;
   for(let k=0;k<pairs;k++){const a=profile[k],b=profile[(k+1)%profile.length],dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy)||1;
-   for(const [q,v] of [[a,along],[b,along+l]] as const){pos.push(p.x-origin.x+c*q[0],p.y-origin.y+q[1]+drop,p.z-origin.z-s*q[0]);nor.push(-dy/l*c,dx/l,dy/l*s);uv.push(v*uvScale,m*uvScale%1024);}along+=l;}
+   for(const [q,v] of [[a,along],[b,along+l]] as const){pos.push(p.x-origin.x+c*q[0],p.y-origin.y+q[1]+drop,p.z-origin.z-s*q[0]);nor.push(-dy/l*c,dx/l,dy/l*s);uv.push(v*uvScale,(m-from)*uvScale+start);}along+=l;}
  }
  const w=pairs*2;for(let i=0;i<n;i++)for(let k=0;k<w;k+=2){const a=i*w+k,b=a+w;idx.push(a,a+1,b,a+1,b+1,b);}
  const d=new VertexData();d.positions=pos;d.normals=nor;d.uvs=uv;d.indices=idx;return d;
 }
-export function createTrack(scene:Scene,root:TransformNode,mats:{ballast:Material;rail:Material;concrete:Material;pole:Material;wire:Material},low:boolean){
+export function createTrack(scene:Scene,root:TransformNode,mats:{sleeper:Material;ballast:Material;rail:Material;concrete:Material;pole:Material;wire:Material},low:boolean){
  const count=low?9:14,behind=low?2:4;
  const part=(name:string,m:Material)=>{const x=new Mesh(name,scene);x.parent=root;x.material=m;x.isPickable=false;x.receiveShadows=true;return x;};
- const tie=MeshBuilder.CreateBox('sleeper',{width:2.7,height:.2,depth:.25},scene);tie.material=mats.concrete;tie.setEnabled(false);
+ const tie=MeshBuilder.CreateBox('sleeper',{width:2.7,height:.2,depth:.25},scene);tie.material=mats.sleeper;tie.setEnabled(false);
  const mast=Mesh.MergeMeshes([
   ...[-.11,.11].map(z=>{const b=MeshBuilder.CreateBox('m',{width:.20,height:8.1,depth:.03},scene);b.position.set(0,3.6,z);return b;}),(()=>{const b=MeshBuilder.CreateBox('m',{width:.03,height:8.1,depth:.2},scene);b.position.y=3.6;return b;})(),
   (()=>{const b=MeshBuilder.CreateBox('m',{width:.7,height:.7,depth:.7},scene);b.position.y=-.45;return b;})(),
@@ -35,12 +36,12 @@ export function createTrack(scene:Scene,root:TransformNode,mats:{ballast:Materia
  function build(c:typeof chunks[number],index:number,place:(m:TransformNode,x:number,z:number,y?:number)=>void){
   c.index=index;const from=index*CHUNK,to=Math.min(totalGeometryM+OVERRUN,from+CHUNK),all=[c.bed,c.rails,c.wires,c.ties,c.masts,c.posts,c.beams,c.hangers];if(from<-OVERRUN||to<=from){all.forEach(m=>m.setEnabled(false));return;}all.forEach(m=>m.setEnabled(true));
   const o=poseAtMeters(from+CHUNK/2),extra=extraPairs(from,to),tracks:((m:number)=>number)[]=[()=>0,()=>SECOND_TRACK,...extra.flatMap(k=>[(m:number)=>pairOffset(k,m),(m:number)=>pairOffset(k,m)+SECOND_TRACK])];
-  sweep(from,to,low?6:4,m=>{const e=lastTrack(m);return [[-4.4,-.85],[-2.15,.10],[-1.5,.17],[e+1.5,.17],[e+2.15,.10],[e+4.4,-.85]];},o,.5).applyToMesh(c.bed,true);
+  sweep(from,to,low?6:4,m=>{const e=lastTrack(m),w=bridgeAt(m,4)||tunnelAt(m,2)?3.4:4.4,y=w<4?-.42:-.85;return [[-w,y],[-2.15,.10],[-1.5,.17],[e+1.5,.17],[e+2.15,.10],[e+w,y]];},o,.5).applyToMesh(c.bed,true);
   const rails=tracks.flatMap(t=>[-.838,.838].map(g=>sweep(from,to,low?5:3,m=>railProfile(t(m)+g),o,1)));rails.slice(1).reduce((a,b)=>a.merge(b),rails[0]).applyToMesh(c.rails,true);
   const box=(x:number,y:number,r:number):[number,number][]=>[[x-r,y-r],[x-r,y+r],[x+r,y+r],[x+r,y-r]],span=(m:number)=>{const u=((m-from)%60)/30-1;return (u*u-1)*.95;};
   const wires=tracks.flatMap(t=>[sweep(from,to,10,m=>box(t(m),5.5,.011),o,1,true),sweep(from,to,5,m=>box(t(m),6.75,.012),o,1,true,span)]);wires.slice(1).reduce((a,b)=>a.merge(b),wires[0]).applyToMesh(c.wires,true);
   const at=(m:number,side:number,y:number,turn=0):Spot=>{const p=poseAtMeters(m);return {x:p.x-o.x+Math.cos(p.heading)*side,y:p.y-o.y+y,z:p.z-o.z-Math.sin(p.heading)*side,s:1,a:p.heading+turn};};
-  const ties:Spot[]=[],masts:Spot[]=[];for(let m=from+.3;m<to;m+=.6)for(const t of tracks)ties.push({...at(m,t(m),.12),r:.92,g:.9,b:.86});const posts:Spot[]=[],beams:Spot[]=[],hangers:Spot[]=[];for(let m=from;m<to;m+=60){const e=lastTrack(m);if(e<SECOND_TRACK+4){masts.push(at(m,-3.1,0),at(m,SECOND_TRACK+3.1,0,Math.PI));continue;}
+  const ties:Spot[]=[],masts:Spot[]=[];for(let m=from+.3;m<to;m+=.6)for(const t of tracks)ties.push({...at(m,t(m),.12),r:.92,g:.9,b:.86});const posts:Spot[]=[],beams:Spot[]=[],hangers:Spot[]=[];for(let m=from;m<to;m+=60){if(tunnelAt(m,3))continue;const e=lastTrack(m);if(e<SECOND_TRACK+4){masts.push(at(m,-3.1,0),at(m,SECOND_TRACK+3.1,0,Math.PI));continue;}
    posts.push(at(m,-3.1,0),at(m,e+3.1,0));beams.push({...at(m,e/2,7.45),w:e+6.4});for(const t of tracks)hangers.push(at(m,t(m),0));}
   fill(c.ties,ties);fill(c.masts,masts);fill(c.posts,posts);fill(c.beams,beams);fill(c.hangers,hangers);all.forEach(m=>place(m,o.x,o.z,o.y));
  }

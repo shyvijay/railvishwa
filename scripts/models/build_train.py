@@ -3,7 +3,7 @@
 Blender axes: x across, y forward, z up, metres; the rail head is at z = RAIL.
 Writes public/models/train.glb.gz with one mesh per vehicle and material. Colours and reflections
 are set in src/engine/train/model.ts; vertex colours carry baked ambient shade.
-An original model in the spirit of an Indian WAP-7 and LHB coach, not a survey of either."""
+An original model in the spirit of an Indian WAP-4 and LHB coach, not a survey of either."""
 import bpy, bmesh, math, sys, gzip, os, random
 from mathutils import Vector, Matrix
 from mathutils.bvhtree import BVHTree
@@ -11,8 +11,9 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 RAIL = .045
 MATS = ['blue', 'cream', 'roof', 'rubber', 'glass', 'steel', 'under', 'lamp', 'tail', 'copper', 'decal', 'red',
         'panel', 'trim', 'cloth', 'cover', 'floor', 'light', 'black', 'chrome', 'dials', 'screen', 'green', 'amber', 'bag', 'clear',
-        'skin', 'hair', 'top', 'bottom']
+        'skin', 'hair', 'top', 'bottom', 'livery', 'sand', 'grey', 'louvre']
 random.seed(12124)
+LIGHT = False      # trains seen only in passing are built from the same parts with far fewer facets
 
 class Part:
     def __init__(s): s.bm = bmesh.new(); s.uv = s.bm.loops.layers.uv.new('UVMap')
@@ -29,14 +30,15 @@ class Part:
         other.free()
     def box(s, mat, size, at, bevel=.0, rot=None, seg=1):
         b = bmesh.new(); bmesh.ops.create_cube(b, size=1); b.transform(Matrix.Diagonal((*size, 1)))
-        if bevel: bmesh.ops.bevel(b, geom=b.edges[:], offset=min(bevel, min(size) * .45), segments=seg, affect='EDGES', profile=.5)
+        if bevel and not LIGHT: bmesh.ops.bevel(b, geom=b.edges[:], offset=min(bevel, min(size) * .45), segments=seg, affect='EDGES', profile=.5)
         s.add(b, Matrix.Translation(at) @ (rot.to_4x4() if rot else Matrix()), mat)
     def rod(s, mat, a, b, r, n=6):
-        a, b = Vector(a), Vector(b); d = b - a; c = bmesh.new()
+        a, b = Vector(a), Vector(b); d = b - a; c = bmesh.new(); n = 3 if LIGHT else n
         bmesh.ops.create_cone(c, cap_ends=True, segments=n, radius1=r, radius2=r, depth=d.length)
         s.add(c, Matrix.Translation((a + b) / 2) @ d.to_track_quat('Z', 'Y').to_matrix().to_4x4(), mat)
     def lathe(s, mat, profile, at, axis='X', n=20):
         """profile: (radius, along) pairs."""
+        if LIGHT: n = max(6, n // 2)
         c = bmesh.new(); rings = [[c.verts.new((r * math.cos(2 * math.pi * k / n), r * math.sin(2 * math.pi * k / n), h)) for k in range(n)] for r, h in profile]
         for p, q in zip(rings, rings[1:]):
             for k in range(n): c.faces.new((p[k], p[(k + 1) % n], q[(k + 1) % n], q[k]))
@@ -49,6 +51,7 @@ class Part:
         bmesh.ops.translate(c, vec=(0, 0, thick), verts=[v for v in r['geom'] if isinstance(v, bmesh.types.BMVert)]); bmesh.ops.recalc_face_normals(c, faces=c.faces); s.add(c, matrix, mat)
     def window(s, w, h, matrix, r=.09, frame=.045, mat='glass', ring='rubber', proud=.012, seg=4):
         """Rubber surround with a glazed panel set slightly back inside it. Local z points outwards."""
+        if LIGHT: seg = 1
         out, inn = rounded(w, h, r, seg), rounded(w - 2 * frame, h - 2 * frame, max(.01, r - frame), seg); c = bmesh.new(); n = len(out)
         def loop(pts, z): return [c.verts.new((x, y, z)) for x, y in pts]
         a, b, d, e = loop(out, -.01), loop(out, proud), loop(inn, proud), loop(inn, proud - .010)
@@ -71,6 +74,7 @@ def frame_at(origin, normal, up=(0, 0, 1)):
 def side(sx, x, y, z): return frame_at((sx * x, y, z), (sx, 0, 0))
 
 def spring(p, at, r, h, turns=5):
+    if LIGHT: return p.box('under', (r * 1.8, r * 1.8, h), (at[0], at[1], at[2] + h / 2))
     n = turns * 7; pts = [Vector((at[0] + r * math.cos(k / 7 * 2 * math.pi), at[1] + r * math.sin(k / 7 * 2 * math.pi), at[2] + h * k / n)) for k in range(n + 1)]
     c = bmesh.new(); rings = []
     for k, q in enumerate(pts):
@@ -104,35 +108,37 @@ def bogie(p, y0, axles, dia, beam):
     for y in (-a * .5, a * .5): p.box('under', (2.05, .22, .24), (0, y0 + y, z + .20), .03)
     p.box('under', (1.9, .5, .16), (0, y0, z + .38), .03)
 
-def sweep_body(p, profile, bands, length, stations):
+def sweep_body(p, profile, bands, length, stations, cap='blue'):
     """profile runs from the left sill over the roof to the right sill."""
     c = bmesh.new(); grid = [[c.verts.new((x, y, z)) for x, z in profile] for y in stations]
     for a, b in zip(grid, grid[1:]):
         for k in range(len(profile) - 1): c.faces.new((a[k], a[k + 1], b[k + 1], b[k])).material_index = MATS.index(bands[k])
-    for g in (grid[0], grid[-1]): c.faces.new(g).material_index = MATS.index('blue')
+    for g in (grid[0], grid[-1]): c.faces.new(g).material_index = MATS.index(cap)
     c.faces.new([v for g in ([grid[k][0] for k in range(len(grid))], [grid[k][-1] for k in range(len(grid) - 1, -1, -1)]) for v in g]).material_index = MATS.index('under')
     bmesh.ops.recalc_face_normals(c, faces=c.faces); p.add(c)
 
 def coach():
-    p = Part(); H = 11.55; half = [(1.50, .80, 'blue'), (1.60, .98, 'blue'), (1.62, 1.18, 'blue'), (1.62, 1.66, 'cream'), (1.62, 1.72, 'blue'), (1.62, 1.86, 'cream'), (1.62, 3.02, 'blue'), (1.60, 3.12, 'cream'), (1.585, 3.19, 'roof'), (1.50, 3.38, 'roof'), (1.32, 3.55, 'roof'), (1.02, 3.69, 'roof'), (.62, 3.78, 'roof'), (.2, 3.82, 'roof')]
+    p = Part(); H = 11.55; half = [(1.50, .80, 'grey'), (1.60, .98, 'grey'), (1.62, 1.18, 'grey'), (1.62, 1.74, 'livery'), (1.62, 3.02, 'livery'), (1.60, 3.14, 'roof'), (1.585, 3.19, 'roof'), (1.50, 3.38, 'roof'), (1.32, 3.55, 'roof'), (1.02, 3.69, 'roof'), (.62, 3.78, 'roof'), (.2, 3.82, 'roof')]
     prof = [(-x, z) for x, z, _ in half] + [(x, z) for x, z, _ in half[::-1]]; left = [m for *_, m in half]; bands = left + left[:-1][::-1]
-    sweep_body(p, prof, bands, 2 * H, [-H + 2 * H * k / 22 for k in range(23)])
-    for x in (-1.1, -.75, -.38, 0, .38, .75, 1.1):                       # roof ribs
-        z = 3.825 - .118 * abs(x) ** 2 + .0; p.box('roof', (.035, 2 * H - 3.6, .03), (x, 0, z), .008)
+    sweep_body(p, prof, bands, 2 * H, [-H + 2 * H * k / 22 for k in range(23)], 'grey')
+    for x in (-1.12, -.84, -.56, -.28, 0, .28, .56, .84, 1.12):                       # roof ribs
+        z = 3.825 - .118 * abs(x) ** 2 + .0; p.box('roof', (.07, 2 * H - 3.6, .022), (x, 0, z), .010)
     for s in (-1, 1):
         for k in range(8):                                               # eight wide sealed windows
-            p.window(1.72, .94, side(s, 1.622, (k - 3.5) * 2.28, 2.45), .11, .05)
+            p.window(1.72, .94, side(s, 1.622, (k - 3.5) * 2.28, 2.45), .13, .055, ring='cream')
         for e in (-1, 1):
-            y = e * 10.45; m = side(s, 1.622, y, 0)
+            y = e * 9.72
+            # the grey wedge at each end, with a small window over it
+            w = [(H - 1.22, 1.735), (H - .01, 1.735), (H - .01, 3.02), (H - .16, 3.02)]; p.plate('grey', [(s * e * a, b) for a, b in w], .007, side(s, 1.619, 0, 0) @ Matrix.Diagonal((1, 1, 1, 1)))
+            p.window(.50, .74, side(s, 1.627, e * 10.72, 2.50), .09, .05, ring='cream'); p.decal(.62, .155, side(s, 1.632, e * 10.95, 1.92), .5, .25, .75, .5)
             for a, b, w, h in ((-.44, 1.98, .035, 2.05), (.44, 1.98, .035, 2.05)): p.box('rubber', (.02, w, h), (s * 1.622, y + a, b), .004)
             p.box('rubber', (.02, .915, .035), (s * 1.622, y, 3.0), .004); p.window(.46, .72, side(s, 1.624, y, 2.5), .09, .04)
-            p.window(.40, .52, side(s, 1.622, e * 9.62, 2.62), .07, .04)
             for a in (-.54, .54): p.rod('steel', (s * 1.69, y + a, 1.45), (s * 1.69, y + a, 2.35), .017); [p.rod('steel', (s * 1.6, y + a, z), (s * 1.69, y + a, z), .017) for z in (1.45, 2.35)]
             p.rod('steel', (s * 1.66, y + .30, 1.80), (s * 1.66, y + .30, 2.02), .014)
             for k in range(3): p.box('steel', (.24, .72, .03), (s * (1.50 - k * .02), y, .74 - k * .2), .006)
             for a in (-.36, .36): p.rod('under', (s * 1.46, y + a, .80), (s * 1.44, y + a, .33), .018)
-        p.decal(4.9, .42, side(s, 1.632, 0, 1.42), 0, .75, .75, 1)          # name on the waist
-        p.decal(2.0, .26, side(s, 1.632, 7.2, 1.42), 0, .5, .5, .75); p.decal(.9, .26, side(s, 1.632, -8.4, 1.42), .5, .5, .75, .75)
+        p.decal(4.4, .377, side(s, 1.632, 0, 1.45), 0, .75, .75, 1)          # name on the waist
+        p.decal(2.0, .25, side(s, 1.632, 6.4, 1.45), 0, .5, .5, .75); p.decal(1.4, .35, side(s, 1.632, -6.4, 1.45), .5, 0, .75, .25)
         p.box('under', (.10, 2 * H - .3, .20), (s * 1.44, 0, .80), .02)
         for y, w in ((-3.1, 1.7), (-.9, 1.5), (1.2, 1.2), (3.2, 2.0)):       # battery and electrical boxes
             p.box('under', (.62, w, .56), (s * 1.10, y, .50), .04); [p.box('steel', (.02, .05, .10), (s * 1.418, y + d * w * .3, .55), .004) for d in (-1, 1)]
@@ -152,7 +158,7 @@ def coach():
 
 def loco():
     p = Part(); L = 9.95
-    rows = [(1.42, 0, .80, 'blue'), (1.52, .02, .92, 'blue'), (1.55, .03, 1.25, 'blue'), (1.55, .03, 1.72, 'cream'), (1.55, .04, 1.80, 'blue'), (1.55, .06, 1.92, 'cream'), (1.55, .16, 2.25, 'cream'), (1.545, .52, 3.12, 'blue'), (1.51, .60, 3.30, 'blue'), (1.42, .70, 3.44, 'roof'), (1.24, .84, 3.55, 'roof'), (1.02, 1.0, 3.60, 'roof')]
+    rows = [(1.50, .02, .80, 'grey'), (1.55, .02, .90, 'grey'), (1.55, .02, 1.18, 'livery'), (1.55, .03, 1.48, 'sand'), (1.55, .05, 1.76, 'livery'), (1.55, .16, 2.25, 'livery'), (1.545, .52, 3.12, 'livery'), (1.51, .60, 3.28, 'roof'), (1.42, .70, 3.44, 'roof'), (1.24, .84, 3.55, 'roof'), (1.02, 1.0, 3.60, 'roof')]
     c = bmesh.new(); rings = []
     for w, back, z, _ in rows:
         l = L - back; r = .30 if z < 3.2 else .24; pts = []
@@ -170,28 +176,42 @@ def loco():
     for e in (-1, 1):
         face = lambda x, z: (x, e * (L - (.16 + (z - 2.25) * .4138) + .10 * (1 - (x / 1.3) ** 2) + .004), z); nrm = (0, e * slope.y, slope.z)
         for x in (-.64, .64):
-            yaw = Matrix.Rotation(-e * x * .125, 3, 'Z'); p.window(1.12, .78, frame_at(face(x, 2.70), yaw @ Vector(nrm)), .10, .05)
-            a = Vector(face(x * .75, 2.28)) + Vector((0, e * .05, .02)); b = Vector(face(x * 1.05, 2.92)) + Vector((0, e * .05, .02)); p.rod('rubber', a, b, .011, 4); p.rod('rubber', b - Vector((0, 0, .32)) + Vector((-.02, e * .14, 0)), b + Vector((.0, 0, .02)), .015, 4)
-        y = e * (L + .055)
-        p.box('steel', (.82, .10, .34), (0, y, 1.52), .05, seg=2)
-        for x in (-.2, .2): p.lathe('lamp', [(.135, 0), (.135, .02), (.09, .045)] if e > 0 else [(.09, -.045), (.135, -.02), (.135, 0)], (x, y + e * .048, 1.52), 'Y', 18)
-        for x in (-1.02, 1.02):
-            p.box('steel', (.36, .07, .20), (x, e * (L - .02), 1.52), .04, seg=2)
-            for d, m in ((-.08, 'lamp'), (.08, 'tail')): p.lathe(m, [(.06, 0), (.06, .02), (.03, .03)] if e > 0 else [(.03, -.03), (.06, -.02), (.06, 0)], (x + d * (1 if x > 0 else -1), e * (L + .015), 1.52), 'Y', 12)
-            p.lathe('steel', [(.10, 0), (.10, .34), (.23, .36), (.235, .40), (.18, .425)] if e > 0 else [(.18, -.425), (.235, -.40), (.23, -.36), (.10, -.34), (.10, 0)], (x * .96, e * L, .98), 'Y', 18)
-            p.rod('steel', (x * .95, e * (L + .09), 1.72), (x * .38, e * (L + .19), 1.72), .015)
-        p.lathe('rubber', [(.36, 0), (.36, .03)] if e > 0 else [(.36, -.03), (.36, 0)], (0, e * (L + .10), 2.03), 'Y', 28); 
-        c = bmesh.new(); uv = c.loops.layers.uv.new('UVMap'); ring = [(math.cos(t * math.pi / 14), math.sin(t * math.pi / 14)) for t in range(28)]; f = c.faces.new([c.verts.new((.34 * a, .34 * b, 0)) for a, b in ring])
+            yaw = Matrix.Rotation(-e * x * .125, 3, 'Z'); m = frame_at(face(x, 2.70), yaw @ Vector(nrm)); p.window(1.18, .82, m, .13, .055, ring='steel', proud=.03)
+            for k in range(0 if LIGHT else 13): d = -.48 + k * .08; p.rod('rubber', m @ Vector((d, -.36, .062)), m @ Vector((d, .36, .062)), .0085, 4)   # stone guard
+            for d in (-.30, 0, .30): p.rod('rubber', m @ Vector((-.56, d, .070)), m @ Vector((.56, d, .070)), .012, 4)
+            for d in (-.56, .56): p.rod('rubber', m @ Vector((d, -.33, .070)), m @ Vector((d, .33, .070)), .013, 5); [p.rod('steel', m @ Vector((d, g, .0)), m @ Vector((d * 1.06, g, .075)), .014, 5) for g in (-.30, .30)]
+        # red visor and cheeks that shade the windscreens
+        at = Vector(face(0, 3.14)); p.box('livery', (2.62, .20, .045), at + Vector((0, e * .02, .03)), .015)
+        for x in (-1.32, 1.32): a, b = Vector(face(x, 2.36)), Vector(face(x, 3.15)); p.box('livery', (.05, .12, (b - a).length), (a + b) / 2 - Vector((0, 0, 0)), .012, (b - a).to_track_quat('Z', 'Y').to_matrix())
+        p.box('louvre', (1.9, .02, .022), (0, e * (L + .012), 2.02), .004)
+        # roof headlight with its housing, horns on one side and a blower on the other
+        y = e * (L - .92); p.box('roof', (.66, .62, .36), (0, y, 3.72), .09, seg=3); p.box('steel', (.60, .05, .29), (0, y + e * .31, 3.73), .10, seg=3)
+        for x in (-.135, .135):
+            q = [(.125, 0), (.125, .025), (.105, .03)]; p.lathe('steel', q if e > 0 else [(r, -h) for r, h in q[::-1]], (x, y + e * .33, 3.73), 'Y', 18); q = [(.104, .02), (.10, .036), (.05, .05)]; p.lathe('lamp', q if e > 0 else [(r, -h) for r, h in q[::-1]], (x, y + e * .33, 3.73), 'Y', 18)
+        for k, x in enumerate((.50, .66, .82)):
+            q = [(.03, -.26), (.035, .06), (.05, .14), (.095, .24)]; p.lathe('steel', q if e > 0 else [(r, -h) for r, h in q[::-1]], (e * x, y + e * (.12 - k * .10), 3.72 - k * .02), 'Y', 12); p.box('steel', (.05, .12, .14), (e * x, y - e * k * .10, 3.62 - k * .02), .01)
+        p.lathe('roof', [(.10, 0), (.13, .02), (.13, .22), (.06, .27)], (-e * .62, y, 3.52), 'Z', 14); p.lathe('rubber', [(.09, -.10), (.11, .06)] if e > 0 else [(.11, -.06), (.09, .10)], (-e * .62, y + e * .14, 3.68), 'Y', 12)
+        # white and red marker lamps one above the other
+        for x in (-.92, .92):
+            p.box('rubber', (.20, .06, .38), (x, e * (L + .045), 1.66), .05, seg=2); p.box('steel', (.17, .05, .34), (x, e * (L + .06), 1.66), .05, seg=2)
+            for d, m in ((.08, 'lamp'), (-.08, 'tail')): q = [(.062, 0), (.062, .02), (.03, .035)]; p.lathe(m, q if e > 0 else [(r, -h) for r, h in q[::-1]], (x, e * (L + .085), 1.66 + d), 'Y', 14)
+        # brake pipes: red cocks high on the nose with hoses looping down
+        for x in (-.46, .46):
+            u = lambda dx, dy, z: (x + dx * (1 if x > 0 else -1), e * (L + .09 + dy), z); w = -1 if x > 0 else 1
+            p.box('red', (.10, .09, .09), u(0, .02, 1.98), .02); p.rod('red', u(-.12, .05, 2.02), u(.10, .05, 2.02), .018, 6); p.lathe('steel', [(.035, -.03), (.035, .03)], u(0, .06, 1.98), 'Y', 8)
+            line = [u(0, .07, 1.96), u(.06, .11, 1.86), u(.13, .12, 1.68), u(.16, .12, 1.48), u(.13, .13, 1.34), u(.05, .14, 1.29), u(-.02, .13, 1.34)]; [p.rod('rubber', a, b, .024, 7) for a, b in zip(line, line[1:])]
+        c = bmesh.new(); uv = c.loops.layers.uv.new('UVMap'); ring = [(math.cos(t * math.pi / 14), math.sin(t * math.pi / 14)) for t in range(28)]; f = c.faces.new([c.verts.new((.215 * a, .215 * b, 0)) for a, b in ring])
         for l, (a, b) in zip(f.loops, ring): l[uv].uv = (.875 + .124 * a, .5 + .496 * b)
-        p.add(c, frame_at((0, e * (L + .135), 2.03), (0, e, 0)), 'decal')
-        p.box('under', (2.7, .16, .34), (0, e * (L - .04), .86), .03); p.box('red', (2.7, .02, .16), (0, e * (L + .045), .98), .004)
-        # ploughshare guard, coupler, hoses, steps
-        for s in (-1, 1): p.plate('under', [(0, .55), (1.32, .55), (1.32, .22), (0, .13)], .035, Matrix(((s, 0, 0, 0), (-e * .22, 0, e, e * (L + .22)), (0, 1, 0, 0), (0, 0, 0, 1))))
-        for x in (-.9, 0, .9): p.rod('under', (x, e * (L + .12), .5), (x, e * (L - .25), .85), .035)
+        q = [(.225, 0), (.225, .03)]; p.lathe('steel', q if e > 0 else [(r, -h) for r, h in q[::-1]], (0, e * (L + .05), 1.80), 'Y', 28); p.add(c, frame_at((0, e * (L + .085), 1.80), (0, e, 0)), 'decal')
+        # black apron, buffers, cattle guard
+        p.box('under', (2.86, .26, .60), (0, e * (L - .01), .87), .07, seg=2); p.box('under', (2.5, .16, .10), (0, e * (L + .03), .52), .02)
+        for x in (-1.0, 1.0): q = [(.15, 0), (.15, .10), (.10, .12), (.10, .34), (.24, .36), (.245, .40), (.19, .43)]; p.lathe('under', q if e > 0 else [(r, -h) for r, h in q[::-1]], (x, e * (L + .10), .98), 'Y', 20)
+        for k in range(17): x = -1.28 + k * .16; p.rod('under', (x, e * (L + .06), .60), (x, e * (L + .24 - .10 * abs(x)), .17), .016, 5)
+        for z, g in ((.17, .24), (.38, .15)): [p.rod('under', (x, e * (L + g - .10 * abs(x)), z), (x + .32, e * (L + g - .10 * abs(x + .32)), z), .022, 5) for x in (-1.28, -.96, -.64, -.32, 0, .32, .64, .96)]
         p.box('under', (.30, .5, .28), (0, e * (L + .20), .86), .04); p.box('steel', (.26, .26, .36), (0, e * (L + .46), .86), .06)
         for x in (-.52, -.38, .38, .52): p.rod('rubber', (x, e * (L + .06), .90), (x * 1.05, e * (L + .20), .58), .024); p.rod('rubber', (x * 1.05, e * (L + .20), .58), (x * .9, e * (L + .10), .42), .024)
         for s in (-1, 1):
-            yd = e * 8.05; p.window(.62, .66, side(s, 1.552, e * 8.88, 2.62), .08, .045)
+            yd = e * 8.05; p.window(.62, .66, side(s, 1.552, e * 8.88, 2.62), .08, .045, ring='cream')
             for a in (-.38, .38): p.box('rubber', (.02, .03, 2.12), (s * 1.552, yd + a, 2.02), .004)
             for z in (.97, 3.07): p.box('rubber', (.02, .78, .03), (s * 1.552, yd, z), .004)
             p.window(.44, .62, side(s, 1.553, yd, 2.62), .08, .04); p.rod('steel', (s * 1.59, yd + .26, 1.92), (s * 1.59, yd + .26, 2.1), .014)
@@ -200,13 +220,14 @@ def loco():
             for a in (-.28, .28): p.rod('under', (s * 1.46, yd + a, .8), (s * 1.44, yd + a, .32), .018)
             p.rod('rubber', (s * 1.55, e * 9.32, 2.30), (s * 1.74, e * 9.36, 2.30), .012); p.box('rubber', (.17, .05, .30), (s * 1.78, e * 9.36, 2.42), .02)
     for s in (-1, 1):                                                   # machine-room louvres and portholes
-        for k in range(7):
-            y = (k - 3) * 1.92; p.box('rubber', (.03, 1.62, .66), (s * 1.545, y, 2.74), .01)
-            for q in range(9): p.box('cream', (.05, 1.56, .022), (s * 1.56, y, 2.46 + q * .07), rot=Matrix.Rotation(s * .6, 3, 'Y'))
-            for a in (-.82, .82): p.box('steel', (.045, .035, .72), (s * 1.56, y + a, 2.74), .006)
-            for z in (2.395, 3.085): p.box('steel', (.045, 1.67, .035), (s * 1.56, y, z), .006)
-        for y in (-5.76, -1.92, 1.92, 5.76): p.window(.42, .42, side(s, 1.553, y, 2.10), .205, .04)
-        p.decal(5.6, .48, side(s, 1.562, 0, 1.44), 0, .75, .75, 1); p.decal(.95, .28, side(s, 1.562, 6.4, 1.44), .5, .5, .75, .75); p.decal(.95, .28, side(s, 1.562, -6.4, 1.44), 0, .25, .25, .5)
+        for k in range(10):                                              # recessed filter panels, a darker red
+            y = (k - 4.5) * 1.30; p.box('louvre', (.02, .86, .92), (s * 1.548, y, 2.28), .008)
+            for q in range(0 if LIGHT else 8): p.box('louvre', (.035, .80, .03), (s * 1.558, y, 1.90 + q * .108), rot=Matrix.Rotation(s * .6, 3, 'Y'))
+            for a in (-.45, .45): p.box('livery', (.045, .05, 1.0), (s * 1.556, y + a, 2.28), .008)
+            for z in (1.80, 2.76): p.box('livery', (.045, .90, .05), (s * 1.556, y, z), .008)
+        for k in range(6): p.window(.62, .25, side(s, 1.547, (k - 2.5) * 2.4, 2.98), .07, .04, ring='cream')
+        p.box('roof', (.05, 2 * L - 2.0, .05), (s * 1.535, 0, 3.26), .012)
+        p.decal(3.5, .30, side(s, 1.562, 0, 1.33), 0, .75, .75, 1); [p.decal(1.0, .25, side(s, 1.562, y, 1.62), .25, .25, .5, .5) for y in (-5.6, 5.6)]
         p.box('under', (.12, 2 * L - 1.4, .16), (s * 1.42, 0, .80), .02); p.rod('under', (s * 1.25, -4.6, .70), (s * 1.25, 4.6, .70), .04, 8)
         for y in (-3.0, 3.0): p.lathe('under', [(.10, -.62), (.20, -.58), (.20, .58), (.10, .62)], (s * 1.12, y * 1.02, .50), 'Y', 14)
     p.box('under', (2.55, 3.4, .60), (0, 0, .50), .08, seg=2); p.box('under', (2.3, 2 * L - 1.2, .14), (0, 0, .84), .02)
@@ -216,7 +237,7 @@ def loco():
     top = 3.60
     for y, w in ((-1.9, 2.3), (1.0, 2.6)):
         p.box('roof', (1.7, w, .18), (0, y, top + .08), .05)
-        for k in range(int(w / .16)): p.box('rubber', (1.3, .045, .012), (0, y - w / 2 + .14 + k * .16, top + .176))
+        for k in range(0 if LIGHT else int(w / .16)): p.box('rubber', (1.3, .045, .012), (0, y - w / 2 + .14 + k * .16, top + .176))
     def insulator(x, y, z, h):
         q = [(.045, 0)]
         for k in range(4): q += [(.05, h * (k + .15) / 4), (.095, h * (k + .4) / 4), (.05, h * (k + .75) / 4)]
@@ -224,8 +245,6 @@ def loco():
     for e, up in ((-1, True), (1, False)): panto(p, e * 5.9, top, up, insulator, e)
     for y in (-3.4, -.4, 2.6, 4.2): insulator(-1.0 + .0, y, top - .03, .26)
     p.rod('copper', (-1.0, -4.7, top + .25), (-1.0, 4.7, top + .25), .022, 6); p.box('steel', (.5, .9, .3), (.62, 3.25, top + .13), .05); insulator(.62, 3.25, top + .26, .3); p.rod('copper', (.62, 3.25, top + .56), (-1.0, 3.25, top + .25), .018)
-    for e in (-1, 1):
-        for x in (-.32, .32): p.lathe('steel', [(.03, -.18), (.035, .08), (.085, .22)] if e > 0 else [(.085, -.22), (.035, -.08), (.03, .18)], (x, e * 8.35, top + .10), 'Y', 10)
     return p
 def panto(p, y, top, up, insulator, e):
     """Single-arm pantograph; the wire is 5.18 above the datum."""
@@ -557,6 +576,44 @@ def walkbody():
 def walkleg(): p = Part(); leg(p, 0, 0); return p
 def walkarm(): p = Part(); arm(p, 'short', ((0, 0, 1.385), (0, -.02, 1.12), (0, .09, .90)), 1); return p
 
+def light(make):
+    def build():
+        global LIGHT
+        LIGHT = True
+        try: return make()
+        finally: LIGHT = False
+    return build
+def icf():
+    """Blue coach of the older kind, with barred open windows."""
+    p = Part(); H = 10.65
+    half = [(1.52, .82, 'blue'), (1.62, 1.0, 'blue'), (1.62, 1.86, 'cream'), (1.62, 2.86, 'blue'), (1.61, 3.10, 'roof'), (1.50, 3.34, 'roof'), (1.18, 3.60, 'roof'), (.62, 3.77, 'roof'), (0, 3.82, 'roof')]
+    prof = [(-x, z) for x, z, _ in half] + [(x, z) for x, z, _ in half[-2::-1]]; left = [m for *_, m in half[:-1]]; sweep_body(p, prof, left + left[::-1], 0, [-H + 2 * H * k / 8 for k in range(9)])
+    for s in (-1, 1):
+        for k in range(12):
+            y = (k - 5.5) * 1.42; p.window(.92, .72, side(s, 1.622, y, 2.36), .06, .045, ring='steel')
+            for q in (-.17, 0, .17): p.box('steel', (.012, .84, .014), (s * 1.638, y, 2.36 + q))
+        for e in (-1, 1):
+            y = e * 9.75; p.box('rubber', (.02, .04, 2.0), (s * 1.622, y - .42, 1.98)); p.box('rubber', (.02, .04, 2.0), (s * 1.622, y + .42, 1.98)); p.window(.44, .60, side(s, 1.624, y, 2.46), .06, .04)
+            for a in (-.52, .52): p.rod('steel', (s * 1.68, y + a, 1.3), (s * 1.68, y + a, 2.4), .018)
+            for k in range(2): p.box('steel', (.22, .7, .03), (s * 1.46, y, .72 - k * .22))
+        for y, w in ((-2.6, 2.2), (.6, 1.6), (3.0, 1.4)): p.box('under', (.6, w, .5), (s * 1.08, y, .54))
+        p.box('under', (.10, 2 * H - .3, .18), (s * 1.44, 0, .82))
+    for y in range(-9, 10, 3): p.lathe('roof', [(.20, 0), (.22, .06), (.12, .13)], (0, y, 3.80), 'Z', 14)
+    for e in (-1, 1): bogie(p, e * 7.2, (-1.45, 1.45), .915, .40); p.box('rubber', (1.4, .30, 2.2), (0, e * (H + .12), 2.05))
+    return p
+def boxn():
+    """Open wagon heaped with coal."""
+    p = Part(); H = 4.95; p.box('louvre', (3.10, 2 * H, 2.05), (0, 0, 2.02)); p.box('under', (2.4, 2 * H - .2, .22), (0, 0, .90))
+    for s in (-1, 1):
+        p.box('louvre', (.12, 2 * H + .06, .12), (s * 1.55, 0, 3.02)); p.box('louvre', (.12, 2 * H + .06, .14), (s * 1.55, 0, 1.05))
+        for k in range(9): p.box('louvre', (.10, .13, 1.95), (s * 1.58, (k - 4) * 1.21, 2.02))
+    for e in (-1, 1):
+        bogie(p, e * 3.25, (-1.0, 1.0), 1.0, .42); p.box('steel', (.26, .5, .26), (0, e * (H + .2), .90)); [p.box('louvre', (.12, .10, 1.95), (x, e * (H + .03), 2.02)) for x in (-1.0, 0, 1.0)]
+    rnd = random.Random(5); nx, ny = 5, 12; c = bmesh.new(); g = [[c.verts.new((-1.48 + 2.96 * i / nx, -H + .08 + (2 * H - .16) * j / ny, 2.98 if i in (0, nx) or j in (0, ny) else 3.16 + .28 * rnd.random())) for i in range(nx + 1)] for j in range(ny + 1)]
+    for a, b in zip(g, g[1:]):
+        for i in range(nx): c.faces.new((a[i], a[i + 1], b[i + 1], b[i]))
+    p.add(c, None, 'black'); return p
+
 def finish(p, name):
     bmesh.ops.triangulate(p.bm, faces=[f for f in p.bm.faces if len(f.verts) > 4]); me = bpy.data.meshes.new(name); p.bm.to_mesh(me); p.bm.free()
     for m in MATS: me.materials.append(bpy.data.materials.get(m) or bpy.data.materials.new(m))
@@ -589,31 +646,34 @@ def shade(o, room=False):
 
 def main():
     bpy.ops.wm.read_factory_settings(use_empty=True); objs = []
-    for name, make in (('coach', coach), ('loco', loco), ('saloon', saloon), ('seat', seat), ('cab', cab), ('emu', emu), ('emufront', lambda: emu(True)), ('emupanto', emupanto),
+    for name, make in (('coach', coach), ('loco', loco), ('saloon', saloon), ('seat', seat), ('cab', cab), ('emu', emu), ('emufront', lambda: emu(True)), ('emupanto', emupanto), ('passloco', light(loco)), ('passcoach', light(icf)), ('passwagon', light(boxn)),
                        ('personman', man), ('personstudent', student), ('personsaree', saree), ('personkurta', kurta), ('personsitting', sitting), ('personsittingwoman', lambda: sitting(True)), ('personfar', distant), ('walkbody', walkbody), ('walkleg', walkleg), ('walkarm', walkarm)): o = finish(make(), name); shade(o, name in ('saloon', 'cab')); objs.append(o); print(name, sum(len(f.vertices) - 2 for f in o.data.polygons), 'triangles')
     if 'saloon' in sys.argv or 'cab' in sys.argv: return inside(objs, sys.argv[-1])
     if 'preview' in sys.argv: return preview(objs)
     path = os.path.join(ROOT, 'public/models/train.glb'); bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', export_yup=True, export_materials='EXPORT', export_vertex_color='ACTIVE', export_all_vertex_colors=False, export_animations=False)
     raw = open(path, 'rb').read(); open(path + '.gz', 'wb').write(gzip.compress(raw, 9, mtime=0)); os.remove(path); print(len(raw), '->', os.path.getsize(path + '.gz'))
 def preview(objs):
-    col = dict(blue=(.03, .11, .30), cream=(.75, .72, .62), roof=(.32, .34, .35), rubber=(.015,) * 3, glass=(.02, .03, .035), steel=(.35, .36, .37), under=(.05, .05, .052), lamp=(1, .95, .8), tail=(.5, .01, .01), copper=(.45, .2, .09), decal=(.9, .8, .3), red=(.35, .05, .03), skin=(.36, .19, .11), hair=(.02, .016, .014), top=(.55, .30, .08), bottom=(.10, .16, .33), black=(.03, .03, .03), bag=(.25, .06, .05))
+    col = dict(livery=(.62, .045, .02), sand=(.80, .52, .20), grey=(.42, .44, .45), louvre=(.30, .025, .015), blue=(.03, .11, .30), cream=(.75, .72, .62), roof=(.32, .34, .35), rubber=(.015,) * 3, glass=(.02, .03, .035), steel=(.35, .36, .37), under=(.05, .05, .052), lamp=(1, .95, .8), tail=(.5, .01, .01), copper=(.45, .2, .09), decal=(.9, .8, .3), red=(.35, .05, .03), skin=(.36, .19, .11), hair=(.02, .016, .014), top=(.55, .30, .08), bottom=(.10, .16, .33), black=(.03, .03, .03), bag=(.25, .06, .05))
     for k, c in col.items():
         m = bpy.data.materials[k]; b = m.node_tree.nodes.get('Principled BSDF') if m.node_tree else None
         if b is None: m.use_nodes = True; b = m.node_tree.nodes.get('Principled BSDF')
         b.inputs['Base Color'].default_value = (*c, 1); b.inputs['Roughness'].default_value = .1 if k == 'glass' else .35; b.inputs['Metallic'].default_value = 1 if k in ('steel', 'copper') else 0
     by = {o.name: o for o in objs}
-    for o in objs: o.hide_render = o.name.startswith(('person', 'walk'))
+    for o in objs: o.hide_render = o.name not in ('coach', 'loco')
     if 'emu' in sys.argv:
         by['emufront'].location.y = -.6; by['emu'].location.y = by['emupanto'].location.y = -21.9
         for o in objs: o.hide_render = not o.name.startswith('emu')
     objs[0].location.y = -22.6; s = bpy.context.scene; s.render.engine = 'CYCLES'; s.cycles.samples = 5; s.cycles.use_denoising = False; s.render.resolution_x, s.render.resolution_y = 1100, 560
     w = bpy.data.worlds.new('w'); s.world = w; w.use_nodes = True; w.node_tree.nodes['Background'].inputs[0].default_value = (.55, .68, .9, 1); sun = bpy.data.objects.new('s', bpy.data.lights.new('s', 'SUN')); sun.data.energy = 3; sun.rotation_euler = (.7, .5, .4); s.collection.objects.link(sun)
+    if 'pass' in sys.argv:
+        for o in objs: o.hide_render = not o.name.startswith('pass')
+        by['passcoach'].location.y = -21.5; by['passwagon'].location = (-5, 2, 0)
     if 'people' in sys.argv:
         for o in objs: o.hide_render = not o.name.startswith('person')
         for k, n in enumerate(('personsittingwoman', 'personfar', 'personsaree', 'personkurta', 'personsitting')): by[n].location = ((k - 2) * .85, 0, RAIL); by[n].rotation_euler = (0, 0, (.5, 2.6, .3, -.5, .7)[k])
         objs[0].location.y = 0
     bpy.ops.mesh.primitive_plane_add(size=200, location=(0, 0, RAIL)); cam = bpy.data.objects.new('c', bpy.data.cameras.new('c')); s.collection.objects.link(cam); s.camera = cam
-    for i, (a, t, f) in enumerate((((7.5, 17, 3.4), (0, 8.2, 1.9), 32), ((9, -12, 3.2), (0, -17.5, 1.9), 26), ((9, 13, 9), (0, 2, 2.5), 26), ((.2, 5.6, 1.6), (0, 0, .95), 40))):
+    for i, (a, t, f) in enumerate((((-6.2, 16.8, 2.5), (-.3, 7.6, 2.2), 27), ((9, -12, 3.2), (0, -17.5, 1.9), 26), ((9, 13, 9), (0, 2, 2.5), 26), ((.2, 5.6, 1.6), (0, 0, .95), 40))):
         if str(i) not in sys.argv and any(q in sys.argv for q in '0123'): continue
         cam.location = a; cam.rotation_euler = (Vector(t) - Vector(a)).to_track_quat('-Z', 'Y').to_euler(); cam.data.lens = f; s.render.filepath = os.path.join(sys.argv[-1], f'p{i}.png'); bpy.ops.render.render(write_still=True)
 def inside(objs, folder):
