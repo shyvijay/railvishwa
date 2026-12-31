@@ -46,6 +46,21 @@ export function stoneTexture(scene:Scene){
  return texture(scene,'ballast stones',px,S,S);
 }
 /** One storey and one window bay per repeat; alpha marks the glass so it can light up at night. */
+/** One concrete sleeper seen from above: rust where the rails sit, oil between them, clips and chipped ends. */
+export function sleeperTexture(scene:Scene){
+ const W=256,H=32,px=new Uint8Array(W*H*4);
+ for(let y=0;y<H;y++)for(let x=0;x<W;x++){const u=(x+.5)/W,d=Math.abs(u-.5)*2.7,v=y/H,g=.80+.34*fbm(u*22,v*4,4,91)+.08*noise(x/2,y/2,92),rust=Math.exp(-(((d-.838)/.17)**2)),oil=1-clamp((d-.12)/.45),e=Math.max(0,d-1.24)*3;
+  let c=[150,142,130].map(q=>q*g*(1-.30*oil)*(1-e));c=[mix(c[0],104*g,rust*.72),mix(c[1],70*g,rust*.72),mix(c[2],50*g,rust*.72)];if((Math.abs(d-.71)<.05||Math.abs(d-.965)<.05)&&v>.25&&v<.75)c=[46,38,34];
+  px.set(c.map(q=>clamp(Math.round(q),0,255)).concat(255),(y*W+x)*4);}
+ return texture(scene,'sleeper',px,W,H,true);
+}
+/** Corrugated roof sheets: ridges run down the slope, with lap joints, dirt in the troughs and some rust. */
+export function sheetTexture(scene:Scene){
+ const S=256,px=new Uint8Array(S*S*4),tile=(x:number,y:number,p:number,seed:number)=>noise(x/S*p,y/S*p,seed,p);
+ for(let y=0;y<S;y++)for(let x=0;x<S;x++){const wave=Math.sin(y/S*Math.PI*2*12),n=.5+tile(x,y,4,61)+.5*tile(x,y,9,62),row=Math.floor(y/S*2),rust=clamp((tile(x,y,3,63)+.6*tile(x,y,17,64)-.10)*2.2)*.2,lap=x%128<3||y%128<3?.72:1,g=(.84+.13*wave)*(.86+.16*n)*(row?1:.93)*lap;
+  px.set([mix(150,122,rust)*g,mix(156,86,rust)*g,mix(156,62,rust)*g].map(c=>clamp(Math.round(c),0,255)).concat(255),(y*S+x)*4);}
+ return texture(scene,'corrugated sheet',px,S,S);
+}
 export function facadeTexture(scene:Scene){
  const S=128,px=new Uint8Array(S*S*4);
  for(let y=0;y<S;y++)for(let x=0;x<S;x++){const u=x/S,v=y/S,g=.93+.1*fbm(u*9,v*9,3,81)-(v<.05?.22:0)-(v>.05&&v<.09?.08:0);let c=[222*g,216*g,204*g,0];

@@ -1,7 +1,7 @@
 import {Mesh,VertexData,type Scene,type TransformNode,type Material} from '@babylonjs/core';
-import type {Land} from './land';
+import {street,type Land} from './land';
 import {outside} from './corridor';
-import {clamp,mix,random,smooth} from './noise';
+import {clamp,mix,noise,random,smooth} from './noise';
 import {crossingAt} from './trackside';
 import {onTerminus} from './stationplan';
 import {tunnelAt,bridgeAt} from '../railway/structures';
@@ -73,7 +73,7 @@ export function createPlants(scene:Scene,root:TransformNode,land:Land,mats:{leaf
   for(let k=0;k<most*2;k++){
    const x=i*SIZE+r()*SIZE,z=j*SIZE+r()*SIZE,q=r(),kind=r(),size=r(),a=r()*6.283,tint=r(),p=land.nearest(x,z),e=outside(p.side,p.m);if(p.d<200&&e<(q<.4?14.6:21.6)&&!tunnelAt(p.m,-45)||land.wet(p)||p.d<75&&bridgeAt(p.m,6)||p.d<78&&crossingAt(p.m,9)||onTerminus(p.m,p.side,6))continue; // bridges stay in clear view
   
-   const h=land.height(x,z),town=land.town(x,z,p),want=mix(land.forest(x,z,h)*.72+.05,.13,town);if(q>want)continue;
+   const h=land.height(x,z),town=land.town(x,z,p),want=mix(land.forest(x,z,h)*.72+.05,.19,town);if(q>want||town>.3&&street(x,z)<(q<.1?7.5:9))continue;
    const slope=Math.abs(land.height(x+3,z)-h)+Math.abs(land.height(x,z+3)-h);if(slope>4.2)continue;
    const coast=h<130?.24+.2*town:town>.2&&h<400?.12:.03,t=kind<coast?3:kind<coast+(1-coast)*.42?0:kind<coast+(1-coast)*.72?1:2,s=(.62+size*.62)*(p.side>14&&p.side<31?.55:1); // low growth where the overhead camera flies
    lists[t].push({x:x-cx,y:h-.15,z:z-cz,s,a,tall:s*(.88+.25*tint),r:.66+.40*tint,g:.84+.22*size,b:.72+.3*(1-tint)});
@@ -88,7 +88,7 @@ export function createPlants(scene:Scene,root:TransformNode,land:Land,mats:{leaf
   for(const m of mine){m.setEnabled(true);if(close)shadow.add(m);}for(const m of other){m.setEnabled(false);shadow.delete(m);}
  }
  // Grass lives only around the camera, in small cells reused as the train moves.
- const G=26,ring=3,count=low?700:1500,lawn=Array.from({length:(2*ring+1)**2},()=>({id:'',mesh:clone(blade)}));lawn.forEach(l=>l.mesh.receiveShadows=true);
+ const G=26,ring=3,count=low?900:1700,lawn=Array.from({length:(2*ring+1)**2},()=>({id:'',mesh:clone(blade)}));lawn.forEach(l=>l.mesh.receiveShadows=true);
  let pending:[number,number][]=[],lastCell='',lastLawn='';
  return {shadow,cells,update(x:number,z:number,budgetMs:number,place:(m:TransformNode,x:number,z:number)=>void){
   const ci=Math.floor(x/SIZE),cj=Math.floor(z/SIZE),id=ci+','+cj,end=performance.now()+budgetMs;
@@ -100,7 +100,7 @@ export function createPlants(scene:Scene,root:TransformNode,land:Land,mats:{leaf
   if(g!==lastLawn){
    const need:string[]=[];for(let i=-ring;i<=ring;i++)for(let j=-ring;j<=ring;j++)need.push((gi+i)+','+(gj+j));const have=new Set(lawn.map(l=>l.id)),free=lawn.filter(l=>!need.includes(l.id)),todo=need.filter(n=>!have.has(n));
    for(const n of todo){const l=free.shift()!,[i,j]=n.split(',').map(Number),r=random(i,j,131),list:Spot[]=[];l.id=n;
-    for(let k=0;k<count;k++){const px=i*G+r()*G,pz=j*G+r()*G,s=.42+r()*.5,a=r()*3.14,t=r(),p=land.nearest(px,pz);if(outside(p.side,p.m)<3.7+t*1.6||land.wet(p)||crossingAt(p.m,4.2)||onTerminus(p.m,p.side))continue;if(land.town(px,pz,p)>.35&&t<.6)continue;list.push({x:px-(i+.5)*G,y:land.height(px,pz)-.06,z:pz-(j+.5)*G,s,a,tall:s*(.5+.75*t*t),r:.82+.35*t,g:.92+.12*s,b:.8});}
+    for(let k=0;k<count;k++){const px=i*G+r()*G,pz=j*G+r()*G,size=r(),s=.24+.62*size*size,a=r()*3.14,t=r(),thick=noise(px/9,pz/9,37)*.6+noise(px/31,pz/31,38)*.4;if(r()>.28+1.5*Math.max(0,thick+.12))continue;const p=land.nearest(px,pz);if(outside(p.side,p.m)<3.7+t*1.6||land.wet(p)||crossingAt(p.m,4.2)||onTerminus(p.m,p.side))continue;if(land.town(px,pz,p)>.35&&(t<.5||street(px,pz)<7.4))continue;list.push({x:px-(i+.5)*G,y:land.height(px,pz)-.06,z:pz-(j+.5)*G,s,a,tall:s*(.55+.95*t*t),r:.82+.35*t,g:.92+.12*s,b:.8});}
     fill(l.mesh,list);place(l.mesh,(i+.5)*G,(j+.5)*G);if(performance.now()>end+6)break;}
    if(need.every(n=>lawn.some(l=>l.id===n)))lastLawn=g;
   }
