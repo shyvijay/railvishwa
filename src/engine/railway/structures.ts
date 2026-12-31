@@ -22,7 +22,5 @@ export function gapAt(b:Span,m:number){const e=Math.min(b.depth*1.5,(b.to-b.from
 export function coverAt(t:Span,m:number,coarse:number,spread=0){const e=Math.min(2+coarse*1.5,(t.to-t.from)*.4);return Math.min(smooth(t.from+e-spread,t.from+e+1,m),1-smooth(t.to-e-1,t.to-e+spread,m));}
 /** 0 in the open, easing to 1 for a viewer inside a tunnel. */
 export const enclosed=(m:number,before=12,after=12)=>tunnels.reduce((v,t)=>Math.max(v,Math.min(smooth(t.from-before,t.from+3,m),1-smooth(t.to-3,t.to+after,m))),0);
-/** 0 to 1 beside a bridge long enough to look at from outside. */
-export const crossing=(m:number)=>bridges.reduce((v,b)=>b.to-b.from<50||b.to-b.from>900?v:Math.max(v,Math.min(smooth(b.from-110,b.from-10,m),1-smooth(b.to+10,b.to+110,m))),0);
 /** Spacing of the lamps along a tunnel wall. */
 export const LAMPS=48;

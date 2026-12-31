@@ -4,8 +4,9 @@ import {fitModel,loadModel,HEAD} from './train/model';
 import {createCurtain} from './cinematic/cloth';
 import {createPeople} from './world/people';
 import {createTraffic} from './world/traffic';
+import {watched,stand,standAt,type Stand} from './world/sideshot';
 import {createPassing} from './world/passing';
-import {enclosed,crossing,tunnelAt,bridgeAt} from './railway/structures';
+import {enclosed,tunnelAt,bridgeAt,type Span} from './railway/structures';
 import {createWorld,lampColour} from './world/world';
 import {loadHeights,stationMeters} from './world/land';
 import {lastTrack} from './world/corridor';
@@ -65,7 +66,7 @@ export async function createSimulation(canvas:HTMLCanvasElement,quality:Quality)
  const pipeline=new DefaultRenderingPipeline('finish',true,scene,[camera]);pipeline.samples=low?2:4;pipeline.fxaaEnabled=true;pipeline.bloomEnabled=!low;pipeline.bloomThreshold=.9;pipeline.bloomWeight=.32;pipeline.bloomKernel=72;pipeline.bloomScale=.5;
  const grade=pipeline.imageProcessing;pipeline.imageProcessingEnabled=true;grade.toneMappingEnabled=true;grade.toneMappingType=ImageProcessingConfiguration.TONEMAPPING_ACES;grade.exposure=2.5;grade.contrast=1.06;grade.vignetteEnabled=true;grade.vignetteWeight=1.1;grade.vignetteColor=new Color4(0,0,0,0);grade.vignetteBlendMode=ImageProcessingConfiguration.VIGNETTEMODE_MULTIPLY;
  const seat=model?.furnished?new Vector3(.56,2.40,2.50):new Vector3(.72,2.40,1.98),driver=model?.furnished?{x:-.52,y:2.64,z:8.0,look:7.2}:{x:-.53,y:2.52,z:7.45,look:.9};
- let view:View='passenger',telephoto=false;
+ const stands=new Map<Span,Stand>();let view:View='passenger',telephoto=false;
  function setTelephoto(value:boolean){telephoto=value;setView(view);}
  function setView(v:View){
   view=v;train.setView(v);
@@ -100,13 +101,17 @@ export async function createSimulation(canvas:HTMLCanvasElement,quality:Quality)
   const covered=enclosed(metersAtKm(km)+(view==='passenger'?6:head),25,10),lit=Math.max(evening,covered);if(Math.abs(lit-dark)>.02||lit!==dark&&(lit===0||lit===1)){dark=lit;model?.light(lit);traffic?.light(lit);passing?.light(lit);}air.beam=Math.max(evening*1.6,covered*1.3);
   people?.update(metersAtKm(km),view==='passenger'?6:telephoto&&view==='aerial'?0:head+6,view==='aerial'?camera.position.y-3:0,elapsed,world.place);if(view==='locomotive')model?.desk(speed,next);
   if(view==='locomotive'){const p=w.carriage(head),c=Math.cos(p.yaw),s=Math.sin(p.yaw);camera.position.set(p.x+driver.x*c+driver.z*s,p.y+driver.y,p.z-driver.x*s+driver.z*c);camera.setTarget(new Vector3(camera.position.x+65*s,camera.position.y-driver.look,camera.position.z+65*c));}
-  if(view==='aerial'&&!telephoto){ // clear of the masts, and higher still over platform roofs
-   const m=metersAtKm(km),k=1-smooth(110,320,Math.min(...stationMeters.map(s=>Math.abs(s.m-m)))),wide=smooth(6,40,lastTrack(m));const out=crossing(m+head)*(1-wide),cx=mix(10.5,8.5,k)+wide*9+out*27,cz=head+21+wide*6+out*6,o=w.origin,oc=Math.cos(o.heading),os=Math.sin(o.heading);
-   camera.position.set(cx,Math.max(mix(8.2,13,k)+wide*11-out*2.5,out>0?world.land.height(o.x+cx*oc+cz*os,o.z-cx*os+cz*oc)-o.y+4:0),cz);camera.setTarget(new Vector3(wide*9,1.9-out*3.5,head-1.5-wide*8-out*14));
+  const bridge=view==='aerial'?watched(metersAtKm(km)+head):undefined;
+  if(bridge){ // from beside the bridge, turning to follow the train across
+   const m=metersAtKm(km);let s=stands.get(bridge);if(!s)stands.set(bridge,s=stand(bridge,world.land));
+   const at=standAt(bridge,m+head),p=w.carriage(at-m),x=s.side<0?-s.out:lastTrack(at)+s.out,aim=w.carriage(Math.max(bridge.from-8,Math.min(bridge.to+4,m+head-24))-m);
+   camera.fov=.86;camera.position.set(p.x+Math.cos(p.yaw)*x,p.y+s.y,p.z-Math.sin(p.yaw)*x);camera.setTarget(new Vector3(aim.x,aim.y+(bridge.water?1:-1.5),aim.z));
+  }else if(view==='aerial'&&!telephoto){camera.fov=.86; // clear of the masts, and higher still over platform roofs
+   const m=metersAtKm(km),k=1-smooth(110,320,Math.min(...stationMeters.map(s=>Math.abs(s.m-m)))),wide=smooth(6,40,lastTrack(m));   camera.position.set(mix(10.5,8.5,k)+wide*9,mix(8.2,13,k)+wide*11,head+21+wide*6);camera.setTarget(new Vector3(wide*9,1.9,head-1.5-wide*8));
    // At a tunnel the camera drops in front of the engine and leads it through.
    const go=enclosed(m+head+24,70,70);if(go>0)lead(w.carriage(head+24),go);
   }
-  if(view==='aerial'&&telephoto){
+  else if(view==='aerial'&&telephoto){
    const m=metersAtKm(km);if(tunnelAt(m+head)&&tunnelAt(m-60)){camera.fov=.86;lead(w.carriage(head+24),1);}
    else{const x=74,z=-88,o=w.origin,c=Math.cos(o.heading),s=Math.sin(o.heading);camera.fov=.40;camera.position.set(x,Math.max(30,world.land.height(o.x+x*c+z*s,o.z-x*s+z*c)-o.y+9),z);camera.setTarget(new Vector3(0,3,2));}
   }

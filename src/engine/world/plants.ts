@@ -2,7 +2,7 @@ import {Mesh,VertexData,type Scene,type TransformNode,type Material} from '@baby
 import type {Land} from './land';
 import {outside} from './corridor';
 import {clamp,mix,random,smooth} from './noise';
-import {tunnelAt} from '../railway/structures';
+import {tunnelAt,bridgeAt} from '../railway/structures';
 type V=[number,number,number];
 class Shape{
  p:number[]=[];n:number[]=[];u:number[]=[];c:number[]=[];i:number[]=[];
@@ -69,7 +69,8 @@ export function createPlants(scene:Scene,root:TransformNode,land:Land,mats:{leaf
  function plant(i:number,j:number):Cell{
   const r=random(i,j,77),lists:Spot[][]=[[],[],[],[]],stones:Spot[]=[],cx=(i+.5)*SIZE,cz=(j+.5)*SIZE;
   for(let k=0;k<most*2;k++){
-   const x=i*SIZE+r()*SIZE,z=j*SIZE+r()*SIZE,q=r(),kind=r(),size=r(),a=r()*6.283,tint=r(),p=land.nearest(x,z),e=outside(p.side,p.m);if(p.d<200&&e<(q<.4?14.6:21.6)&&!tunnelAt(p.m,-45)||land.wet(p))continue;
+   const x=i*SIZE+r()*SIZE,z=j*SIZE+r()*SIZE,q=r(),kind=r(),size=r(),a=r()*6.283,tint=r(),p=land.nearest(x,z),e=outside(p.side,p.m);if(p.d<200&&e<(q<.4?14.6:21.6)&&!tunnelAt(p.m,-45)||land.wet(p)||p.d<75&&bridgeAt(p.m,6))continue; // bridges stay in clear view
+  
    const h=land.height(x,z),town=land.town(x,z,p),want=mix(land.forest(x,z,h)*.72+.05,.13,town);if(q>want)continue;
    const slope=Math.abs(land.height(x+3,z)-h)+Math.abs(land.height(x,z+3)-h);if(slope>4.2)continue;
    const coast=h<130?.24+.2*town:town>.2&&h<400?.12:.03,t=kind<coast?3:kind<coast+(1-coast)*.42?0:kind<coast+(1-coast)*.72?1:2,s=(.62+size*.62)*(p.side>14&&p.side<31?.55:1); // low growth where the overhead camera flies

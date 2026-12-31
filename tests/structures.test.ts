@@ -7,8 +7,9 @@ import {tunnels,bridges,tunnelAt,bridgeAt,enclosed} from '../src/engine/railway/
 import {geoSegments,poseAtMeters,metersAtKm} from '../src/engine/railway/geography';
 import {createLand,unpackHeights} from '../src/engine/world/land';
 import {bore,createWorks} from '../src/engine/world/works';
-import {SECOND_TRACK} from '../src/engine/world/corridor';
+import {SECOND_TRACK,lastTrack} from '../src/engine/world/corridor';
 import {oncomingAt,kindFor,consist,SERVICES,ONCOMING} from '../src/engine/world/passing';
+import {sideBridges,watched,stand,standAt} from '../src/engine/world/sideshot';
 import {statusAt} from '../src/engine/status/status';
 const raw=gunzipSync(fs.readFileSync(new URL('../public/world/ghats.bin',import.meta.url)));
 const land=createLand(unpackHeights(new Int16Array(raw.buffer.slice(raw.byteOffset,raw.byteOffset+raw.byteLength))));
@@ -37,4 +38,11 @@ test('oncoming trains keep apart, and several pass in the ghat',()=>{
  for(let t=26000;t<37500;t+=250){const at=Array.from({length:SERVICES},(_,i)=>oncomingAt(i,t).m).sort((a,b)=>a-b);at.forEach((m,i)=>{if(i)assert.ok(m-at[i-1]>longest);});assert.ok(Math.abs(oncomingAt(3,t).m-oncomingAt(3,t+1).m-ONCOMING)<1e-6||oncomingAt(3,t+1).age<1);}
  const met=new Set<string>();let ghat=0;for(let t=29200;t<33700;t++){const m=metersAtKm(statusAt(t).km);for(let i=0;i<SERVICES;i++){const a=oncomingAt(i,t),b=oncomingAt(i,t+1),n=metersAtKm(statusAt(t+1).km);if(a.m>m&&b.m<=n&&a.m-m<100){met.add(kindFor(i,a.trip,a.m+2000));if(m<metersAtKm(92))ghat++;}}}
  assert.ok(ghat>=8,`${ghat} in the ghat`);assert.deepEqual([...met].sort(),['express','goods','local']);
+});
+test('each side view stands above ground with the deck in sight',()=>{
+ assert.ok(sideBridges.length>=12);
+ for(const b of sideBridges){const s=stand(b,land),mid=(b.from+b.to)/2,at=(d:number)=>s.side<0?-d:lastTrack(mid)+d;assert.equal(watched(mid),b);assert.ok(s.out>=20&&s.y<14,`${b.from.toFixed(0)}: ${JSON.stringify(s)}`);
+  for(const m of [b.from,mid,b.to+60]){const c=standAt(b,m);assert.ok(c>=b.from&&c<=b.to);if(b.to-b.from<200)assert.ok(beside(c,at(s.out))<s.y-1,`in the ground at ${c.toFixed(0)}`);}
+  for(let k=1;k<9;k++){const t=k/9;assert.ok(beside(mid,at(s.out+(3-s.out)*t))<s.y+(2.5-s.y)*t,`blocked at ${mid.toFixed(0)}`);}}
+ assert.equal(watched(metersAtKm(64)),undefined);
 });
