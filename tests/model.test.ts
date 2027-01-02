@@ -1,5 +1,5 @@
 import {cutBox,doorway} from '../src/engine/train/through';
-import {BEHIND,RIDERS,TAKEN} from '../src/engine/world/people';
+import {ACROSS,BEHIND,RIDERS,TAKEN} from '../src/engine/world/people';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -43,6 +43,6 @@ test('the walk-through coach has open doors and closes again',()=>{
  t.show(0,true);train.setView('passenger');assert.ok(train.interior.isEnabled()&&!train.exterior.isEnabled()&&scene.meshes.some(m=>/^train saloon/.test(m.name)&&m.isEnabled()));engine.dispose();
 });
 test('every passenger has a seat, with room to hold a newspaper',()=>{
- const all=[...TAKEN,...BEHIND],seat=(t:typeof all[number])=>`${t[0]} ${t[1]}`;assert.equal(new Set(all.map(seat)).size,all.length);
+ const all=[...TAKEN,...ACROSS,...BEHIND],seat=(t:typeof all[number])=>`${t[0]} ${t[1]}`;assert.equal(new Set(all.map(seat)).size,all.length);
  for(const t of all){assert.ok(t[0]>=-11&&t[0]<6&&[.755,1.245].includes(Math.abs(t[1]))&&t[2]<RIDERS);if(t[2]===2)assert.ok(!all.some(o=>o!==t&&o[0]===t[0]&&o[1]*t[1]>0),`no elbow room at ${seat(t)}`);}
 });

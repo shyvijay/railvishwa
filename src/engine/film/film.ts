@@ -1,10 +1,9 @@
 import {AudioBufferSource,BufferTarget,CanvasSource,Mp4OutputFormat,Output,StreamTarget,WebMOutputFormat,getFirstEncodableAudioCodec,getFirstEncodableVideoCodec,type AudioCodec,type VideoCodec} from 'mediabunny';
-import {createSimulation,type Quality,type View} from '../scene';
+import {createSimulation,type Quality,type Side,type View} from '../scene';
 import {chosen,inCity,train} from '../railway/active';
 import {landscape,route} from '../railway/route';
 import {statusAt} from '../status/status';
 import {START,END,clockText} from '../status/timetable';
-import {BASE_RATE} from '../status/clock';
 import type {Sun} from '../status/daylight';
 import {ticker} from '../ticker';
 import {notice,spokenBetween} from '../status/voices';
@@ -13,7 +12,7 @@ import {caption} from './caption';
 import {createSoundtrack} from './soundtrack';
 import {FPS,filmBytes,filmSeconds,type Part,type Shape} from './plan';
 // Makes a video file of the whole run on the viewer's own device. Every frame is drawn in turn, however long it takes, so the film is even on a slow one too.
-export type FilmOrder={view:View;telephoto:boolean;fog:boolean;/** Shows the stops from the platform. */platform:boolean;light(time:number,km:number):Sun;/** What to show. */part:Part;speed:number;shape:Shape;quality:Quality;words:boolean;/** Shows each frame. */canvas:HTMLCanvasElement;progress(done:number,left:number|null):void;/** 'save' ends the film early, 'cancel' drops it. */wish():'go'|'save'|'cancel'};
+export type FilmOrder={view:View;/** Which side the window view looks out of. */side:Side;telephoto:boolean;fog:boolean;/** Shows the stops from the platform. */platform:boolean;light(time:number,km:number):Sun;/** What to show. */part:Part;speed:number;shape:Shape;quality:Quality;words:boolean;/** Shows each frame. */canvas:HTMLCanvasElement;progress(done:number,left:number|null):void;/** 'save' ends the film early, 'cancel' drops it. */wish():'go'|'save'|'cancel'};
 export type Film={file:Blob;name:string;seconds:number};
 const TEMP='railvishwa-film';
 const folder=async()=>{try{return await navigator.storage?.getDirectory?.();}catch{return undefined;}};
@@ -36,15 +35,15 @@ export async function makeFilm(o:FilmOrder):Promise<Film|null>{
  try{
   ticker.set(0);const track=await createSoundtrack(chosen?.info.rake==='vande',from>START&&statusAt(from).speed>1,spokenBetween(from,to));
   const s=sim=await createSimulation(document.createElement('canvas'),o.quality,{width,height});s.engine.onContextLostObservable.add(()=>{lost=true;});
-  s.setTelephoto(o.telephoto);s.setView(o.view);s.setFog(o.fog);s.setPlatform(o.platform);
-  let elapsed=0,sun=o.light(from,statusAt(from).km);const draw=(time:number)=>{const shown=Math.min(time,END),st=statusAt(shown);s.update(st.km,elapsed,sun,st.speed,st.next?`Next ${st.next.name}`:'Arrived',time,callNow(st,time,o.speed*BASE_RATE));s.engine.beginFrame();s.scene.render();s.engine.endFrame();return st;};
+  s.setTelephoto(o.telephoto);s.setSide(o.side);s.setView(o.view);s.setFog(o.fog);s.setPlatform(o.platform);
+  let elapsed=0,sun=o.light(from,statusAt(from).km);const draw=(time:number)=>{const shown=Math.min(time,END),st=statusAt(shown);s.update(st.km,elapsed,sun,st.speed,st.next?`Next ${st.next.name}`:'Arrived',time,callNow(st,time,o.speed));s.engine.beginFrame();s.scene.render();s.engine.endFrame();return st;};
   // The place, its textures and its shaders are complete before the first frame.
   for(let i=0,end=performance.now()+2e4;i<6||performance.now()<end&&s.scene.textures.some(t=>!t.isReadyOrNotBlocking());i++){draw(from);await (i<6?breathe():new Promise(r=>setTimeout(r,50)));}s.setView(o.view);
   await output.start();const began=performance.now();let frame=0;
   for(;frame<total;frame++){
    if(lost)throw new Error('The graphics stopped, perhaps for lack of memory. Close other tabs or choose Balanced graphics and try again.');
    const wish=o.wish();if(wish==='cancel')return null;if(wish==='save'&&frame>FPS)break;
-   ticker.set((frame+1)*1000/FPS);const time=from+frame/FPS*o.speed*BASE_RATE;if(frame%FPS===0)sun=o.light(Math.min(time,END),statusAt(Math.min(time,END)).km);
+   ticker.set((frame+1)*1000/FPS);const time=from+frame/FPS*o.speed;if(frame%FPS===0)sun=o.light(Math.min(time,END),statusAt(Math.min(time,END)).km);
    const st=draw(time);if(st.speed>0)elapsed+=1/FPS;g.drawImage(s.engine.getRenderingCanvas()!,0,0,width,height);caption(g,width,height,st,Math.min(time,END),o.words,o.fog);
    await picture.add(frame/FPS,1/FPS);
    track.push({speed:st.speed,view:s.heard(),moving:true,passing:s.passing(),...s.around(st.km),stopped:st.speed<.5,station:Math.max(0,1-Math.min(...route.points.map(p=>Math.abs(p.km-st.km)))/.35),urban:chosen?inCity(st.km):landscape(st.km)==='Urban corridor',night:sun.elevation<-3,notice:notice(st,Math.min(time,END))});
@@ -54,7 +53,7 @@ export async function makeFilm(o:FilmOrder):Promise<Film|null>{
   }
   picture.close();for await(const sound of track.finish())await audio.add(sound);audio.close();await output.finalize();
   const type=avc?'video/mp4':'video/webm',file=disk?await disk.h.getFile():new Blob([(target as BufferTarget).buffer!]);made=true;
-  return {file:file.slice(0,file.size,type),seconds:frame/FPS,name:`railvishwa-${train.number}-${o.view==='passenger'?'window':o.view==='locomotive'?'cab':o.view==='drone'?'fpv':o.telephoto?'telephoto':'overhead'}${from>START||to<END?`-${clockText(from)}-${clockText(to)}`.replaceAll(':',''):''}.${avc?'mp4':'webm'}`};
+  return {file:file.slice(0,file.size,type),seconds:frame/FPS,name:`railvishwa-${train.number}-${o.view==='passenger'?`window-${o.side}`:o.view==='locomotive'?'cab':o.view==='drone'?'fpv':o.telephoto?'telephoto':'overhead'}${from>START||to<END?`-${clockText(from)}-${clockText(to)}`.replaceAll(':',''):''}.${avc?'mp4':'webm'}`};
  }finally{
   ticker.set(null);port1.close();sim?.dispose();if(!made){await output.cancel().catch(()=>{});await clearFilm();}
  }

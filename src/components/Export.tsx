@@ -6,13 +6,13 @@ import {RATES} from '../engine/status/clock';
 import {SHAPES,partFrom,filmBytes,filmSeconds,lengthText,sizeText} from '../engine/film/plan';
 import type {Film} from '../engine/film/film';
 import type {Sun} from '../engine/status/daylight';
-import type {Quality,View} from '../engine/scene';
-type Mode=View|'telephoto';
-const MODES:{id:Mode;label:string;about:string}[]=[{id:'passenger',label:'Window',about:'From a seat'},{id:'locomotive',label:'Cab',about:'From the front'},{id:'aerial',label:'Overhead',about:'Beside the engine'},{id:'telephoto',label:'Telephoto',about:'The whole train, from afar'},{id:'drone',label:'FPV',about:'A drone, in and around the train'}];
+import type {Quality,Side,View} from '../engine/scene';
+type Mode=View|'telephoto'|'left';
+const MODES:{id:Mode;label:string;about:string}[]=[{id:'passenger',label:'Right window',about:'From a seat, facing forwards'},{id:'left',label:'Left window',about:'From a seat, facing forwards'},{id:'locomotive',label:'Cab',about:'From the front'},{id:'aerial',label:'Overhead',about:'Beside the engine'},{id:'telephoto',label:'Telephoto',about:'The whole train, from afar'},{id:'drone',label:'FPV',about:'A drone, in and around the train'}];
 /** Asks what the film should show, makes it, and offers the file. The page's own 3D view rests meanwhile (`onBusy`). */
-export default function Export({at,view,telephoto,fog,platform,quality,light,lightName,onBusy,onClose}:{/** The time shown on the page. */at:number;view:View;telephoto:boolean;fog:boolean;platform:boolean;quality:Quality;light(time:number,km:number):Sun;lightName:string;onBusy(busy:boolean):void;onClose():void}){
+export default function Export({at,view,side,telephoto,fog,platform,quality,light,lightName,onBusy,onClose}:{/** The time shown on the page. */at:number;view:View;side:Side;telephoto:boolean;fog:boolean;platform:boolean;quality:Quality;light(time:number,km:number):Sun;lightName:string;onBusy(busy:boolean):void;onClose():void}){
  const dialog=useRef<HTMLDialogElement>(null),canvas=useRef<HTMLCanvasElement>(null),wish=useRef<'go'|'save'|'cancel'>('go');
- const [mode,setMode]=useState<Mode>(view==='aerial'&&telephoto?'telephoto':view),[speed,setSpeed]=useState(1),[start,setStart]=useState('now'),[long,setLong]=useState('60'),[own,setOwn]=useState('3'),[shape,setShape]=useState<typeof SHAPES[number]['id']>('wide'),[words,setWords]=useState(true),[stops_,setStops]=useState(platform);
+ const [mode,setMode]=useState<Mode>(view==='aerial'&&telephoto?'telephoto':view==='passenger'&&side==='left'?'left':view),[speed,setSpeed]=useState(1),[start,setStart]=useState('now'),[long,setLong]=useState('60'),[own,setOwn]=useState('3'),[shape,setShape]=useState<typeof SHAPES[number]['id']>('wide'),[words,setWords]=useState(true),[stops_,setStops]=useState(platform);
  const [stage,setStage]=useState<'ask'|'making'|'done'>('ask'),[gone,setGone]=useState<{done:number;left:number|null}>({done:0,left:null}),[ending,setEnding]=useState(false),[error,setError]=useState(''),[film,setFilm]=useState<(Film&{url:string})|null>(null);
  const size=SHAPES.find(s=>s.id===shape)!,here=useRef(Math.max(START,Math.min(END-60,at))).current,minutes=Number(own),given=long==='own'?minutes>0?Math.min(600,Math.max(.1,minutes))*60:60:long==='end'?null:Number(long);
  const part=partFrom(start==='now'?here:Number(start),given,speed),seconds=filmSeconds(part,speed),cut=given!==null&&seconds<given-1;
@@ -23,7 +23,7 @@ export default function Export({at,view,telephoto,fog,platform,quality,light,lig
   wish.current='go';setError('');setEnding(false);setGone({done:0,left:null});setStage('making');onBusy(true);let awake:WakeLockSentinel|undefined;
   try{
    awake=await navigator.wakeLock?.request('screen').catch(()=>undefined);await new Promise(r=>setTimeout(r,80)); // lets the page's own view go first
-   const {makeFilm}=await import('../engine/film/film'),made=await makeFilm({view:mode==='telephoto'?'aerial':mode,telephoto:mode==='telephoto',fog,platform:stops_,light,part,speed,shape:size,quality,words,canvas:canvas.current!,progress:(done,left)=>setGone({done,left}),wish:()=>wish.current});
+   const {makeFilm}=await import('../engine/film/film'),made=await makeFilm({view:mode==='telephoto'?'aerial':mode==='left'?'passenger':mode,side:mode==='left'?'left':'right',telephoto:mode==='telephoto',fog,platform:stops_,light,part,speed,shape:size,quality,words,canvas:canvas.current!,progress:(done,left)=>setGone({done,left}),wish:()=>wish.current});
    if(made){setFilm({...made,url:URL.createObjectURL(made.file)});setStage('done');}else setStage('ask');
   }catch(e){setError(e instanceof Error&&e.message?e.message:'The video could not be made.');setStage('ask');}
   finally{void awake?.release().catch(()=>{});onBusy(false);}
@@ -39,7 +39,7 @@ export default function Export({at,view,telephoto,fog,platform,quality,light,lig
     {long==='own'&&<label className="row">Minutes <input type="number" min=".1" max="600" step="any" required value={own} onChange={e=>setOwn(e.target.value)}/></label>}
     <p className="fine" role="status">Shows {clockText(part.from)} to {clockText(part.to)} of the timetable. The video is {lengthText(seconds)} long{cut?', because the journey ends there':''}.</p></fieldset>
    <fieldset><legend>Which view?</legend><div className="modes">{MODES.map(m=><label key={m.id}><input type="radio" name="mode" value={m.id} checked={mode===m.id} onChange={()=>setMode(m.id)}/><span>{m.label}<small>{m.about}</small></span></label>)}</div></fieldset>
-   <label className="row">Speed <select value={speed} onChange={e=>setSpeed(Number(e.target.value))}>{RATES.map(r=><option key={r} value={r}>{r}×</option>)}</select></label>
+   <label className="row">Speed <select value={speed} onChange={e=>setSpeed(Number(e.target.value))}>{RATES.map(r=><option key={r} value={r}>{r===1?'1×, true speed':`${r}×`}</option>)}</select></label>
    <label className="row">Picture <select value={shape} onChange={e=>setShape(e.target.value as typeof shape)}>{SHAPES.map(s=><option key={s.id} value={s.id}>{s.label}</option>)}</select></label>
    <label className="tick"><input type="checkbox" checked={stops_} onChange={e=>setStops(e.target.checked)}/> Show each stop from the platform</label>
    <label className="tick"><input type="checkbox" checked={words} onChange={e=>setWords(e.target.checked)}/> Show station names, time and speed</label>

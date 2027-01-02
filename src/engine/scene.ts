@@ -30,6 +30,8 @@ import {platformShot} from './world/platformshot';
 const LINE_FROM=30,LINE_TO=(line.terminus==='end'?CSMT.m:totalGeometryM)-45;
 /** Where the camera stands for the arrival at CSMT, and what it looks at, in metres from the building's middle. */
 const ARRIVE={along:80,side:158,high:40,aim:14,aside:36,up:16};
+/** The side of the train a passenger looks out of, facing forwards. */
+export type Side='left'|'right';
 export type View='passenger'|'locomotive'|'aerial'|'drone';
 export type Quality='low'|'high';
 Effect.ShadersStore.railSkyVertexShader=`precision highp float;attribute vec3 position;uniform mat4 viewProjection;uniform vec3 eye;varying vec3 vDir;void main(){vDir=position;vec4 p=viewProjection*vec4(position*900.+eye,1.);gl_Position=p.xyww;gl_Position.z=p.w*.99999;}`;
@@ -100,6 +102,8 @@ export async function createSimulation(canvas:HTMLCanvasElement,quality:Quality,
  const stands=new Map<Span,Stand>();let view:View='passenger',telephoto=false;
  const calm=typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches;let heading=NaN,pilot=createPilot([LINE_FROM,LINE_TO]),flown=0,aboard=false; // the drone: its heading, eased, its flight, and whether it is inside the coach
  let held:AbstractMesh[]=fixed,openCoach:ReturnType<NonNullable<typeof model>['through']>;
+ let hand=1; // 1 for the right-hand window, -1 for the left
+ function setSide(side:Side){hand=side==='left'?-1:1;if(view==='passenger')enter(view);}
  function setTelephoto(value:boolean){telephoto=value;setView(view);}
  /** The view asked for. At a stop the platform takes over from it for a while: `staged`. */
  let wished:View='passenger',platform=true,staged=false,ended=0;
@@ -108,8 +112,8 @@ export async function createSimulation(canvas:HTMLCanvasElement,quality:Quality,
   wished=v;staged=false;enter(v);
  }
  function enter(v:View){
-  view=v;heading=NaN;camera.rotation.z=0;aboard=false;openCoach?.show(0,true);people?.full(false);if(v==='drone')flown=life;train.setView(v==='drone'?'aerial':v);
-  if(v==='passenger'){camera.position.copyFrom(seat);camera.setTarget(model?.furnished?new Vector3(25,1.2,18.2):new Vector3(25,1.7,18));camera.fov=1.0;camera.minZ=.12;}
+  view=v;heading=NaN;camera.rotation.z=0;aboard=false;openCoach?.show(0,true);people?.full(false);people?.across(v==='passenger'&&hand<0);curtain.mesh.scaling.x=hand;if(v==='drone')flown=life;train.setView(v==='drone'?'aerial':v);
+  if(v==='passenger'){camera.position.set(seat.x*hand,seat.y,seat.z);camera.setTarget(new Vector3(25*hand,model?.furnished?1.2:1.7,model?.furnished?18.2:18));camera.fov=1.0;camera.minZ=.12;}
   if(v==='locomotive'){camera.position.set(driver.x,driver.y,head+driver.z);camera.setTarget(new Vector3(driver.x,2.45,95));camera.fov=model?.furnished?1.0:.9;camera.minZ=.12;}
   if(v==='drone'){camera.fov=1.18;camera.minZ=.2;}
   if(v==='aerial'){camera.position.copyFrom(telephoto?new Vector3(74,30,-88):new Vector3(10.5,9.2,head+18));camera.setTarget(telephoto?new Vector3(0,3,2):new Vector3(0,1.9,head-5));camera.fov=telephoto?.40:.86;camera.minZ=1;}
@@ -134,7 +138,7 @@ export async function createSimulation(canvas:HTMLCanvasElement,quality:Quality,
  // Slow devices trade sharpness for smoothness: two steps at most, judged over sixty frames.
  let frames=0,since=performance.now(),steps=0;
  function pace(){if(film||steps>1||++frames<60)return;const now=performance.now(),fps=60000/(now-since);frames=0;since=now;if(fps<27&&!document.hidden){steps++;engine.setHardwareScalingLevel(engine.getHardwareScalingLevel()*1.3);}}
- return {backend:'WebGL2',/** Whether the drone is inside the coach, for the sound. */aboard:()=>aboard,/** Whether the view is from the platform just now. */staged:()=>staged,/** Where the listener is. */heard:():View=>aboard?'passenger':view,/** Whether stops are shown from the platform. */setPlatform(on:boolean){platform=on;},/** 0 to 1: how close another moving train is. */passing:()=>Math.max(traffic?.near??0,passing?.near??0),/** What the train is running through, for the sound. */around:(km:number)=>{const m=metersAtKm(km)+(view==='passenger'?6:head);return {tunnel:enclosed(m),bridge:bridgeAt(m)?1:0};},engine,scene,setView,setTelephoto,/** Fog on or off: a visual effect, not a weather report. */setFog(on:boolean){if(on===foggy)return;foggy=on;air.fog=0;if(lastSky)apply(...lastSky);},update(km:number,elapsed:number,light:Sun,speed=0,next='',time=0,call:Call|null=null){
+ return {backend:'WebGL2',/** Whether the drone is inside the coach, for the sound. */aboard:()=>aboard,/** Whether the view is from the platform just now. */staged:()=>staged,/** Where the listener is. */heard:():View=>aboard?'passenger':view,/** Whether stops are shown from the platform. */setPlatform(on:boolean){platform=on;},/** 0 to 1: how close another moving train is. */passing:()=>Math.max(traffic?.near??0,passing?.near??0),/** What the train is running through, for the sound. */around:(km:number)=>{const m=metersAtKm(km)+(view==='passenger'?6:head);return {tunnel:enclosed(m),bridge:bridgeAt(m)?1:0};},engine,scene,setView,setSide,setTelephoto,/** Fog on or off: a visual effect, not a weather report. */setFog(on:boolean){if(on===foggy)return;foggy=on;air.fog=0;if(lastSky)apply(...lastSky);},update(km:number,elapsed:number,light:Sun,speed=0,next='',time=0,call:Call|null=null){
   pace();const moved=Math.abs(light.elevation-shown);
   if(first||moved>3){apply(computeSky(light.elevation*Math.PI/180),light.elevation);work=null;}
   else if(!work&&moved>(light.elevation>12?.6:.15)){target=light.elevation;work=skySteps(target*Math.PI/180);}
