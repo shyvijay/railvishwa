@@ -1,8 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {localAt,slack,TRAINS} from '../src/engine/world/traffic';
+import {localAt,slack,standing,TRAINS} from '../src/engine/world/traffic';
 import {localTrack,pairOffset,trackCount,SECOND_TRACK} from '../src/engine/world/corridor';
 import {metersAtKm} from '../src/engine/railway/geography';
+test('people stand in the doorways of the locals at every hour, most in the rush',()=>{
+ const count=(h:number)=>{let n=0;for(let s=0;s<200;s++){const l=standing(s,h*3600);n+=l.length;for(const [along,out] of l)assert.ok(Math.abs(along)<.72&&out>1.63&&out<1.9);}return n/200;};
+ assert.ok(count(9)>2.5&&count(19)>2.5);assert.ok(count(14)>1.5&&count(14)<count(9));assert.ok(count(1)>.3&&count(1)<1);assert.equal(count(25),count(1));
+});
 const HALF=130,all=(t:number)=>Array.from({length:TRAINS},(_,i)=>localAt(i,t)),six=(m:number)=>trackCount(m)===6;
 test('local trains stay between Kalyan and Mumbai, move smoothly and keep left',()=>{
  const from=metersAtKm(138),to=metersAtKm(192);

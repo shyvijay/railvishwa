@@ -1,6 +1,6 @@
 import {NAMES} from '../railway/names';
 import {Mesh,MeshBuilder,VertexData,DynamicTexture,TransformNode,type Scene,type Material,type StandardMaterial,type BaseTexture} from '@babylonjs/core';
-import {poseAtMeters} from '../railway/geography';
+import {poseAtMeters,totalGeometryM} from '../railway/geography';
 import {stationMeters,STATION_HALF,type Land} from './land';
 import {underOverpass} from './overpasses';
 import {onRoad,SERVICE} from './roads';
@@ -11,6 +11,8 @@ import {sweep} from './track';
 import {createFurniture,type FurnitureMats} from './furniture';
 import {footbridges,stairZone,onTerminus,LINE_START} from './stationplan';
 import {random} from './noise';
+import {kit,type RGB} from './kit';
+import {BLOCK,BEHIND_ROW,DENSE,LOT,LOTS,ROW,SIZES,frontsBetween,jitter,kindOf,lot,turnable,type Front,type Kind} from './blocks';
 type Place=(m:TransformNode,x:number,z:number,y?:number)=>void;
 type V=[number,number,number];
 function solid(scene:Scene,name:string,faces:{p:V[];uv:[number,number][]}[]){
@@ -23,25 +25,57 @@ function solid(scene:Scene,name:string,faces:{p:V[];uv:[number,number][]}[]){
 function walls(w:number,d:number,h:number,bay:number,storey:number,y0=0){const x=w/2,z=d/2,c:[number,number][]=[[-x,-z],[x,-z],[x,z],[-x,z]];return c.map((a,i)=>{const b=c[(i+1)%4],n=Math.max(1,Math.round(Math.hypot(b[0]-a[0],b[1]-a[1])/bay)),f=Math.round((h-y0)/storey);return {p:[[a[0],y0,a[1]],[a[0],h,a[1]],[b[0],h,b[1]],[b[0],y0,b[1]]] as V[],uv:[[i*7,0],[i*7,f],[i*7+n,f],[i*7+n,0]] as [number,number][]};});}
 const slab=(w:number,d:number,y:number)=>({p:[[-w/2,y,-d/2],[-w/2,y,d/2],[w/2,y,d/2],[w/2,y,-d/2]] as V[],uv:[[0,0],[0,d/2],[w/2,d/2],[w/2,0]] as [number,number][]});
 export function createPlaces(scene:Scene,root:TransformNode,land:Land,mats:{facade:Material;tiles:Material;sheet:Material;concrete:Material;pole:Material;paving:Material;lamp:StandardMaterial;sign:(t:BaseTexture)=>Material;furniture:FurnitureMats},low:boolean){
+ // Six sizes of building, each of walls, a roof, and the small things that are drawn only close by: balconies, tanks, awnings.
+ const roof=(w:number,d:number,h:number)=>[...walls(w+.5,d+.5,h+.9,18,1,h-.1),slab(w+.5,d+.5,h+.35)];
  const kinds=[
-  {body:solid(scene,'house walls',walls(9,7,3.4,3,3.4)),top:solid(scene,'house roof',[{p:[[-5.2,3.1,-4.3],[-5.2,5.3,0],[5.2,5.3,0],[5.2,3.1,-4.3]],uv:[[0,0],[0,2.4],[5,2.4],[5,0]]},{p:[[5.2,3.1,4.3],[5.2,5.3,0],[-5.2,5.3,0],[-5.2,3.1,4.3]],uv:[[0,0],[0,2.4],[5,2.4],[5,0]]},{p:[[-4.5,3.4,-3.5],[-4.5,3.4,3.5],[-4.5,5.15,0]],uv:[[0,0],[1,0],[.5,.5]]},{p:[[4.5,3.4,3.5],[4.5,3.4,-3.5],[4.5,5.15,0]],uv:[[0,0],[1,0],[.5,.5]]}]),roof:'tiles'},
-  {body:solid(scene,'block walls',walls(17,11,15.5,3.4,3.1)),top:solid(scene,'block roof',[...walls(17.6,11.6,16.4,18,1,15.4),slab(17.6,11.6,15.9),...walls(4,4,18.6,18,2.7,15.9),slab(4,4,18.6)]),roof:'concrete'},
-  {body:solid(scene,'tower walls',walls(19,15,46.5,3.2,3.1)),top:solid(scene,'tower roof',[...walls(19.6,15.6,47.6,20,1,46.4),slab(19.6,15.6,47),...walls(6,5,51,20,3,47),slab(6,5,51)]),roof:'concrete'}];
- for(const k of kinds){k.body.material=mats.facade;k.top.material=k.roof==='tiles'?mats.tiles:mats.concrete;}
- const plaster:[number,number,number][]=[[1,.96,.86],[.95,.86,.70],[.80,.88,.90],[.98,.78,.66],[.86,.93,.80],[1,1,1],[.93,.80,.84]];
- const SIZE=512,reach=low?1600:3200;type Cell={x:number;z:number;meshes:Mesh[]};const cells=new Map<string,Cell>(),shadow=new Set<Mesh>();
- const clone=(m:Mesh)=>{const c=m.clone(m.name,root);c.makeGeometryUnique();c.isPickable=false;c.receiveShadows=true;return c;};
- function build(i:number,j:number,place:Place):Cell{
-  const r=random(i,j,303),lists:Spot[][]=[[],[],[]],cx=(i+.5)*SIZE,cz=(j+.5)*SIZE,LOT=32,hubAt=lineAt;
-  for(let a=0;a<SIZE/LOT;a++)for(let b=0;b<SIZE/LOT;b++){
-   const q=r(),kind=r(),x=i*SIZE+(a+.35+r()*.3)*LOT,z=j*SIZE+(b+.35+r()*.3)*LOT,tone=plaster[Math.floor(r()*plaster.length)],g=.72+r()*.3,vary=r(),p=land.nearest(x,z);if(p.d<200&&inYard(p.m,outside(p.side,p.m),12)||onRoad(x,z,17)||land.wet(p,x,z)||p.d<200&&(outside(p.side,p.m)<SERVICE+16||land.wet(p,x+14,z+10)||land.wet(p,x-14,z-10)||underOverpass(p.m,outside(p.side,p.m),16))||onTerminus(p.m,p.side,12))continue;
-   if((a+i*16)%5===0||(b+j*16)%6===0)continue;const t=land.town(x,z,p),hub=core(p.d<200?p.m:hubAt)*(t>.4?1:0);if(t<.12||q>t*.95+.08+hub*.5)continue;const h=land.height(x,z);if(Math.abs(land.height(x+9,z)-h)+Math.abs(land.height(x,z+9)-h)>4)continue;
-   const v=t>.72&&kind<(h<60?.16:0)+hub*.10?2:t>.55&&kind<.72+hub*.2||hub>.3&&kind<.6?1:0;lists[v].push({x:x-cx,y:h-.3,z:z-cz,s:1,tall:v===0?1:v===1?[.4,.6,.8,1][Math.floor(vary*4)]:.6+.7*vary,w:.85+vary*.3,d:.9+.25*q,a:(Math.floor(vary*8)%2)*Math.PI/2+.3,r:tone[0]*g,g:tone[1]*g,b:tone[2]*g});
-   // Around the larger stations the plots are built up: a lower house fills the gap beside the first.
-   if(hub>.15&&q<.75&&v<2){const X=(i*SIZE+(a+.84)*LOT),Z=(j*SIZE+(b+.80)*LOT),y=land.height(X,Z),n=land.nearest(X,Z),o=plaster[Math.floor(q*97)%plaster.length];if((a+1+i*16)%5&&(b+1+j*16)%6&&!land.wet(n,X,Z)&&!onRoad(X,Z,14)&&!onTerminus(n.m,n.side,12)&&!(n.d<200&&(outside(n.side,n.m)<SERVICE+15||inYard(n.m,outside(n.side,n.m),12)||underOverpass(n.m,outside(n.side,n.m),12)))&&Math.abs(y-h)<3)lists[1].push({x:X-cx,y:y-.3,z:Z-cz,s:1,tall:[.4,.6,.8][Math.floor(vary*2.99)],w:.56,d:.62+.2*vary,a:lists[v].at(-1)!.a,r:o[0]*g,g:o[1]*g,b:o[2]*g});}
-  }
-  const cell:Cell={x:cx,z:cz,meshes:[]};lists.forEach((l,k)=>{if(!l.length)return;const body=clone(kinds[k].body),top=clone(kinds[k].top);fill(body,l);fill(top,l.map(s=>({...s,r:.9,g:.9,b:.9})));for(const m of [body,top]){place(m,cx,cz);cell.meshes.push(m);}});return cell;
+  {body:solid(scene,'house walls',walls(9,7,3.4,3,3.4)),top:solid(scene,'house roof',[{p:[[-5.2,3.1,-4.3],[-5.2,5.3,0],[5.2,5.3,0],[5.2,3.1,-4.3]],uv:[[0,0],[0,2.4],[5,2.4],[5,0]]},{p:[[5.2,3.1,4.3],[5.2,5.3,0],[-5.2,5.3,0],[-5.2,3.1,4.3]],uv:[[0,0],[0,2.4],[5,2.4],[5,0]]},{p:[[-4.5,3.4,-3.5],[-4.5,3.4,3.5],[-4.5,5.15,0]],uv:[[0,0],[1,0],[.5,.5]]},{p:[[4.5,3.4,3.5],[4.5,3.4,-3.5],[4.5,5.15,0]],uv:[[0,0],[1,0],[.5,.5]]}]),trim:undefined as Mesh|undefined},
+  ...SIZES.slice(1).map(([w,d,h],i)=>({body:solid(scene,`building ${i+1} walls`,walls(w,d,h,3.2,3.1)),top:solid(scene,`building ${i+1} roof`,[...roof(w,d,h),...(i?[...walls(5,4.4,h+3.2,18,2.7,h+.3),slab(5,4.4,h+3.2)]:[])]),trim:trim(w,d,h,i+1)}))];
+ function trim(w:number,d:number,h:number,k:number){
+  const c=kit(),floors=Math.round(h/3.1),pale:RGB=[.86,.84,.79],grey:RGB=[.55,.56,.56],black:RGB=[.08,.08,.09],tin:[RGB,RGB,RGB]=[[.16,.34,.60],[.62,.30,.20],[.42,.46,.47]];
+  // A ledge at every floor, and balconies with a parapet on the two long sides. Towers have theirs at the corners.
+  for(let f=1;f<floors;f++){const y=f*3.1;if(k<4||f%2)c.box(0,y,0,w+.34,.16,d+.34,pale);
+   if(f*3.1>h-1)continue;const wide=k<3?w*.62:k===3?w*.27:w*.24,at=k<3?[0]:[-w*.33,w*.33];if(k===1)continue;
+   for(const e of [-1,1])for(const x of at){c.box(x,y+.05,e*(d/2+.62),wide,.16,1.24,pale).box(x,y+.58,e*(d/2+1.2),wide,.92,.08,f%3?pale:grey);if(k<4)for(const s of [-1,1])c.box(x+s*wide/2,y+.58,e*(d/2+.62),.08,.92,1.24,pale);
+    if(k<4&&(f*7+at.indexOf(x)*3+(e>0?1:0))%4===0)c.box(x-wide*.2,y+.66,e*(d/2+1.27),wide*.34,.78,.05,([[.72,.20,.20],[.90,.84,.66],[.22,.42,.60]] as RGB[])[(f+k)%3]);}} // washing
+  // Awnings over the shops, drain pipes, water tanks, a stair house, dishes.
+  for(const e of [-1,1])for(let i=0;i<4;i++)c.box((i-1.5)*w/4,2.72,e*(d/2+.85),w/4-.35,.07,1.7,tin[(i+k+(e>0?1:0))%3],e*.17);
+  for(const sx of [-1,1])for(const sz of [-1,1])c.box(sx*(w/2-.5),h/2,sz*(d/2+.10),.13,h,.13,grey);
+  for(const [x,z] of k===1?[[w*.3,d*.25],[-w*.3,-d*.2]]:[[w*.34,d*.3],[w*.34,d*.3-1.7],[-w*.36,-d*.32]])c.tube(x,h+1.25,z,1.7,1.35,1.25,black,9).box(x,h+.45,z,1.5,.25,1.5,pale);
+  if(k===1)c.box(-w*.12,h+1.85,d*.05,w*.52,.08,d*.62,tin[0],.07).box(-w*.36,h+1.1,d*.05,.1,1.6,.1,grey).box(w*.12,h+1.1,d*.05,.1,1.6,.1,grey);
+  if(k>=4)c.box(0,h+5.2,0,.14,5,.14,grey).box(0,h+3.3,0,5.6,.2,5,pale);
+  for(let i=0;i<Math.min(6,floors);i++)for(const e of [-1,1])c.box(e*(w/2+.28),3.1*(1+i*Math.max(1,Math.floor(floors/6)))+1.1,(i%3-1)*d*.28,.5,.62,.85,[.80,.80,.77]).box(e*(w/2+.54),3.1*(1+i*Math.max(1,Math.floor(floors/6)))+1.1,(i%3-1)*d*.28,.03,.46,.5,black);
+  const m=c.mesh(`building ${k} trim`,scene);m.setEnabled(false);m.material=mats.furniture.paint;return m;
  }
+ kinds.forEach((k,i)=>{k.body.material=mats.facade;k.top.material=i?mats.concrete:mats.tiles;});
+ const plaster:RGB[]=[[1,.94,.80],[.96,.80,.58],[.70,.82,.86],[.98,.70,.55],[.76,.86,.68],[.96,.95,.90],[.90,.68,.70],[.82,.74,.62],[.62,.70,.80],[.90,.86,.60],[.74,.56,.46],[.66,.66,.64]],felt:RGB[]=[[.72,.71,.68],[.55,.54,.52],[.82,.80,.75],[.66,.50,.42],[.46,.50,.52],[.74,.70,.62]];
+ // A cell holds two blocks by two. The row of fronts beside the line is shared out among the cells it passes.
+ const CW=BLOCK[0]*2,CD=BLOCK[1]*2,AREA=Math.hypot(CW,CD)/2,reach=low?1600:3000,close=low?300:620;type Cell={x:number;z:number;meshes:Mesh[];trim:Mesh[]};const cells=new Map<string,Cell>(),shadow=new Set<Mesh>();
+ const clone=(m:Mesh)=>{const c=m.clone(m.name,root);c.makeGeometryUnique();c.isPickable=false;c.receiveShadows=true;return c;};
+ const cellOf=(x:number,z:number)=>[Math.floor((x-16)/CW),Math.floor((z-16)/CD)],rows=new Map<string,Front[]>(),known=new Map<Front,boolean>();
+ for(const f of frontsBetween(0,totalGeometryM)){const k=cellOf(f.x,f.z).join(','),l=rows.get(k);if(l)l.push(f);else rows.set(k,[f]);}
+ /** Builds one cell in many small steps, so that no single frame does much. */
+ function* build(i:number,j:number,place:Place):Generator<void,Cell>{
+  const lists:Spot[][]=kinds.map(()=>[]),cx=16+(i+.5)*CW,cz=16+(j+.5)*CD,hubAt=lineAt;
+  /** Puts a building down if the ground suits it: dry, level, and clear of roads over the line, yards and the terminus. */
+  const put=(k:Kind,x:number,z:number,a:number,w:number,d:number,y:number,seed:number)=>{
+   const [W,D]=SIZES[k],c=Math.cos(a),s=Math.sin(a);let lowest=y,top=y;for(const [u,v] of [[1,1],[-1,1],[1,-1],[-1,-1]]){const px=x+(c*u*W*w+s*v*D*d)/2,pz=z+(-s*u*W*w+c*v*D*d)/2,h=land.height(px,pz);if(h<lowest)lowest=h;if(h>top)top=h;}
+   if(top-lowest>(k<2?3.4:5.5))return;const r=random(seed,k,331),tone=plaster[Math.floor(r()*plaster.length)],g=.66+r()*.34;
+   lists[k].push({x:x-cx,y:lowest-.15,z:z-cz,s:1,tall:k===0?1:.96+.08*r(),w,d,a,r:tone[0]*g,g:tone[1]*g,b:tone[2]*g});};
+  for(let a=i*2*LOTS[0];a<(i+1)*2*LOTS[0];a++)for(let b=j*2*LOTS[1];b<(j+1)*2*LOTS[1];b++){if(b%4===0)yield;
+   const l=lot(a,b),{x,z}=l,p=land.nearest(x,z),e=p.d<200?outside(p.side,p.m):1e9;if(e<SERVICE+16||e<160&&inYard(p.m,e,13))continue;const t=land.town(x,z,p);if(t<.12||e<BEHIND_ROW&&t>DENSE&&rowAt(x,z))continue;
+   if(onRoad(x,z,18)||land.wet(p,x,z)||e<200&&(land.wet(p,x+12,z+10)||land.wet(p,x-12,z-10)||underOverpass(p.m,e,17))||onTerminus(p.m,p.side,13))continue;
+   const y=land.height(x,z),k=kindOf(l,t,core(p.d<200?p.m:hubAt)*(t>.4?1:0),y<60);if(k===null)continue;
+   const r=random(a,b,307),turn=turnable(k)&&r()<.5,[W,D]=SIZES[k],full=t>DENSE,w=jitter(r())*(full&&k>0?turn?(LOT[1]-1.6)/W:(LOT[0]-1.8)/W:1),d=jitter(r())*(full&&k>0?Math.min(1.4,turn?(LOT[0]-3.4)/D:(LOT[1]-3.4)/D):1);
+   put(k,full?x:x+(r()-.5)*6,full?z:z+(r()-.5)*6,(turn?Math.PI/2:0)+(full?0:(r()-.5)*.5),Math.min(w,1.22),d,y,a*7919+b);
+  }
+  for(const f of rows.get(i+','+j)??[]){if(!fits(f))continue;put(f.kind,f.x,f.z,f.a,1.02,1,land.height(f.x,f.z),f.seed);}
+  yield;const cell:Cell={x:cx,z:cz,meshes:[],trim:[]};for(const [k,l] of lists.entries()){if(!l.length)continue;yield;const {body:B,top:T,trim:S}=kinds[k],body=clone(B),top=clone(T);fill(body,l);fill(top,l.map((s,n)=>{const c=k?felt[(n*7+Math.round(Math.abs(s.a)*9)+k)%felt.length]:[.9,.9,.9];return {...s,r:c[0],g:c[1],b:c[2]};}));for(const m of [body,top]){place(m,cx,cz);cell.meshes.push(m);}
+   if(S){const m=clone(S);fill(m,l.map(s=>({...s,r:.55+.45*s.r!,g:.55+.45*s.g!,b:.55+.45*s.b!})));place(m,cx,cz);m.setEnabled(false);cell.trim.push(m);}}return cell;
+ }
+ function fits(f:Front){let ok=known.get(f);if(ok===undefined)known.set(f,ok=suits(f));return ok;}
+ function suits(f:Front){const e=ROW,p=land.nearest(f.x,f.z);return Math.abs(p.m-f.m)<30&&land.town(f.x,f.z,p)>DENSE&&!inYard(f.m,e,13)&&!onRoad(f.x,f.z,17)&&!land.wet(p,f.x,f.z)&&!underOverpass(f.m,e,13)&&!onTerminus(f.m,f.side,14);}
+ /** Whether one of the fronts beside the line stands within reach of a plot. */
+ function rowAt(x:number,z:number){const [i,j]=cellOf(x,z);for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++)for(const f of rows.get((i+a)+','+(j+b))??[])if(Math.hypot(f.x-x,f.z-z)<23&&fits(f))return true;return false;}
  // Stations: platforms that follow the curve, shelters, lamps and the yellow name boards.
  const lampPost=MeshBuilder.CreateCylinder('lamp post',{height:4.6,diameter:.09,tessellation:6},scene),lamp=MeshBuilder.CreateBox('station lamp',{width:.9,height:.09,depth:.24},scene),plate=solid(scene,'name board',[1,-1].map(s=>({p:[[s*.04,-.68,-1.7*s],[s*.04,.68,-1.7*s],[s*.04,.68,1.7*s],[s*.04,-.68,1.7*s]] as V[],uv:[[0,0],[0,1],[1,1],[1,0]] as [number,number][]}))),leg=MeshBuilder.CreateBox('board leg',{width:.1,height:1.5,depth:.1},scene);
  lampPost.material=leg.material=mats.pole;lamp.material=mats.lamp;for(const m of [lampPost,lamp,plate,leg])m.setEnabled(false);
@@ -80,13 +114,13 @@ export function createPlaces(scene:Scene,root:TransformNode,land:Land,mats:{faca
 out.push(...f.flat);
   out.forEach(m=>place(m,o.x,o.z,o.y));return out;
  }
- let last='',pending:[number,number][]=[],lineAt=0;
- return {shadow,stations,/** Sets the platform clocks. */clock(seconds:number){time=seconds;furniture.tell(seconds);},update(x:number,z:number,meters:number,place:Place){lineAt=meters;
+ let last='',pending:[number,number][]=[],lineAt=0,work:{id:string;steps:Generator<void,Cell>}|undefined;
+ return {shadow,stations,/** Sets the platform clocks. */clock(seconds:number){time=seconds;furniture.tell(seconds);},update(x:number,z:number,meters:number,place:Place,budgetMs=5){lineAt=meters;
   for(const s of stationMeters){const d=Math.abs(s.m-meters),have=stations.get(s.name);if(d<1700&&!have)stations.set(s.name,station(s.name,s.m,s.back,place));else if(d>2200&&have){have.forEach(m=>{shadow.delete(m);m.dispose();});stations.delete(s.name);}}
-  const ci=Math.floor(x/SIZE),cj=Math.floor(z/SIZE),id=ci+','+cj;if(id!==last){last=id;const R=Math.ceil(reach/SIZE);pending=[];for(let i=-R;i<=R;i++)for(let j=-R;j<=R;j++)if(Math.hypot(i,j)*SIZE<reach&&!cells.has((ci+i)+','+(cj+j)))pending.push([ci+i,cj+j]);pending.sort((a,b)=>Math.hypot(a[0]-ci,a[1]-cj)-Math.hypot(b[0]-ci,b[1]-cj));
-   for(const [k,c] of cells)if(Math.hypot(c.x-x,c.z-z)>reach+SIZE*1.5){c.meshes.forEach(m=>{shadow.delete(m);m.dispose();});cells.delete(k);}}
-  const next=pending.shift();if(next)cells.set(next.join(','),build(next[0],next[1],place));
-  for(const c of cells.values()){const near=Math.hypot(c.x-x,c.z-z)<620;for(const m of c.meshes)if(near)shadow.add(m);else shadow.delete(m);}
-  return pending.length;
+  const [ci,cj]=cellOf(x,z),id=ci+','+cj;if(id!==last){last=id;const A=Math.ceil(reach/CW),B=Math.ceil(reach/CD),far=(i:number,j:number)=>Math.hypot(i*CW,j*CD);pending=[];for(let i=-A;i<=A;i++)for(let j=-B;j<=B;j++)if(far(i,j)<reach&&!cells.has((ci+i)+','+(cj+j))&&work?.id!==(ci+i)+','+(cj+j))pending.push([ci+i,cj+j]);pending.sort((a,b)=>far(a[0]-ci,a[1]-cj)-far(b[0]-ci,b[1]-cj));
+   for(const [k,c] of cells)if(Math.hypot(c.x-x,c.z-z)>reach+CD*1.5){for(const m of [...c.meshes,...c.trim]){shadow.delete(m);m.dispose();}cells.delete(k);}}
+  const end=performance.now()+budgetMs*.8;while(work||pending.length){if(!work){const next=pending.shift()!;work={id:next.join(','),steps:build(next[0],next[1],place)};}const s=work.steps.next();if(s.done){cells.set(work.id,s.value);work=undefined;}if(performance.now()>end)break;}
+  for(const c of cells.values()){const d=Math.hypot(c.x-x,c.z-z)-AREA,near=d<close*.6;for(const m of c.meshes)if(near)shadow.add(m);else shadow.delete(m);for(const m of c.trim)if(m.isEnabled(false)!==(d<close))m.setEnabled(d<close);}
+  return pending.length+(work?1:0);
  }};
 }

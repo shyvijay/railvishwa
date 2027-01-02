@@ -110,7 +110,7 @@ vec3 around(vec3 d){vec3 up=skyColor(vec3(d.x,abs(d.y),d.z));vec3 low=skyColor(v
   // canopy seen from far away, where single trees are no longer drawn
   float canopy=smoothstep(.36,.62,woods+(c.a-.5)*.42)*mix(.35,1.,smoothstep(300.,900.,far))*(1.-smoothstep(.45,.62,steep));vec4 e=texture2D(uNoiseT,q/37.);
   vec3 leaf=mix(vec3(.016,.030,.010),vec3(.060,.082,.022),smoothstep(.3,.75,e.a))*mix(.75,1.25,a.a);grass=mix(grass,leaf,canopy);bv=toView(e.gb-.5);normalW=normalize(normalW+vec3(bv.x,0.,bv.y)*canopy*2.2);
-  grass=mix(grass,mix(vec3(.19,.165,.135),vec3(.115,.108,.098),c.r)*(.75+.5*d.a),smoothstep(.25,.8,town)*mix(.80,.22,smoothstep(.44,.56,b.r*.6+a.a*.4)));
+  grass=mix(grass,mix(vec3(.19,.165,.135),vec3(.115,.108,.098),c.r)*(.75+.5*d.a),smoothstep(.25,.8,town)*mix(.86,mix(.22,.78,smoothstep(.45,.6,town)),smoothstep(.44,.56,b.r*.6+a.a*.4)));
   // Streets run in the gaps between the plots where buildings stand, and all of them join the road beside the line (see
   // street and SERVICE in roads.ts). Beyond the town the same roads go on as cart tracks, so that none simply ends.
   // vColor.a holds the distance from the outer track, up to 80 m.

@@ -1,11 +1,10 @@
 import {Color3,Mesh,type Scene,type TransformNode,type Material,type StandardMaterial} from '@babylonjs/core';
-import {poseAtMeters,metersAtKm,totalGeometryM} from '../railway/geography';
+import {poseAtMeters,metersAtKm,kmAtMeters,totalGeometryM} from '../railway/geography';
 import {tunnelAt,bridgeAt} from '../railway/structures';
 import {lastTrack,outside} from './corridor';
 import type {Land} from './land';
 import {stationGap} from './stations';
-import {chosen,TAIL} from '../railway/active';
-import {crossingAt} from './trackside';
+import {chosen,inCity,TAIL} from '../railway/active';
 import {underOverpass} from './overpasses';
 import {SERVICE,onRoad} from './roads';
 import {inYard} from './yard';
@@ -23,12 +22,12 @@ const paint:RGB[]=[[.36,.56,.60],[.78,.62,.38],[.66,.40,.30],[.48,.58,.38],[.74,
 /** Walls and homes for a stretch, without looking at the ground: whether it is town is checked when they are placed. */
 export function edgesBetween(from:number,to:number):Edge[]{
  const out:Edge[]=[];
- for(let k=Math.ceil(from/PANEL);k*PANEL<to;k++){const m=k*PANEL;if(m<0||m>totalGeometryM||Math.abs(m-CSMT.m)<330||tunnelAt(m,12)||bridgeAt(m,10)||crossingAt(m,12)||stationGap(m)<185)continue;
-  for(const e of [-1,1]){const r=random(k,e+5,911),at=(d:number)=>e>0?lastTrack(m)+d:-d,crowd=noise(m/210,e*7.3,57);
+ for(let k=Math.ceil(from/PANEL);k*PANEL<to;k++){const m=k*PANEL;if(m<0||m>totalGeometryM||Math.abs(m-CSMT.m)<330||tunnelAt(m,12)||bridgeAt(m,10)||stationGap(m)<185)continue;
+  for(const e of [-1,1]){const r=random(k,e+5,911),at=(d:number)=>e>0?lastTrack(m)+d:-d,crowd=noise(m/210,e*7.3,57)+(inCity(kmAtMeters(m))||stationGap(m)<2500?.5:0);
    // Now and then a panel has fallen, where people have made a path.
    if(r()>.045&&!underOverpass(m,0,-10))out.push({kind:'wall',m,side:at(WALL),turn:e>0?0:Math.PI,tint:(g=>[g,g*.98,g*.93] as RGB)(.72+.2*noise(m/40,e*3,58)+.08*r())});
    if(crowd<-.10||underOverpass(m,14,5))continue;
-   for(const [d,odds] of [[12.6,.86],[18.4,.70]] as const){const q=r(),tall=r(),shift=(r()-.5)*.8,tone=paint[Math.floor(r()*paint.length)],g=.72+.26*r();if(q<odds)out.push({kind:tall<.34?'floors':'home',m:m+shift,side:at(d+shift),turn:(e>0?0:Math.PI)+(r()-.5)*.24,tint:tone.map(c=>c*g) as RGB,size:[.72+.34*r(),.80+.35*r(),.82+.28*r()]});}
+   for(const [d,odds] of [[12.6,.96],[18.4,.93]] as const){const q=r(),tall=r(),shift=(r()-.5)*.8,tone=paint[Math.floor(r()*paint.length)],g=.72+.26*r();if(q<odds)out.push({kind:tall<.34?'floors':'home',m:m+shift,side:at(d+shift),turn:(e>0?0:Math.PI)+(r()-.5)*.24,tint:tone.map(c=>c*g) as RGB,size:[.72+.34*r(),.80+.35*r(),.82+.28*r()]});}
   }}
  return out;
 }
@@ -41,7 +40,7 @@ export function onStreets(i:number,j:number):Place[]{
  for(const across of [false,true])for(let k=0;k<(across?5:6);k++){const s=k*32+16,left=(k+(across?j:i))%2?1:-1; // plots are 32 m, streets run down the middle of the first
   const put=(along:number,off:number,kind:Place['kind'],turn:number,tint:RGB=[1,1,1])=>out.push(across?{kind,x:x0+along,z:z0+16+off,a:turn+Math.PI/2,tint}:{kind,x:x0+16+off,z:z0+along,a:turn,tint});
   if(k)put(s,6.2*left,'lamp',across===left>0?Math.PI:0);
-  if(k)for(let n=0;n<3;n++){const q=r(),side=r()<.5?1:-1,at=s-11+n*8+r()*3;if(q<.46)put(at,3.9*side,q<.15?'auto':'car',side>0?0:Math.PI,cars[Math.floor(r()*cars.length)]);}}
+  if(k)for(let n=0;n<3;n++){const q=r(),side=r()<.5?1:-1,at=s-11+n*8+r()*3;if(q<.66)put(at,3.9*side,q<.15?'auto':'car',side>0?0:Math.PI,cars[Math.floor(r()*cars.length)]);}}
  return out;
 }
 const grey:RGB=[.46,.48,.49],dark:RGB=[.10,.10,.11],glass:RGB=[.13,.17,.20],tin:RGB=[.52,.55,.56],blue:RGB=[.12,.30,.62];

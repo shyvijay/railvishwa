@@ -26,7 +26,7 @@ test('mapped water sinks the ground and leaves the railway bank alone',()=>{
 });
 test('no road just stops: each runs on to a street or a cart track',()=>{
  assert.ok(roads.length>10);let met=0,all=0;
- for(const r of roads)for(const [side,to] of [[-1,r.left],[1,r.right]] as const){const p=poseAtMeters(r.m),s=side<0?-to:lastTrack(r.m)+to;all++;assert.ok(to>=(r.kind==='flyover'?LEVEL+RAMP:60)&&to<=340);if(street(p.x+Math.cos(p.heading)*s,p.z-Math.sin(p.heading)*s)<1)met++;}
+ for(const r of roads)for(const [side,to] of [[-1,r.left],[1,r.right]] as const){const p=poseAtMeters(r.m),s=side<0?-to:lastTrack(r.m)+to;all++;assert.ok(to>=LEVEL+RAMP&&to<=LEVEL+RAMP+245);if(street(p.x+Math.cos(p.heading)*s,p.z-Math.sin(p.heading)*s)<1)met++;}
  assert.ok(met/all>.97,`${met} of ${all}`);
 });
 test('the yards keep the road free and nothing stands in anything else',()=>{

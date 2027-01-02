@@ -42,7 +42,7 @@ test('delay is unknown without a fresh report, and shifts everything with one',(
 });
 test('replay clock plays, pauses and stops at the ends',()=>{
  assert.equal(readClock(replay(START,1000,10),2000),START+10);
- assert.deepEqual(RATES.map(r=>r*BASE_RATE),[5,10,25,50]);assert.equal(readClock(replay(START,1000,BASE_RATE),3000),START+10);
+ assert.deepEqual(RATES.map(r=>r*BASE_RATE),[5,10]);assert.equal(readClock(replay(START,1000,BASE_RATE),3000),START+10);
  assert.equal(readClock(replay(START,1000,10,false),9000),START);
  assert.equal(readClock(replay(END-1,0,10),60000),END);
 });
