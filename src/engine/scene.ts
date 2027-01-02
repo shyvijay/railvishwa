@@ -1,4 +1,4 @@
-import {Engine,Scene,Color3,Color4,Vector3,FreeCamera,HemisphericLight,DirectionalLight,CascadedShadowGenerator,ShadowGenerator,MeshBuilder,Mesh,ShaderMaterial,StandardMaterial,Effect,DefaultRenderingPipeline,SSAO2RenderingPipeline,ImageProcessingConfiguration,type AbstractMesh} from '@babylonjs/core';
+import {Engine,Scene,Color3,Color4,Vector3,FreeCamera,HemisphericLight,DirectionalLight,ShadowGenerator,MeshBuilder,Mesh,ShaderMaterial,StandardMaterial,Effect,DefaultRenderingPipeline,SSAO2RenderingPipeline,ImageProcessingConfiguration,type AbstractMesh} from '@babylonjs/core';
 import {ticker} from './ticker';
 import {createTrain} from './train/coach';
 import {fitModel,loadModel,HEAD} from './train/model';
@@ -12,7 +12,8 @@ import {createMirror} from './world/mirror';
 import {createPassing} from './world/passing';
 import {enclosed,tunnelAt,bridgeAt,type Span} from './railway/structures';
 import {createWorld,lampColour} from './world/world';
-import {loadHeights} from './world/land';
+import {SteadyShadows} from './world/shadows';
+import {loadHeights,loadShores} from './world/land';
 import {stationGap} from './world/stations';
 import {line,train as service,TAIL} from './railway/active';
 import {lastTrack} from './world/corridor';
@@ -64,11 +65,11 @@ export async function createSimulation(canvas:HTMLCanvasElement,quality:Quality,
  if(engine.webGLVersion<2){engine.dispose();throw new Error('WebGL2 is not available');}
  if(film){engine.setHardwareScalingLevel(1);engine.setSize(film.width,film.height);engine.getCaps().parallelShaderCompile=undefined;} // nothing may appear a frame late
  else engine.setHardwareScalingLevel(1/Math.min(window.devicePixelRatio||1,low?1.25:2));
- const [heights,parts]=await Promise.all([loadHeights(),loadModel()]),scene=new Scene(engine);scene.clearColor=new Color4(0,0,0,1);scene.autoClear=true;scene.skipPointerMovePicking=true;
+ const [heights,shores,parts]=await Promise.all([loadHeights(),loadShores(),loadModel()]),scene=new Scene(engine);scene.clearColor=new Color4(0,0,0,1);scene.autoClear=true;scene.skipPointerMovePicking=true;
  const camera=new FreeCamera('journey',new Vector3(.05,2.47,1.2),scene);camera.minZ=.15;camera.maxZ=16000;scene.activeCamera=camera;
  const ambient=new HemisphericLight('sky light',Vector3.Up(),scene);ambient.specular=Color3.Black();
  const sun=new DirectionalLight('sun',new Vector3(0,-1,0),scene);
- const world=createWorld(scene,low,heights),air=world.air,train=createTrain(scene),curtain=createCurtain(scene,train.interior,!low);
+ const world=createWorld(scene,low,heights,shores),air=world.air,train=createTrain(scene),curtain=createCurtain(scene,train.interior,!low);
  const model=parts&&fitModel(scene,air,train,parts,service.coaches-(service.rake==='vande'?2:0)),head=model?HEAD:20;air.nose=head+9.7;air.tail=1-TAIL;air.front=service.rake==='vande'?head+5:head-10.5;
  const people=parts&&createPeople(scene,air,parts,world.root,model?.furnished?train.interior:undefined,low);
  const traffic=parts&&createTraffic(scene,air,parts,model?.letters,low,people?.doorways);
@@ -83,7 +84,7 @@ export async function createSimulation(canvas:HTMLCanvasElement,quality:Quality,
  const dome=MeshBuilder.CreateIcoSphere('sky dome',{radius:1,subdivisions:3,sideOrientation:Mesh.BACKSIDE},scene),skyMat=new ShaderMaterial('sky',scene,'railSky',{attributes:['position'],uniforms:['viewProjection','eye','uSunA','uSunC','uTurn','uCloud','uTime','uStars','uAir','uFog','uFogC','uMoon','uGlow'],samplers:['uSkyT','uNoiseT'],defines:[`#define STEPS ${low?3:6}`]});
  skyMat.backFaceCulling=false;skyMat.disableDepthWrite=true;dome.material=skyMat;dome.alwaysSelectAsActiveMesh=true;dome.isPickable=false;skyMat.setTexture('uSkyT',air.sky);skyMat.setTexture('uNoiseT',air.noise);
  // Shadows: sharp beside the train, softer and coarser with distance.
- const shadow=new CascadedShadowGenerator(low?1024:2048,sun);shadow.numCascades=low?2:4;shadow.lambda=low?.95:.88;shadow.shadowMaxZ=low?150:420;shadow.stabilizeCascades=true;shadow.cascadeBlendPercentage=low?0:.12;shadow.depthClamp=true;
+ const shadow=new SteadyShadows(world.root,low?1024:2048,sun);shadow.numCascades=low?2:4;shadow.lambda=low?.95:.88;shadow.shadowMaxZ=air.shade;shadow.stabilizeCascades=true;shadow.cascadeBlendPercentage=low?0:.12;shadow.depthClamp=true;
  shadow.usePercentageCloserFiltering=true;shadow.filteringQuality=low?ShadowGenerator.QUALITY_LOW:ShadowGenerator.QUALITY_MEDIUM;shadow.bias=.006;shadow.normalBias=.012;
  const trainMeshes=train.root.getChildMeshes();for(const m of trainMeshes)m.receiveShadows=true;
  const fixed:AbstractMesh[]=[...trainMeshes.filter(m=>(m.material?.alpha??1)===1&&!m.material?.name.includes('train')),...(model?.casters??[]),...world.track.masts];
@@ -117,7 +118,7 @@ export async function createSimulation(canvas:HTMLCanvasElement,quality:Quality,
   if(foggy){const s=soften(up,direct,down,elevation);up=s.up;direct=s.direct;down=s.down;fogBase=[...s.colour,s.toward];}
   ambient.diffuse=new Color3(up[0],up[1],up[2]);ambient.groundColor=new Color3(down[0],down[1],down[2]);sun.diffuse=new Color3(direct[0],direct[1],direct[2]);sun.specular=sun.diffuse;
   const dusk=1-smooth(-3,5,elevation);air.sunR=direct[0];air.sunG=direct[1];air.sunB=direct[2];air.lamps=dusk;evening=dusk;dark=-1;air.emit=mix(.35,1.25,night);air.mist=mix(.00005,.00013,1-smooth(4,30,elevation));
-  const lampsOn=foggy?Math.max(dusk,.45):dusk;world.lamp.emissiveColor=lampColour(1.7*lampsOn,1);world.paving.emissiveColor=lampColour(.16*dusk,1);world.paint.emissiveColor=lampColour(.13*dusk,1);world.flood.emissiveColor=lampColour(.42*dusk,1);people?.light(dusk);world.overpasses.light(dusk);world.beams.emissiveColor=lampColour(1.9*dusk,1);moon=night;world.trackside.light(dusk);world.city.light(lampsOn);for(const m of lamps)m.emissiveColor=lampColour(mix(.9,2.6,lampsOn),1);
+  const lampsOn=foggy?Math.max(dusk,.45):dusk;world.lamp.emissiveColor=lampColour(1.7*lampsOn,1);world.paving.emissiveColor=lampColour(.16*dusk,1);world.paint.emissiveColor=lampColour(.13*dusk,1);world.flood.emissiveColor=lampColour(.42*dusk,1);people?.light(dusk);world.overpasses.light(dusk);world.beams.emissiveColor=lampColour(1.9*dusk,1);moon=night;world.trackside.light(dusk);world.city.light(lampsOn);world.streetlife.light(lampsOn);for(const m of lamps)m.emissiveColor=lampColour(mix(.9,2.6,lampsOn),1);
   // The coach's own warm lights take over as daylight fades.
   for(const {m,c} of inside){const g=mix(.11,.17,dusk),w=[1,mix(.98,.80,dusk),mix(.94,.55,dusk)],d=m.diffuseTexture?new Color3(w[0],w[1],w[2]):new Color3(c.r,c.g*w[1],c.b*w[2]);m.emissiveColor=d.scale(g);}
   skyMat.setVector4('uCloud',{x:up[0],y:up[1],z:up[2],w:Math.cos(elevation*Math.PI/180)} as never);skyMat.setFloat('uStars',night);shown=elevation;
@@ -179,8 +180,8 @@ export async function createSimulation(canvas:HTMLCanvasElement,quality:Quality,
   skyMat.setVector3('eye',camera.position);skyMat.setVector4('uSunA',{x:sx,y:sz,z:air.y,w:Math.sin(e)} as never);skyMat.setVector4('uSunC',{x:air.sunR,y:air.sunG,z:air.sunB,w:0} as never);skyMat.setVector4('uTurn',{x:air.cos,y:air.sin,z:w.origin.x*.0004,w:w.origin.z*.0004} as never);skyMat.setFloat('uTime',air.time);
   // Glow around lamps, wherever fog or darkness shows it.
   const p=w.carriage(head),pc=Math.cos(p.yaw),ps=Math.sin(p.yaw),own=outdoors?(service.rake==='vande'?[[-1.37,1.51,9.36],[1.37,1.51,9.36]]:[[0,LAMP_Y,9.6],[-.92,1.74,10.2],[.92,1.74,10.2]]).map(([x,y,z])=>({x:p.x+x*pc+z*ps,y:p.y+y,z:p.z-x*ps+z*pc,fx:ps,fz:pc,kind:HEADLIGHT})):undefined;
-  glow.update(camera.position,air.fog,evening,()=>[...[...world.places.stations.values()].flat().filter(m=>m.name==='station lamp'||m.name==='terminus clock').map(m=>(m.name==='station lamp'?[m,STATION,0]:[m,CLOCK,-1]) as [Mesh,number,number]),...world.trackside.lens.map(({c,m})=>[m,c==='green'?GREEN:c==='yellow'?YELLOW:RED,-1] as [Mesh,number,number]),[world.city.lamps,STREET,0],...[...world.track.lamps(),...world.overpasses.lamps()].map(m=>[m,STREET,0] as [Mesh,number,number])],[...(passing?.beacons??[]),...(traffic?.beacons??[])],own);
+  glow.update(camera.position,air.fog,evening,()=>[...[...world.places.stations.values()].flat().filter(m=>m.name==='station lamp'||m.name==='terminus clock').map(m=>(m.name==='station lamp'?[m,STATION,0]:[m,CLOCK,-1]) as [Mesh,number,number]),...world.trackside.lens.map(({c,m})=>[m,c==='green'?GREEN:c==='yellow'?YELLOW:RED,-1] as [Mesh,number,number]),[world.city.lamps,STREET,0],[world.streetlife.lamps,STREET,0],...[...world.track.lamps(),...world.overpasses.lamps()].map(m=>[m,STREET,0] as [Mesh,number,number])],[...(passing?.beacons??[]),...(traffic?.beacons??[])],own);
   skyMat.setVector4('uAir',{x:air.time,y:air.mist,z:air.beam,w:air.nose} as never);skyMat.setVector4('uFog',{x:air.fog,y:air.inside,z:air.shaft,w:air.deep} as never);skyMat.setVector4('uFogC',{x:air.fogColour[0],y:air.fogColour[1],z:air.fogColour[2],w:air.fogColour[3]} as never);
-  list.renderList=[...held,...world.plants.shadow,...world.places.shadow,...world.works.shadow,...world.trackside.shadow,...world.city.shadow,...world.overpasses.shadow,...(passing?.shadow??[]),...(traffic?.shadow??[]),...(people?.shadow??[])].filter(m=>m.isEnabled());
+  list.renderList=[...held,...world.plants.shadow,...world.places.shadow,...world.works.shadow,...world.trackside.shadow,...world.city.shadow,...world.overpasses.shadow,...world.streetlife.shadow,...world.scenery.shadow,...(passing?.shadow??[]),...(traffic?.shadow??[]),...(people?.shadow??[])].filter(m=>m.isEnabled());
  },dispose(){scene.dispose();engine.dispose();}};
 }

@@ -49,6 +49,8 @@ function up(of:string,number:string,own:Partial<TrainInfo>,rows:string):TrainInf
  const halts=rows.split('|').map(r=>{const [map,a,d]=r.split(','),x=names.get(map);if(!x)throw new Error('No name for '+map);return h(map,a==='?'?'':a,d??'',x.name,x.mr,x.hi,a==='?');});
  const {note,...rest}=there;return {...rest,...(there.away&&note?{note}:{}),id:number,number,line:there.line??of,back:true,up:true,pair:of,from:there.to,to:there.from,halts,...own};
 }
+/** The Deccan Queen on the mapped line of its return train, with its own published times. If that file cannot be loaded, the approximate track of DECCAN is shown. */
+export const DECCAN_MAPPED:TrainInfo=up('12123','12124',{scene:{label:'Ride the ghats',map:'Khandala',by:-1500}},`Pune Junction,,07:15|Lonavala,08:06,08:07|Dadar,10:03,10:05|Mumbai CSMT,10:25`);
 const UP:TrainInfo[]=[
  up('22225','22226',{days:[0,1,2,3,5,6],scene:{label:'Ride the ghats',map:'Khandala',by:-1500}},`Solapur,,06:05|Kurduvadi Junction,06:53,06:55|Daund Junction,08:08,08:10|Pune Junction,09:15,09:20|Kalyan Junction,11:33,11:35|Thane,11:50,11:52|Dadar,12:12,12:14|Mumbai CSMT,12:35`),
  up('11003','11004',{scene:{label:'Ride the Konkan',map:'Ratnagiri',by:5000},note:'The Tutari Express starts at Sawantwadi Road. It does not run from Madgaon.'},`Sawantwadi Road,,20:00|Kudal,20:14,20:16|Sindhudurg,20:28,20:30|Kankavali,20:45,20:47|Nandgaon Road,20:58,21:00|Vaibhavwadi Road,21:12,21:14|Rajapur Road,21:40,21:42|Vilavade,21:56,21:58|Adavali,22:12,22:14|Ratnagiri,23:05,23:10|Sangameshwar,23:38,23:40|Aravali Road,23:50,23:52|Sawarda,+00:02,+00:04|Chiplun,+00:22,+00:24|Khed,?|Veer,+01:38,+01:40|Mangaon,+01:56,+01:58|Roha,+03:12,+03:15|Panvel,+04:27,+04:30|Thane,+05:48,+05:50|Dadar,+06:40`),

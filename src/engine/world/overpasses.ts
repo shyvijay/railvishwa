@@ -1,30 +1,18 @@
 import {Color3,Mesh,type Material,type Scene,type StandardMaterial,type TransformNode} from '@babylonjs/core';
-import {poseAtMeters,kmAtMeters,totalGeometryM} from '../railway/geography';
-import {tunnelAt,bridgeAt} from '../railway/structures';
-import {inCity,inGhats} from '../railway/active';
-import {stationGap,stationMeters} from './stations';
+import {poseAtMeters} from '../railway/geography';
 import {SECOND_TRACK,extraPairs,pairOffset,lastTrack} from './corridor';
-import {CSMT} from './stationplan';
 import {footbridge} from './furniture';
 import {fill,type Spot} from './plants';
 import {kit,type RGB} from './kit';
 import {random,mix} from './noise';
+import {LEVEL,RAMP,flyovers,footovers,roadAt} from './roads';
 import type {Land} from './land';
 // Road flyovers and public footbridges over the line. Placed by a repeatable pattern in towns: generated scenery,
 // not surveyed bridges.
 /** Top of the road above the track datum, clear of the overhead wires. */
 export const ROAD=8.9;
-const LEVEL=13,RAMP=128,WIDTH=9.6;
-const open=(m:number,by:number)=>m>500&&m<totalGeometryM-500&&Math.abs(m-CSMT.m)>650&&!tunnelAt(m,by)&&!bridgeAt(m,by);
-/** Half-way between two masts, which stand every 60 m. */
-const between=(m:number)=>Math.floor(m/60)*60+30;
-const town=(m:number)=>[-400,0,400].every(d=>inCity(kmAtMeters(m+d)));
-export const flyovers:number[]=[],footovers:number[]=[];
-for(let k=0;k*1800<totalGeometryM;k++){const r=random(k,3,1301),m=between(k*1800+200+r()*700);if(town(m)&&stationGap(m)>330&&open(m,60))flyovers.push(m);}
-// Smaller towns have one beside some of their stations.
-for(const s of stationMeters){const r=random(Math.round(s.m),9,1303);if(r()>.55)continue;const m=between(s.m+(r()<.5?-1:1)*(430+r()*130));if(!town(m)&&!inGhats(kmAtMeters(m),-1,1)&&stationGap(m)>330&&open(m,60)&&!flyovers.some(f=>Math.abs(f-m)<700))flyovers.push(m);}
-flyovers.sort((a,b)=>a-b);
-for(let k=0;k*900<totalGeometryM;k++){const m=between(k*900+450);if(town(m)&&stationGap(m)>330&&open(m,30)&&!flyovers.some(f=>Math.abs(f-m)<150))footovers.push(m);}
+const WIDTH=9.6;
+export {flyovers,footovers};
 const closest=(list:number[],m:number)=>{let a=0,b=list.length;while(a<b){const c=(a+b)>>1;if(list[c]<m)a=c+1;else b=c;}return Math.min(a<list.length?list[a]-m:Infinity,a?m-list[a-1]:Infinity);};
 /** Whether a spot near the line, `out` metres outside the outer tracks, lies under or beside an overpass. */
 export const underOverpass=(m:number,out:number,by=0)=>closest(flyovers,m)<WIDTH/2+1.5+by&&out<LEVEL+RAMP+8||closest(footovers,m)<15+by&&out<15+by;
@@ -53,10 +41,11 @@ export function createOverpasses(scene:Scene,root:TransformNode,land:Land,mats:{
  function flyover(m:number,place:(m:TransformNode,x:number,z:number,y?:number)=>void):Fly|{meshes:Mesh[]}{
   const o=poseAtMeters(m),R=lastTrack(m),c=Math.cos(o.heading),s=Math.sin(o.heading),ground=(x:number)=>land.height(o.x+c*x,o.z-s*x)-o.y,end=LEVEL+RAMP,gl=ground(-end)+.25,gr=ground(R+end)+.25;
   if(Math.max(gl,gr)>6||Math.min(gl,gr)<-9)return {meshes:[]}; // the land does not suit a road here
-  const y=(x:number)=>x<0?roadHeight(-x,gl):x>R?roadHeight(x-R,gr):ROAD,k=kit(),t=kit(),from=-end,to=R+end;
+  const y=(x:number)=>x<-end?ground(x)+.25:x>R+end?ground(x)+.25:x<0?roadHeight(-x,gl):x>R?roadHeight(x-R,gr):ROAD,k=kit(),t=kit(),way=roadAt.get(m)!,from=-way.left,to=R+way.right;
   // Deck in short straight pieces: slab, road, kerbs and railings, with deep girders over the tracks.
-  const cuts:number[]=[];for(let x=from;x<-LEVEL;x+=8)cuts.push(x);cuts.push(-LEVEL,-5.4,R+5.4,R+LEVEL);for(let x=R+LEVEL+8;x<to;x+=8)cuts.push(x);cuts.push(to);
+  const cuts:number[]=[];for(let x=from;x<-end-4;x+=8)cuts.push(x);for(let x=-end;x<-LEVEL;x+=8)cuts.push(x);cuts.push(-LEVEL,-5.4,R+5.4,R+LEVEL);for(let x=R+LEVEL+8;x<R+end;x+=8)cuts.push(x);cuts.push(R+end);for(let x=R+end+8;x<to-4;x+=8)cuts.push(x);cuts.push(to);
   for(let i=1;i<cuts.length;i++){const a=cuts[i-1],b=cuts[i],ya=y(a),yb=y(b),l=Math.hypot(b-a,yb-ya)+.06,tilt=Math.atan2(yb-ya,b-a),x=(a+b)/2,h=(ya+yb)/2;
+   if(b<=-end||a>=R+end){t.box(x,h-.12,0,l,.34,WIDTH-1.5,tar,0,tilt);k.box(x,h-.30,0,l,.5,WIDTH+.4,[.34,.29,.23],0,tilt);continue;} // on the ground, to the street it joins
    k.box(x,h-.24,0,l,.44,WIDTH,concrete,0,tilt);t.box(x,h+.01,0,l,.05,WIDTH-1.5,tar,0,tilt);
    for(const e of [-1,1]){k.box(x,h+.42,e*(WIDTH/2-.16),l,.90,.26,concrete,0,tilt).box(x,h+.98,e*(WIDTH/2-.16),l,.10,.12,[.36,.44,.48],0,tilt).box(x,h+.10,e*(WIDTH/2-.5),l,.18,.36,i%2?yellow:dark,0,tilt);}
    const over=b>-LEVEL&&a<R+LEVEL;if(over)for(const z of [-3.4,-1.1,1.1,3.4])k.box(x,h-.86,z,l,.82,.46,worn);

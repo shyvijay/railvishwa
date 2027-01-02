@@ -12,12 +12,14 @@ import {BASE_RATE,RATES,readClock,replay,type Clock} from '../engine/status/cloc
 import {sunPosition,PRESET,type Lighting,type Sun} from '../engine/status/daylight';
 import RouteMap from './RouteMap';
 import Hud,{delayText,headline,StationLabel} from './Hud';
+import {places,rideTo,beside} from '../engine/railway/scenic';
 import {stationNow} from '../engine/status/station';
 import type {View,Quality} from '../engine/scene';
 import {createSound,type Sound} from '../engine/sound';
 type Sim=Awaited<ReturnType<typeof import('../engine/scene').createSimulation>>;
 type Light=Lighting|'auto';
 const LIGHTS:Record<Light,string>={auto:'Time of day',day:'Day',sunset:'Golden hour',blue:'Blue hour',night:'Night'};
+const KIND={river:'River bridge',lake:'Lake',fall:'Waterfall',fort:'Hill fort',peak:'Peak',viaduct:'Viaduct',tunnel:'Tunnel'};
 const DAYS=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
 /** Where the shortcut to the best scenery starts. */
 const sceneKm=chosen?route.points.length&&chosen.file.stations.find(s=>s[1]===chosen!.info.scene.map)![0]/1000+chosen.info.scene.by/1000:65.4;
@@ -94,6 +96,7 @@ export default function Journey(){
  <div className="progress"><div style={{width:km/route.distance*100+'%'}}/></div><p className="segment">{km.toFixed(1)} km from {train.from}, {(route.distance-km).toFixed(1)} km to go</p>
  <ol className="stations" ref={list}>{route.points.map(p=>{const stop=stops.find(s=>s.name===p.name),here=status.at?.name===p.name,passed=!here&&km>p.km;
   return <li key={p.name}><button className={'station'+(stop?' stop':'')+(passed?' passed':'')+(here?' here':'')} onClick={()=>ride(timeAtKm(p.km))} aria-label={`Replay from ${p.name}`}><span className="station-dot"/><span>{p.name}<small>{here?'Train is here':stop?`${chosen?Math.round(p.km):p.km} km`:p.unsure?'Stops here, time not confirmed':'Passes without stopping'}</small></span><span className="station-km">{stop?clockText(stop.arrive??stop.depart!):`about ${clockText(timeAtKm(p.km))}`}</span></button></li>;})}</ol>{chosen?.info.note&&<p className="segment">{chosen.info.note}</p>}
+ {places.length>0&&<details className="scenic"><summary>Scenic places on this route ({places.length})</summary><ul>{places.map(p=><li key={p.en+p.m}><button onClick={()=>ride(timeAtKm(rideTo(p)))} aria-label={`Ride to ${p.en}`}><span><strong>{p.en}</strong> <span lang="mr">{p.mr}</span></span><small>{KIND[p.kind]}{p.from===undefined?`, ${(beside(p).away/1000).toFixed(1)} km to the ${beside(p).side}`:''}</small></button></li>)}</ul></details>}
  <RouteMap km={km}/><p className="segment">{geo.lat.toFixed(4)}° N, {geo.lon.toFixed(4)}° E. {geo.mapped?'Mapped track here.':'Approximate track here.'}</p>
  </aside>
  </div>

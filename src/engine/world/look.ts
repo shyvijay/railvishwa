@@ -6,13 +6,13 @@ import {FOG_GLSL} from './fog';
 // shadows stay the engine's own.
 export type Kind='solid'|'gloss'|'ground'|'leaf'|'grass'|'stone'|'facade'|'paint'|'steel'|'pane'|'cloth'|'rail'|'ballast'|'home'|'tie'|'water';
 const KINDS:Kind[]=['solid','gloss','ground','leaf','grass','stone','facade','paint','steel','pane','cloth','rail','ballast','home','tie','water'];
-export type Air={noise:BaseTexture;/** What lies above the nearest water, seen from below it, and the height of that water; no mirror when it is far. */mirror?:BaseTexture;mirrorY:number;sky:RawTexture;x:number;y:number;z:number;cos:number;sin:number;sunX:number;sunZ:number;sunR:number;sunG:number;sunB:number;time:number;emit:number;mist:number;lamps:number;beam:number;nose:number;/** Up to two tunnels near the viewer, as portal planes: x, z and the way in. */bores:number[][];/** Track height at each of those portals. */sills:number[];wave:number;/** Metres the train moved in the last frame. */motion:number;/** How far right the tracks reach, and how built-up it is, 0 to 1. */tracks:number;town:number;/** Where the train ends, and how bright its windows are. */tail:number;windows:number;/** Where the first lit window is. */front:number;/** The track's own course under the train: how far it has bent sideways and risen, at 16 places from BEND_FROM on, BEND_STEP metres apart. */bend:Matrix;rise:Matrix;/** Climb per metre behind and ahead of the engine, so that dirt follows the train and not the horizon. */grade:[number,number];/** Fog per metre, 0 when clear. */fog:number;fogColour:number[];/** 1 while the viewer sits inside the train, whose rooms stay clear. */inside:number;/** How visible the headlight's beam is in the air. */shaft:number;/** Metres from the camera to the nearest portal while it is inside a tunnel. */deep:number;config:ImageProcessingConfiguration};
+export type Air={/** How far away shadows end, in metres. */shade:number;noise:BaseTexture;/** What lies above the nearest water, seen from below it, and the height of that water; no mirror when it is far. */mirror?:BaseTexture;mirrorY:number;sky:RawTexture;x:number;y:number;z:number;cos:number;sin:number;sunX:number;sunZ:number;sunR:number;sunG:number;sunB:number;time:number;emit:number;mist:number;lamps:number;beam:number;nose:number;/** Up to two tunnels near the viewer, as portal planes: x, z and the way in. */bores:number[][];/** Track height at each of those portals. */sills:number[];wave:number;/** Metres the train moved in the last frame. */motion:number;/** How far right the tracks reach, and how built-up it is, 0 to 1. */tracks:number;town:number;/** Where the train ends, and how bright its windows are. */tail:number;windows:number;/** Where the first lit window is. */front:number;/** The track's own course under the train: how far it has bent sideways and risen, at 16 places from BEND_FROM on, BEND_STEP metres apart. */bend:Matrix;rise:Matrix;/** Climb per metre behind and ahead of the engine, so that dirt follows the train and not the horizon. */grade:[number,number];/** Fog per metre, 0 when clear. */fog:number;fogColour:number[];/** 1 while the viewer sits inside the train, whose rooms stay clear. */inside:number;/** How visible the headlight's beam is in the air. */shaft:number;/** Metres from the camera to the nearest portal while it is inside a tunnel. */deep:number;config:ImageProcessingConfiguration};
 /** From behind the longest train to some way ahead of its engine. */
 export const BEND_FROM=-704,BEND_STEP=64;
-export function createAir(scene:Scene,noise:BaseTexture):Air{
+export function createAir(scene:Scene,noise:BaseTexture,shade=420):Air{
  const sky=new RawTexture(new Uint16Array(SKY_W*SKY_H*4),SKY_W,SKY_H,Constants.TEXTUREFORMAT_RGBA,scene,false,false,Texture.BILINEAR_SAMPLINGMODE,Constants.TEXTURETYPE_HALF_FLOAT);
  sky.wrapU=sky.wrapV=Constants.TEXTURE_CLAMP_ADDRESSMODE;const config=new ImageProcessingConfiguration();config.isEnabled=false;
- return {noise,sky,mirrorY:-1e5,x:0,y:0,z:0,cos:1,sin:0,sunX:1,sunZ:0,sunR:0,sunG:0,sunB:0,time:0,emit:0,mist:0,lamps:0,beam:0,nose:29.6,bores:[0,1,2,3].map(()=>[0,0,0,0]),sills:[0,0,0,0],wave:0,motion:0,tracks:4.7,town:0,tail:-100,windows:0,front:10,bend:Matrix.Zero(),rise:Matrix.Zero(),grade:[0,0],fog:0,fogColour:[0,0,0,0],inside:1,shaft:0,deep:0,config};
+ return {shade,noise,sky,mirrorY:-1e5,x:0,y:0,z:0,cos:1,sin:0,sunX:1,sunZ:0,sunR:0,sunG:0,sunB:0,time:0,emit:0,mist:0,lamps:0,beam:0,nose:29.6,bores:[0,1,2,3].map(()=>[0,0,0,0]),sills:[0,0,0,0],wave:0,motion:0,tracks:4.7,town:0,tail:-100,windows:0,front:10,bend:Matrix.Zero(),rise:Matrix.Zero(),grade:[0,0],fog:0,fogColour:[0,0,0,0],inside:1,shaft:0,deep:0,config};
 }
 export function uploadSky(air:Air,sky:Sky,floor:number[]){const out=new Uint16Array(sky.data.length);for(let i=0;i<out.length;i++)out[i]=ToHalfFloat(sky.data[i]+(i%4===3?0:floor[i%4]));air.sky.update(out);}
 export const SKY_GLSL=`
@@ -49,7 +49,10 @@ class LookPlugin extends MaterialPluginBase{
 #endif
 `.replace(/UGRASS/g,'78.')};
   if(type!=='fragment')return null;
-  return {CUSTOM_FRAGMENT_DEFINITIONS:`uniform sampler2D uNoiseT;uniform sampler2D uSkyT;
+  return {
+  // Shadows melt away before the distance where they end, instead of stopping at a line that travels with the train.
+  '!diffuseBase\\+=info\\.diffuse\\*shadow;':`shadow=mix(shadow,1.,smoothstep(${((this.air?.shade??420)*.62).toFixed(1)},${((this.air?.shade??420)*.95).toFixed(1)},length(vPositionW-vEyePosition.xyz)));diffuseBase+=info.diffuse*shadow;`,
+  CUSTOM_FRAGMENT_DEFINITIONS:`uniform sampler2D uNoiseT;uniform sampler2D uSkyT;
 #if LOOK==15
 uniform sampler2D uMirrorT;
 #endif
@@ -104,14 +107,20 @@ vec3 around(vec3 d){vec3 up=skyColor(vec3(d.x,abs(d.y),d.z));vec3 low=skyColor(v
   float canopy=smoothstep(.36,.62,woods+(c.a-.5)*.42)*mix(.35,1.,smoothstep(300.,900.,far))*(1.-smoothstep(.45,.62,steep));vec4 e=texture2D(uNoiseT,q/37.);
   vec3 leaf=mix(vec3(.016,.030,.010),vec3(.060,.082,.022),smoothstep(.3,.75,e.a))*mix(.75,1.25,a.a);grass=mix(grass,leaf,canopy);bv=toView(e.gb-.5);normalW=normalize(normalW+vec3(bv.x,0.,bv.y)*canopy*2.2);
   grass=mix(grass,mix(vec3(.19,.165,.135),vec3(.115,.108,.098),c.r)*(.75+.5*d.a),smoothstep(.25,.8,town)*mix(.80,.22,smoothstep(.44,.56,b.r*.6+a.a*.4)));
-  // Town streets run in the gaps between the plots where buildings stand (see street in land.ts).
-  {vec2 s=abs(mod(q-16.+vec2(80.,96.),vec2(160.,192.))-vec2(80.,96.));float lane=min(s.x,s.y),along=s.x<s.y?q.y:q.x,w=fwidth(lane)+.02,open=smoothstep(.30,.42,town)*smoothstep(.80,.96,track)*(1.-smoothstep(.05,.12,steep));
+  // Streets run in the gaps between the plots where buildings stand, and all of them join the road beside the line (see
+  // street and SERVICE in roads.ts). Beyond the town the same roads go on as cart tracks, so that none simply ends.
+  // vColor.a holds the distance from the outer track, up to 80 m.
+  {float pave=smoothstep(.22,.36,town)*(1.-smoothstep(.07,.17,steep))*(1.-smoothstep(.35,.6,woods)),aside=vColor.a*80.;vec2 q1=q+(a.gb-.5)*26.*(1.-pave),s=abs(mod(q1-16.+vec2(80.,96.),vec2(160.,192.))-vec2(80.,96.));float cross_=min(s.x,s.y),along=s.x<s.y?q.y:q.x,beside=vColor.a>.995?99.:abs(aside-27.),w=fwidth(cross_)+.02,wb=min(1.5,fwidth(aside)+.02);
+   float easy=1.-smoothstep(.20,.42,steep),open=easy*smoothstep(26.,27.,aside),half_=mix(1.25,5.,pave),side_=mix(1.3,3.6,pave);
+   float on=(1.-smoothstep(half_-w,half_+w,cross_))*open,by=(1.-smoothstep(side_-wb,side_+wb,beside))*easy,lane=min(cross_*3.6/5.,beside);
+   float country=(1.-pave)*(1.-smoothstep(.40,.62,woods))*(1.-smoothstep(250.,800.,far))*.72;
+   vec3 dust=mix(vec3(.20,.150,.100),vec3(.29,.225,.155),c.r)*(.8+.35*d.a);float rut=smoothstep(.25,.5,min(cross_,beside))*(1.-smoothstep(.9,1.2,min(cross_,beside)));dust*=1.-.22*rut*near;
    vec3 tar=vec3(.050,.049,.048)*(.75+.5*c.a)*(.85+.3*d.r);tar=mix(tar,vec3(.13,.115,.095),smoothstep(.55,.7,b.a)*.5);
-   tar=mix(tar,vec3(.42),(1.-smoothstep(.07,.07+w,lane))*step(.5,fract(along/9.))*step(7.,max(s.x,s.y))*(1.-smoothstep(150.,500.,far)));
-   float path=smoothstep(5.-w,5.+w,lane)*(1.-smoothstep(7.-w,7.+w,lane));vec3 slab=vec3(.23,.215,.19)*(.8+.4*d.a);
-   grass=mix(grass,slab,path*open*.85);grass=mix(grass,tar,(1.-smoothstep(5.-w,5.+w,lane))*open);
+   float dash=max((1.-smoothstep(.07,.07+w,cross_))*step(.5,fract(along/9.))*step(7.,max(s.x,s.y))*step(8.,beside),0.);tar=mix(tar,vec3(.42),dash*(1.-smoothstep(150.,500.,far)));
+   float path=max(smoothstep(5.-w,5.+w,cross_)*(1.-smoothstep(7.-w,7.+w,cross_))*open,smoothstep(3.6-wb,3.6+wb,beside)*(1.-smoothstep(5.-wb,5.+wb,beside))*easy)*pave;vec3 slab=vec3(.23,.215,.19)*(.8+.4*d.a);
+   grass=mix(grass,slab,path*.85);grass=mix(grass,mix(dust,tar,smoothstep(.35,.8,pave)),max(on,by)*mix(country,1.,pave));
    // After dark each street lamp lights a pool; the lamps stand every 32 m, on alternate sides (see onStreets in city.ts).
-   if(uSunC.w>0.&&open>0.){float d=abs(mod(along,32.)-16.);lookAdd=grass*vec3(1.,.70,.38)*uSunC.w*open*(1.5*exp(-(d*d+lane*lane*1.3)/70.)+.10*exp(-lane*lane/90.));}}
+   if(uSunC.w>0.&&pave>0.){float d=abs(mod(along,32.)-16.);lookAdd=grass*vec3(1.,.70,.38)*uSunC.w*open*pave*(1.5*exp(-(d*d+cross_*cross_*1.3)/70.)+.10*exp(-cross_*cross_/90.))+grass*vec3(1.,.74,.44)*uSunC.w*easy*pave*.35*exp(-beside*beside/40.);}}
   grass=mix(mix(vec3(.135,.108,.082),vec3(.21,.165,.115),d.a),grass,smoothstep(.02,.24,track+(c.r-.5)*.22));
   baseColor.rgb=grass;}
 #endif
@@ -227,7 +236,7 @@ vec3 around(vec3 d){vec3 up=skyColor(vec3(d.x,abs(d.y),d.z));vec3 low=skyColor(v
   {bool own=vPositionW.z>uYard.z&&vPositionW.z<uAir.w+.4,room=uFog.y>.5&&own&&abs(vPositionW.x)<1.8&&vPositionW.y<4.3;float up=.30+.70*clamp(normalW.y,0.,1.);
    if(!room){
    // Clouds drift over, and their shadows cross the land.
-   {float c=texture2D(uNoiseT,toWorld(vPositionW.xz)/4300.+uAir.x*vec2(.0019,.0011)).r;color.rgb*=1.-.36*smoothstep(.47,.60,c)*smoothstep(.15,.9,uSunC.g)*day;}
+   {float c=texture2D(uNoiseT,toWorld(vPositionW.xz)/4300.+uAir.x*vec2(.0019,.0011)).r;color.rgb*=1.-.20*smoothstep(.40,.68,c)*smoothstep(.15,.9,uSunC.g)*day;}
    // Lamps over the tracks in town, one row every 60 m.
    vec2 rail=uYard.x>0.||uYard.w>0.?offTrack(vPositionW):vec2(0.);
    if(uYard.x>0.&&rail.y<7.9){float z=mod(vPositionW.z+uWave.x,60.);z=min(z,60.-z);float off=max(0.,max(-rail.x-2.5,rail.x-uYard.y-2.5)),far=smoothstep(200.,520.,abs(vPositionW.z));

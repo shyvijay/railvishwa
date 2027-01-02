@@ -4,7 +4,7 @@ import type {Part} from '../train/model';
 import {look,type Air} from './look';
 import {smooth} from './noise';
 import {stationMeters} from './land';
-import {crowdAt,crowdOver,crossAt,onFoot,walkAt,FIGURES,type Person} from './crowd';
+import {crowdAt,crowdOver,crossAt,onFoot,walkAt,FIGURES,STEP_DOWN,type Person} from './crowd';
 // People on platforms, in the coach and in the doorways of local trains. They are scenery.
 type RGB=[number,number,number];
 const rgb=(h:string):RGB=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255) as RGB;
@@ -44,7 +44,7 @@ const dressed=(kind:number,seed:number)=>kind===2?{skin:pick(SKIN,seed,1),top:rg
 export function createPeople(scene:Scene,air:Air,parts:Part[],root:TransformNode,interior:TransformNode|undefined,low:boolean){
  const wardrobe=(name:string)=>Object.fromEntries(GROUPS.map(g=>[g,look(scene,air,`${name} ${g}`,g==='top'||g==='bottom'?'cloth':'solid',{color:'#ffffff',spec:.03})])) as Mats;
  const mats=wardrobe('people'),riders=wardrobe('riders'),make=(n:string,cap:number)=>figure(scene,parts,n,mats,cap,root);
- const near=FIGURES.map(n=>make(n,low?60:120)),far=make('personfar',420),body=make('walkbody',90),leg=make('walkleg',180),arm=make('walkarm',180),all=[...near,far,body,leg,arm],doors=[0,1].map(k=>figure(scene,parts,FIGURES[k],mats,48));
+ const near=FIGURES.map(n=>make(n,low?80:170)),far=make('personfar',900),body=make('walkbody',170),leg=make('walkleg',340),arm=make('walkarm',340),all=[...near,far,body,leg,arm],doors=[0,1].map(k=>figure(scene,parts,FIGURES[k],mats,48));
  const board=(list:typeof TAKEN)=>{if(!interior)return [];return Array.from({length:RIDERS},(_,k)=>{const own=list.filter(t=>t[2]===k),f=figure(scene,parts,`rider${k}`,riders,own.length,interior);for(const [row,x,,seed] of own)f.add(x,1.02,2.42+row*.98-.07,((seed%7)-3)*.02,.97+(seed%5)*.012,dressed(k,seed));f.done();return f;});};
  board(TAKEN);let behind:ReturnType<typeof board>|undefined;
  let name='',split=1e9,level=0,origin=poseAtMeters(0),crowd:ReturnType<typeof crowdAt>={people:[],walkers:[],crossers:[]},close:typeof spots=[],spots:{p:Person;x:number;y:number;z:number;a:number}[]=[];
@@ -57,7 +57,7 @@ export function createPeople(scene:Scene,air:Air,parts:Part[],root:TransformNode
   update(meters:number,eye:number,high:number,seconds:number,place:(m:TransformNode,x:number,z:number,y?:number)=>void){
    const s=GATHER.reduce((a,b)=>Math.abs(b.m-meters)<Math.abs(a.m-meters)?b:a);
    if(Math.abs(s.m-meters)>SHOW+140){if(name){name='';for(const f of all){f.clear();f.done();}}return;}
-   if(s.name!==name){name=s.name;split=1e9;origin=poseAtMeters(s.m);crowd=onFoot.includes(s)?crowdOver(s.m,low):crowdAt(name,s.m,low);spots=crowd.people.map(p=>({p,...at(p.m,p.side)}));for(const f of all)for(const m of f.meshes)place(m,origin.x,origin.z,origin.y);}
+   if(s.name!==name){name=s.name;split=1e9;origin=poseAtMeters(s.m);crowd=onFoot.includes(s)?crowdOver(s.m,low):crowdAt(name,s.m,low);spots=crowd.people.map(p=>{const q=at(p.m,p.side);if(p.outside)q.y+=STEP_DOWN;return {p,...q};});for(const f of all)for(const m of f.meshes)place(m,origin.x,origin.z,origin.y);}
    const from=meters+eye;
    if(Math.abs(from-split)>6||Math.abs(high-level)>4){split=from;level=high;close=[];far.clear();const v=at(from,4);
     for(const {p,x,y,z,a} of spots){const d=Math.hypot(x-v.x,z-v.z,high);if(d>SHOW)continue;const w=wear(p.figure,p.seed);if(d<RANGE)close.push({p,x,y,z,a});else if(p.bench)far.add(x,y-.42,z,a+p.turn,p.size,w);else far.add(x,y,z,a+p.turn,p.size,w);}
@@ -66,7 +66,7 @@ export function createPeople(scene:Scene,air:Air,parts:Part[],root:TransformNode
    for(const f of near)f.clear();for(const {p,x,y,z,a} of close){const k=(p.seed%997)/997*6.283,look=p.bench?.10:.30;near[p.figure].add(x+(p.bench?0:.025*Math.sin(seconds*.55+k)),y,z,a+p.turn+look*smooth(.1,.7,Math.sin(seconds*.23+k*3))-look*smooth(.2,.8,Math.sin(seconds*.17+k*5)),p.size,wear(p.figure,p.seed),p.bench?0:.022*Math.sin(seconds*.8+k*2));}
    for(const f of near)f.done();
    for(const f of [body,leg,arm])f.clear();
-   for(const w of crowd.walkers){const k=walkAt(w,seconds),q=at(s.m+k.m,k.side),t=.38*k.swing*Math.sin(k.phase),yaw=q.a+k.yaw,c=wear(0,w.seed),y=q.y-.9*(1-Math.cos(t));
+   for(const w of crowd.walkers){const k=walkAt(w,seconds),q=at(s.m+k.m,k.side),t=.38*k.swing*Math.sin(k.phase),yaw=q.a+k.yaw,c=wear(0,w.seed),y=q.y+(w.outside?STEP_DOWN:0)-.9*(1-Math.cos(t));
     body.add(q.x,y,q.z,yaw,w.size,c);for(const e of [-1,1]){leg.add(q.x,y,q.z,yaw,w.size,c,t*e,.93,e*.09);arm.add(q.x,y,q.z,yaw,w.size,c,-t*e*.8,1.385,e*.205);}}
    for(const w of crowd.crossers){const k=crossAt(w,seconds),q=at(k.m,k.side),t=.38*Math.sin(k.phase),yaw=q.a+k.yaw,c=wear(0,w.seed),y=q.y-FLOOR+k.up-.9*(1-Math.cos(t));body.add(q.x,y,q.z,yaw,w.size,c);for(const e of [-1,1]){leg.add(q.x,y,q.z,yaw,w.size,c,t*e,.93,e*.09);arm.add(q.x,y,q.z,yaw,w.size,c,-t*e*.8,1.385,e*.205);}}
    for(const f of [body,leg,arm])f.done();

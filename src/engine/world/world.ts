@@ -1,4 +1,7 @@
 import {createCity} from './city';
+import {createShores,type Shores} from './shores';
+import {createStreetlife} from './streetlife';
+import {createScenery} from './scenery';
 import {type StandardMaterial,Color3,TransformNode,Matrix,type BaseTexture,type Scene} from '@babylonjs/core';
 import {poseAtMeters,metersAtKm,relativePose} from '../railway/geography';
 import {createLand,type Heights} from './land';
@@ -19,14 +22,17 @@ import {noiseTexture,sheetTexture,sleeperTexture,leafTexture,frondTexture,grassT
 export const RAIL=.32;
 /** Surfaces are drawn from positions within this distance, because 32-bit shaders lose fine detail far from zero. A whole number of street blocks. */
 const WRAP=192000;
-export function createWorld(scene:Scene,low:boolean,heights?:Heights){
- const land=createLand(heights),root=new TransformNode('world',scene),air=createAir(scene,noiseTexture(scene)),stones=stoneTexture(scene);
+export function createWorld(scene:Scene,low:boolean,heights?:Heights,shores?:Shores){
+ const land=createLand(heights,shores),root=new TransformNode('world',scene),air=createAir(scene,noiseTexture(scene),low?170:420),stones=stoneTexture(scene);
  const lamp=look(scene,air,'station lamps','solid',{color:'#e8e4d6'}),concrete=look(scene,air,'concrete','solid',{color:'#a8a39a'}),paving=look(scene,air,'platform paving','solid',{color:'#a59c8c'}),pole=look(scene,air,'galvanised steel','gloss',{color:'#8b918f',spec:.1});
  const terrain=createTerrain(scene,root,land,look(scene,air,'ground','ground'),low);
  const plants=createPlants(scene,root,land,{leaf:look(scene,air,'leaves and bark','leaf',{map:leafTexture(scene),alphaTest:true,doubleSided:true}),frond:look(scene,air,'palm fronds','leaf',{map:frondTexture(scene),alphaTest:true,doubleSided:true}),grass:look(scene,air,'grass','grass',{map:grassTexture(scene),alphaTest:true,doubleSided:true}),stone:look(scene,air,'basalt','stone',{map:stones})},low);
  const track=createTrack(scene,root,{sleeper:look(scene,air,'sleepers','tie',{map:sleeperTexture(scene)}),ballast:look(scene,air,'ballast','ballast',{map:stones}),rail:look(scene,air,'rail steel','rail',{color:'#7d746c',spec:.45}),concrete,pole,wire:look(scene,air,'copper wire','solid',{color:'#3c342e'}),lamp},low);
  const masonry=masonryTexture(scene),tunnelLamp=look(scene,air,'tunnel lamp','solid',{color:'#ffffff'});tunnelLamp.emissiveColor=new Color3(1.0,.62,.28);
- const works=createWorks(scene,root,{lining:look(scene,air,'tunnel lining','solid',{map:masonry}),stone:look(scene,air,'masonry','solid',{map:masonry}),trim:look(scene,air,'dressed stone','solid',{color:'#9c9282'}),steel:look(scene,air,'bridge steel','paint',{color:'#5d6a6c',spec:.12}),pale:look(scene,air,'pale bridge steel','paint',{color:'#a7b0b3',spec:.14}),water:look(scene,air,'creek','water',{color:'#2b3b34',spec:.5}),lamp:tunnelLamp},low,(m,side)=>{const p=poseAtMeters(m);return land.height(p.x+Math.cos(p.heading)*side,p.z-Math.sin(p.heading)*side)-p.y;});
+ const water=look(scene,air,'creek','water',{color:'#2b3b34',spec:.5}),rivers=createShores(scene,root,shores,water,low),
+  scenery=createScenery(scene,root,land,{rock:look(scene,air,'cliff','solid',{color:'#ffffff',doubleSided:true}),wall:look(scene,air,'fort walls','solid',{color:'#ffffff'}),fall:look(scene,air,'falling water','solid',{alphaTest:true,doubleSided:true})},low),
+  streetlife=createStreetlife(scene,root,land,{solid:look(scene,air,'street paint','solid',{color:'#ffffff'}),road:look(scene,air,'yard floor','solid',{color:'#6d6a64'}),light:look(scene,air,'yard lights','solid',{color:'#3b3d3c'})},low);
+ const works=createWorks(scene,root,{lining:look(scene,air,'tunnel lining','solid',{map:masonry}),stone:look(scene,air,'masonry','solid',{map:masonry}),trim:look(scene,air,'dressed stone','solid',{color:'#9c9282'}),steel:look(scene,air,'bridge steel','paint',{color:'#5d6a6c',spec:.12}),pale:look(scene,air,'pale bridge steel','paint',{color:'#a7b0b3',spec:.14}),water,lamp:tunnelLamp},low,(m,side)=>{const p=poseAtMeters(m);return land.height(p.x+Math.cos(p.heading)*side,p.z-Math.sin(p.heading)*side)-p.y;},s=>!!shores&&[.15,.3,.4,.5,.6,.7,.85].some(t=>{const p=poseAtMeters(s.from+(s.to-s.from)*t);return shores.inside(p.x,p.z)>2;}));
  const lens=(name:string)=>look(scene,air,`signal ${name}`,'solid',{color:'#101010'}),trackside=createTrackside(scene,root,land,{solid:look(scene,air,'trackside paint','solid',{color:'#ffffff'}),road:look(scene,air,'crossing road','solid',{color:'#55534f'}),wire:look(scene,air,'power line','solid',{color:'#33383a',doubleSided:true}),lens:{green:lens('green'),yellow:lens('yellow'),red:lens('red')},print:t=>look(scene,air,'trackside print','solid',{map:t,alphaTest:true})},low);
  const city=createCity(scene,root,land,{solid:look(scene,air,'city paint','solid',{color:'#ffffff'}),home:look(scene,air,'city homes','home',{color:'#ffffff'}),light:look(scene,air,'city lights','solid',{color:'#3b3d3c'})},low);
  const beams=look(scene,air,'overpass lights','solid',{color:'#8a8a86'}),overpasses=createOverpasses(scene,root,land,{solid:look(scene,air,'overpass concrete','solid',{color:'#ffffff'}),paint:look(scene,air,'overpass steel','solid',{color:'#ffffff'}),road:look(scene,air,'overpass road','solid',{color:'#ffffff'}),light:beams},low);
@@ -36,10 +42,10 @@ export function createWorld(scene:Scene,low:boolean,heights?:Heights){
  const bend=new Float32Array(16),rise=new Float32Array(16);
  let ax=0,ay=0,az=0,set=false;const placed=new Map<TransformNode,[number,number,number]>();
  const place=(m:TransformNode,x:number,z:number,y=0)=>{if(!placed.has(m))m.onDisposeObservable.addOnce(()=>placed.delete(m));placed.set(m,[x,y,z]);m.position.set(x-ax,y-ay,z-az);};
- return {root,place,overpasses,beams,works,trackside,city,air,land,terrain,plants,places,track,lamp,paving,paint,flood,signs,update(km:number,budgetMs=5,time=0,life=time){
+ return {root,place,rivers,streetlife,scenery,overpasses,beams,works,trackside,city,air,land,terrain,plants,places,track,lamp,paving,paint,flood,signs,update(km:number,budgetMs=5,time=0,life=time){
   const meters=metersAtKm(km),o=poseAtMeters(meters);
   if(!set||Math.hypot(o.x-ax,o.z-az)>3000){set=true;ax=Math.round(o.x);ay=Math.round(o.y);az=Math.round(o.z);for(const [m,[x,y,z]] of placed)m.position.set(x-ax,y-ay,z-az);}
-  const left=terrain.update(o.x,o.z,budgetMs,place)+(track.update(meters,place),works.update(meters,place),trackside.update(meters,meters+30,place),city.update(o.x,o.z,o.y,meters,place),places.update(o.x,o.z,meters,place)+overpasses.update(meters,life,place))+plants.update(o.x,o.z,budgetMs,place);
+  const left=terrain.update(o.x,o.z,budgetMs,place)+(track.update(meters,place),works.update(meters,place),rivers.update(o.x,o.z,place),streetlife.update(meters,life,place),trackside.update(meters,meters+30,place),city.update(o.x,o.z,o.y,meters,place),places.update(o.x,o.z,meters,place)+overpasses.update(meters,life,place)+scenery.update(o.x,o.z,meters,life,place))+plants.update(o.x,o.z,budgetMs,place);
   const c=Math.cos(o.heading),s=Math.sin(o.heading),dx=ax-o.x,dz=az-o.z;root.position.set(dx*c-dz*s,ay-o.y-RAIL,dx*s+dz*c);root.rotation.y=-o.heading;
   air.x=o.x-WRAP*Math.round(o.x/WRAP);air.y=o.y;air.z=o.z-WRAP*Math.round(o.z/WRAP);air.cos=c;air.sin=s;
  // Where daylight ends, for the two nearest tunnels.

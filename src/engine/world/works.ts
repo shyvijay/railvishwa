@@ -3,7 +3,7 @@ import {poseAtMeters} from '../railway/geography';
 import {spans,LAMPS,surfaceOf,focusOf,type Span} from '../railway/structures';
 import {lastTrack,SECOND_TRACK} from './corridor';
 import {sweep} from './track';
-import {region} from '../railway/active';
+import {region,lineId} from '../railway/active';
 import {builder,type Origin} from './faces';
 import {landmark} from './landmarks';
 // Tunnels with stone portals, masonry arch viaducts and steel girder bridges.
@@ -48,18 +48,20 @@ export function girders(b:Span,o:Origin,low:boolean,pitch=b.open&&b.depth>24?46:
  for(let i=0;i<=n;i++){const m=b.from+i*S,w=i===0||i===n?1.6:.95,e=side(m,x1);if(piles)for(const s of [x0+.9,(x0+e)/2,e-.9])stone.box(m-.6,m+.6,s-.6,s+.6,foot,-1.55-deep);else if(pitch>40)stone.box(m-1.7,m+1.7,x0+1.6,e-1.6,foot,-1.5-deep);else stone.box(m-w,m+w,x0-.3,e+.3,foot,-.85-deep);stone.box(m-w-.25,m+w+.25,x0-.7,e+.7,-1.55-deep,-.85-deep);}
  return {steel:steel.data().merge([...body,...rails,...walk]),trim:stone.data()};
 }
+/** The tall viaducts of the Konkan are pale concrete, not steel. */
+const paler=(s:Span,{steel,trim}:ReturnType<typeof girders>):{steel?:VertexData;pale?:VertexData;trim:VertexData}=>s.open&&lineId==='11003'?{pale:steel,trim}:{steel,trim};
 /** Water lies level, whatever the track above it does. */
 export const waterLevel=(s:Span)=>poseAtMeters((s.from+s.to)/2).y-surfaceOf(s);
 /** The stretch of water nearest the viewer, if any is close enough to see something in it. */
 export function waterNear(m:number,reach=260){let best:Span|undefined,least=reach;for(const s of spans){if(!s.water||s.depth>100)continue;const d=Math.max(s.from-m,m-s.to,0);if(d<least){least=d;best=s;}}return best;}
-export function createWorks(scene:Scene,root:TransformNode,mats:{lining:Material;stone:Material;trim:Material;steel:Material;/** Light paint of the newest bridges. */pale:Material;water:Material;lamp:Material},low:boolean,ground:(m:number,side:number)=>number=()=>-40){
+export function createWorks(scene:Scene,root:TransformNode,mats:{lining:Material;stone:Material;trim:Material;steel:Material;/** Light paint of the newest bridges. */pale:Material;water:Material;lamp:Material},low:boolean,ground:(m:number,side:number)=>number=()=>-40,/** Whether mapped water already lies below a bridge. */mapped:(s:Span)=>boolean=()=>false){
  const live=new Map<Span,Mesh[]>(),shadow=new Set<Mesh>(),reach=(s:Span)=>s.known?5200:low?1500:2600;
  /** Around the Pamban bridge the sea lies on both sides, out to the horizon. */
  let sea:Mesh|undefined,seaAt=1e9;const strait=region==='tamil'?spans.find(s=>s.known==='pamban'):undefined;
  function build(s:Span,place:(m:TransformNode,x:number,z:number,y?:number)=>void){
-  const o=poseAtMeters((s.from+s.to)/2),list:Mesh[]=[],data:Partial<Record<keyof typeof mats,VertexData>>=s.kind==='tunnel'?(({lining,stone,trim,lamps})=>({lining,stone,trim,lamp:lamps}))(tunnel(s,o,low)):s.known?landmark(s,o,low,ground):s.arch?viaduct(s,o):girders(s,o,low);
+  const o=poseAtMeters((s.from+s.to)/2),list:Mesh[]=[],data:Partial<Record<keyof typeof mats,VertexData>>=s.kind==='tunnel'?(({lining,stone,trim,lamps})=>({lining,stone,trim,lamp:lamps}))(tunnel(s,o,low)):s.known?landmark(s,o,low,ground):s.arch?viaduct(s,o):paler(s,girders(s,o,low));
   if(s.known==='chenab'){const c=focusOf(s);data.water=sweep(c-340,c+340,40,m=>{const y=waterLevel(s)-poseAtMeters(m).y;return [[-1500,y],[1500,y]];},o,.02);}
-  else if(s.water&&!strait)data.water=sweep(s.from-6,s.to+6,12,m=>{const y=waterLevel(s)-poseAtMeters(m).y;return [[-150,y],[lastTrack(m)+150,y]];},o,.02);
+  else if(s.water&&!strait&&!mapped(s))data.water=sweep(s.from-6,s.to+6,12,m=>{const y=waterLevel(s)-poseAtMeters(m).y;return [[-150,y],[lastTrack(m)+150,y]];},o,.02);
   for(const [k,d] of Object.entries(data) as [keyof typeof mats,VertexData][]){if(!d.positions?.length)continue;const m=new Mesh(`${s.kind} ${k}`,scene);d.applyToMesh(m);m.parent=root;m.material=mats[k];m.isPickable=false;m.receiveShadows=true;place(m,o.x,o.z,o.y);list.push(m);if(k!=='water'&&k!=='lining'&&k!=='lamp')shadow.add(m);}
   live.set(s,list);
  }

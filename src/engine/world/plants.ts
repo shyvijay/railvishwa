@@ -2,8 +2,9 @@ import {Mesh,VertexData,type Scene,type TransformNode,type Material} from '@baby
 import {street,type Land} from './land';
 import {outside} from './corridor';
 import {clamp,mix,noise,random,smooth} from './noise';
-import {crossingAt} from './trackside';
+import {crossingAt,onRoad} from './roads';
 import {underOverpass} from './overpasses';
+import {inYard} from './yard';
 import {onTerminus} from './stationplan';
 import {tunnelAt,bridgeAt} from '../railway/structures';
 type V=[number,number,number];
@@ -72,7 +73,7 @@ export function createPlants(scene:Scene,root:TransformNode,land:Land,mats:{leaf
  function plant(i:number,j:number):Cell{
   const r=random(i,j,77),lists:Spot[][]=[[],[],[],[]],stones:Spot[]=[],cx=(i+.5)*SIZE,cz=(j+.5)*SIZE;
   for(let k=0;k<most*2;k++){
-   const x=i*SIZE+r()*SIZE,z=j*SIZE+r()*SIZE,q=r(),kind=r(),size=r(),a=r()*6.283,tint=r(),p=land.nearest(x,z),e=outside(p.side,p.m);if(p.d<200&&e<(q<.4?14.6:21.6)&&!tunnelAt(p.m,-45)||land.wet(p,x,z)||p.d<75&&bridgeAt(p.m,6)||p.d<78&&crossingAt(p.m,9)||p.d<200&&underOverpass(p.m,e,5)||onTerminus(p.m,p.side,6))continue; // bridges stay in clear view
+   const x=i*SIZE+r()*SIZE,z=j*SIZE+r()*SIZE,q=r(),kind=r(),size=r(),a=r()*6.283,tint=r(),p=land.nearest(x,z),e=outside(p.side,p.m);if(p.d<200&&e<(q<.4?14.6:21.6)&&!tunnelAt(p.m,-45)||p.d<200&&Math.abs(e-27)<4.6||p.d<200&&inYard(p.m,e,1)||land.wet(p,x,z)||p.d<75&&bridgeAt(p.m,6)||onRoad(x,z,10)||p.d<200&&underOverpass(p.m,e,5)||onTerminus(p.m,p.side,6))continue; // bridges stay in clear view
   
    const h=land.height(x,z),town=land.town(x,z,p),want=mix(land.forest(x,z,h)*.72+.05,p.d<200&&e<34?.40:.19,town);if(q>want||town>.3&&street(x,z)<(q<.1?7.5:9))continue;
    const slope=Math.abs(land.height(x+3,z)-h)+Math.abs(land.height(x,z+3)-h);if(slope>4.2)continue;
@@ -85,7 +86,7 @@ export function createPlants(scene:Scene,root:TransformNode,land:Land,mats:{leaf
  }
  function level(c:Cell,close:boolean,place:(m:TransformNode,x:number,z:number)=>void){
   if(c.close===close)return;c.close=close;const make=close?near:far,mine=close?c.near:c.far,other=close?c.far:c.near;
-  if(!mine.length)c.lists.forEach((l,t)=>{if(l.length)for(const m of make[t]){const k=clone(m);fill(k,l);k.receiveShadows=close;place(k,c.x,c.z);mine.push(k);}});
+  if(!mine.length)c.lists.forEach((l,t)=>{if(l.length)for(const m of make[t]){const k=clone(m);fill(k,l);place(k,c.x,c.z);mine.push(k);}});
   for(const m of mine){m.setEnabled(true);if(close)shadow.add(m);}for(const m of other){m.setEnabled(false);shadow.delete(m);}
  }
  // Grass lives only around the camera, in small cells reused as the train moves.
@@ -101,7 +102,7 @@ export function createPlants(scene:Scene,root:TransformNode,land:Land,mats:{leaf
   if(g!==lastLawn){
    const need:string[]=[];for(let i=-ring;i<=ring;i++)for(let j=-ring;j<=ring;j++)need.push((gi+i)+','+(gj+j));const have=new Set(lawn.map(l=>l.id)),free=lawn.filter(l=>!need.includes(l.id)),todo=need.filter(n=>!have.has(n));
    for(const n of todo){const l=free.shift()!,[i,j]=n.split(',').map(Number),r=random(i,j,131),list:Spot[]=[];l.id=n;
-    for(let k=0;k<count;k++){const px=i*G+r()*G,pz=j*G+r()*G,size=r(),s=.24+.62*size*size,a=r()*3.14,t=r(),thick=noise(px/9,pz/9,37)*.6+noise(px/31,pz/31,38)*.4;if(r()>.28+1.5*Math.max(0,thick+.12))continue;const p=land.nearest(px,pz);if(outside(p.side,p.m)<3.7+t*1.6||land.wet(p,px,pz)||crossingAt(p.m,4.2)||onTerminus(p.m,p.side))continue;if(land.town(px,pz,p)>.35&&(t<.5||street(px,pz)<7.4))continue;list.push({x:px-(i+.5)*G,y:land.height(px,pz)-.06,z:pz-(j+.5)*G,s,a,tall:s*(.55+.95*t*t),r:.82+.35*t,g:.92+.12*s,b:.8});}
+    for(let k=0;k<count;k++){const px=i*G+r()*G,pz=j*G+r()*G,size=r(),s=.24+.62*size*size,a=r()*3.14,t=r(),thick=noise(px/9,pz/9,37)*.6+noise(px/31,pz/31,38)*.4;if(r()>.28+1.5*Math.max(0,thick+.12))continue;const p=land.nearest(px,pz);if(outside(p.side,p.m)<3.7+t*1.6||land.wet(p,px,pz)||inYard(p.m,outside(p.side,p.m),0)||onRoad(px,pz,5)||Math.abs(outside(p.side,p.m)-27)<(land.town(px,pz,p)>.25?5:1.5)||onTerminus(p.m,p.side))continue;if(land.town(px,pz,p)>.35&&(t<.5||street(px,pz)<7.4))continue;list.push({x:px-(i+.5)*G,y:land.height(px,pz)-.06,z:pz-(j+.5)*G,s,a,tall:s*(.55+.95*t*t),r:.82+.35*t,g:.92+.12*s,b:.8});}
     fill(l.mesh,list);place(l.mesh,(i+.5)*G,(j+.5)*G);if(performance.now()>end+6)break;}
    if(need.every(n=>lawn.some(l=>l.id===n)))lastLawn=g;
   }

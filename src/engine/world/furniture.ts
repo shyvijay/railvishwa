@@ -1,5 +1,7 @@
 import {kit,type RGB} from './kit';
 import {terminus,forecourt,taxi,buffer,FRONT} from './csmt';
+import {NAMES} from '../railway/names';
+import {yards} from './yard';
 import {DynamicTexture,Mesh,MeshBuilder,VertexData,type BaseTexture,type Material,type Scene,type TransformNode} from '@babylonjs/core';
 import {stops,clockText} from '../status/timetable';
 import {train} from '../railway/active';
@@ -42,10 +44,15 @@ const frame=(w:number,h:number,up:number)=>()=>{const k=kit().box(0,0,0,w,h,.16,
 function house(upper:boolean){const k=kit(),h=3.8;k.box(0,h/2,4.4,15,h,6.0,cream).box(0,h-.12,4.4,15.1,.24,6.1,white);
  if(!upper)k.box(0,.35,1.38,15.04,.7,.06,[.50,.22,.17]).box(0,-.95,3.6,15,1.9,7.6,stone);
  for(let i=0;i<5;i++){const x=-6+i*3,door=!upper&&i%2===1;if(door)k.box(x,1.25,1.38,1.5,2.5,.08,white).box(x,1.2,1.34,1.25,2.35,.05,[.15,.33,.30]).box(x,1.2,1.31,.04,2.3,.03,white).box(x,2.75,1.36,1.3,.34,.05,dark);else{k.box(x,1.75,1.38,1.36,1.7,.08,white).box(x,1.75,1.34,1.12,1.46,.05,dark);for(let b=-2;b<=2;b++)k.box(x+b*.2,1.75,1.31,.03,1.46,.02,white);k.box(x,.86,1.3,1.5,.08,.2,stone);}}
+ // The street side: a plinth, tall windows under small shades, and a door in each bay.
+ k.box(0,.3,7.43,15.02,.6,.08,upper?cream:[.50,.22,.17]).box(0,h-.35,7.45,15.06,.14,.14,white);
+ for(let i=0;i<5;i++){const x=-6+i*3,door=!upper&&i===2;k.box(x,door?1.3:1.75,7.43,door?1.9:1.4,door?2.6:1.8,.08,white).box(x,door?1.25:1.75,7.48,door?1.6:1.14,door?2.5:1.54,.05,door?[.15,.33,.30]:dark).box(x,door?2.85:2.78,7.75,door?2.3:1.7,.07,.7,white);if(!door)k.box(x,1.75,7.52,.05,1.54,.02,white).box(x,1.75,7.52,1.14,.05,.02,white);k.box(x+1.5,h/2,7.45,.22,h,.12,white);}
  for(let i=0;i<6;i++){const x=-7.35+i*2.94;k.box(x,(h-.5)/2,.12,.26,h-.5,.26,white).box(x,.25,.12,.42,.5,.42,upper?white:[.50,.22,.17]).box(x,h-.62,.12,.44,.14,.44,white);}
  k.box(0,h-.36,.12,15,.36,.24,cream);for(let i=0;i<5;i++)for(const s of [-1,1])k.bar([-5.88+i*2.94+s*1.3,h-1.05,.12],[-5.88+i*2.94+s*.75,h-.52,.12],.12,cream);
  if(upper){k.box(0,.85,.12,14.6,.07,.09,white).box(0,.0,.7,15,.14,1.5,white);for(let i=0;i<36;i++)k.box(-7.1+i*.405,.44,.12,.06,.8,.05,white);}else k.box(0,h-.05,.6,15.1,.10,1.6,white);
  return k;}
+/** The entrance on the street side: a flat porch on four posts, steps down to the yard, and a board for the name. */
+function porch(){const k=kit();k.box(0,3.35,8.35,12,.28,1.9,white).box(0,3.35,9.32,12.1,.42,.08,[.50,.22,.17]).box(0,4.35,8.6,10.4,1.7,.14,[.16,.16,.15]);for(const x of [-5.7,-2,2,5.7])k.box(x,.95,9.1,.34,4.9,.34,cream).box(x,-.9,9.1,.5,1.1,.5,stone);for(let i=0;i<5;i++)k.box(0,-.15-i*.28,7.6+i*.16,7,.29,.5+i*.32,stone);return k;}
 /** A covered footbridge. x runs across the tracks from `x0` to `x1`; stairs go down along `down`. */
 export function footbridge(x0:number,x1:number,stairs:number[],down:number){
  const k=kit(),y=BRIDGE_DECK,l=x1-x0,mid=(x0+x1)/2,Z=1.5,paint:RGB=[.34,.46,.52];
@@ -97,6 +104,7 @@ export function createFurniture(scene:Scene,root:TransformNode,mats:FurnitureMat
    const wing=/Kalyan|Dadar|CSMT|Pune|Thane|Nashik|Solapur|Nagpur|Belagavi|Hubballi|Kolhapur|Sambhajinagar|Jalna|Nanded|Ballarshah|Parbhani|Miraj|Manmad|Bhusaval|Akola|Latur/.test(name)?2:0,hall=(grand?[]:[-2,-1,0,1,2]).map(i=>({i,up:Math.abs(i)<=wing?1:0})),front=all[0].from-.35;
    add('house',()=>house(false),hall.map(h=>at(m0+h.i*15,front,FLOOR,-Math.PI/2)));add('house upper',()=>house(true),hall.filter(h=>h.up).map(h=>at(m0+h.i*15,front,FLOOR+3.8,-Math.PI/2)));
    if(hall.length){const cap=roofTop.clone('station roof tiles',root);cap.makeGeometryUnique();cap.isPickable=false;cap.receiveShadows=true;fill(cap,hall.map(h=>at(m0+h.i*15,front-3.6,FLOOR+3.75+h.up*3.8,-Math.PI/2)));meshes.push(cap);}
+   const yard=hall.length&&yards.some(y=>y.m===m0),entry=yard?at(m0,front,FLOOR,-Math.PI/2):undefined;if(entry)add('porch',porch,[entry]);
    if(grand){const y=.98,mid=at(CSMT.m,CSMT.side,y,-Math.PI/2),spot=(x:number,z:number,turn:number)=>at(CSMT.m+x,CSMT.side-z,y-.05,turn);
     add('terminus',terminus,[mid]);add('terminus trees and street',forecourt,[mid]);add('taxi',taxi,[-88,-64,-41,-33,-12,18,26,51,83,104].map(x=>spot(x,-36,0)).concat([-52,-20,-3,37,62,90,128].map(x=>spot(x,-46,Math.PI)),[-9,-4.5,4.5,9,13.5].map(x=>spot(x,-28.2,Math.PI/2+.1))));
     const start=LINE_START>-1e6,stop=start?LINE_START+1.2:LINE_END-1.2,about=start?Math.PI:0,pairs=extraPairs(m0,m0+1).map(k=>pairOffset(k,m0));add('buffer',buffer,[0,...pairs].flatMap(p=>[at(stop,p,.2,about),at(stop,p+SECOND_TRACK,.2,about)]));
@@ -109,6 +117,7 @@ export function createFurniture(scene:Scene,root:TransformNode,mats:FurnitureMat
     quads('station lettering',letters()!,[...pieces.filter(p=>isStall(p.kind)||p.kind==='water'||p.kind==='fire').map(p=>({s:at(p.m,p.side,FLOOR,p.turn),x:0,...(p.kind==='water'?{y:1.98,z:.17,w:2.4,h:.34}:p.kind==='fire'?{y:1.9,z:.01,w:1.4,h:.2}:{y:2.80,z:-.835,w:3.36,h:.42}),...row(p.kind)})),...hall.flatMap(h=>[-3,3].map((x,j)=>({s:at(m0+h.i*15,front,FLOOR,-Math.PI/2),x,y:3.02,z:1.30,w:2.5,h:.31,...row(h.i===0?'ticket':(h.i+j)%2?'wait':'master')})))]);
     if(!clock){clock=led('station clock',256,128,()=>{});face=mats.screen(clock);}shown='';tell(time);
     const both=(s:Spot)=>[s,{...s,a:s.a+Math.PI}];quads('station clocks',face!,clocks.flatMap(both).map(s=>({s,x:0,y:0,z:-.085,w:1.02,h:.48,v0:0,v1:1})));
+    if(entry){const [mr,,en]=NAMES[name]??['','',name],t=led(`street board ${name}`,1024,160,c=>{c.fillStyle='#f2c81a';c.fillRect(0,0,1024,160);c.fillStyle='#14120d';c.textAlign='center';c.textBaseline='middle';c.font='700 74px "Noto Sans Devanagari","Nirmala UI",sans-serif';c.fillText(mr||en,512,mr?50:80,980);if(mr){c.font='700 50px Arial,sans-serif';c.fillText(en.toUpperCase(),512,120,980);}}),m=mats.print(t),mesh=quads('street board',m,[{s:{...entry,a:entry.a+Math.PI},x:0,y:4.35,z:-8.68,w:10.2,h:1.55,v0:0,v1:1}]);mesh.onDisposeObservable.addOnce(()=>{m.dispose();t.dispose();});}
     if(text){const t=led(`train board ${name}`,1024,256,c=>{c.fillStyle='#050505';c.fillRect(0,0,1024,256);c.textBaseline='middle';c.font='700 92px "Courier New",monospace';c.fillStyle='#ffb02e';c.textAlign='left';c.fillText(text.train,24,72,976);c.fillStyle='#ff5a30';c.fillText(text.to,24,188,560);c.textAlign='right';c.fillStyle='#5dff6a';c.fillText(text.time,1000,188,390);}),m=mats.screen(t),mesh=quads('station train boards',m,trains.flatMap(both).map(s=>({s,x:0,y:0,z:-.085,w:3.0,h:.72,v0:0,v1:1})));mesh.onDisposeObservable.addOnce(()=>{m.dispose();t.dispose();});}
    }
    return {meshes,flat};
