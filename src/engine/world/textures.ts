@@ -33,10 +33,13 @@ export function frondTexture(scene:Scene){
  for(let y=0;y<H;y++)for(let x=0;x<S;x++){const u=x/S,v=Math.abs(y/H-.5)*2,long=Math.pow(Math.sin(Math.min(1,u*1.04+.06)*Math.PI),.55),blade=((x*.105-v*3.4)%1+1)%1,on=v<.05||(v<long*.96&&blade<.62&&u>.04),k=.72+.4*blade+.15*u;px.set([96*k,116*k,48*k,on?255:0].map(c=>clamp(Math.round(c),0,255)),(y*S+x)*4);}
  return texture(scene,'fronds',px,S,H,true);
 }
-export function grassTexture(scene:Scene){
+export function grassTexture(scene:Scene,ultra=false){
  const S=256,H=128,px=new Uint8Array(S*H*4),r=random(8,2,4);for(let i=0;i<S*H;i++)px.set([104,112,54,0],i*4);
  for(let n=0;n<60;n++){const x0=mix(6+r()*244,128,.12),bend=(x0-128)*.2+(r()-.5)*50,tall=H*(.35+r()*.62),w=1.1+r()*1.1,l=.7+r()*.45,dry=r();
-  for(let y=0;y<tall;y++){const t=y/tall,x=x0+bend*t*t,half=w*(1-t*.9);for(let i=Math.floor(x-half);i<=x+half;i++){if(i<1||i>S-2)continue;const k=l*(.42+.62*t);px.set([mix(92,158,dry*dry)*k,mix(126,146,dry)*k,mix(54,82,dry)*k,255].map(c=>clamp(Math.round(c),0,255)),(y*S+i)*4);}}}
+  // Keep the outer blades short and bend them inward before they hit the atlas edge.
+  const height=ultra?tall*(1-.56*Math.pow(Math.abs(x0-128)/128,2)):tall;
+  const arc=ultra?clamp(bend,4-x0,S-5-x0):bend;
+  for(let y=0;y<height;y++){const t=y/height,x=x0+arc*t*t,half=ultra?w*1.32*(1-t*t):w*(1-t*.9);for(let i=Math.floor(x-half);i<=x+half;i++){if(i<1||i>S-2)continue;const k=l*(.42+.62*t);px.set([mix(92,158,dry*dry)*k,mix(126,146,dry)*k,mix(54,82,dry)*k,255].map(c=>clamp(Math.round(c),0,255)),(y*S+i)*4);}}}
  return texture(scene,'grass',px,S,H,true);
 }
 export function stoneTexture(scene:Scene){
