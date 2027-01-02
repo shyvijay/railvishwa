@@ -4,11 +4,11 @@ import {FOG_GLSL} from './fog';
 // Shared look for every surface: linear colour, sky-coloured haze with distance, valley mist,
 // and the procedural ground. It plugs into Babylon's standard material, so lights and
 // shadows stay the engine's own.
-export type Kind='solid'|'gloss'|'ground'|'leaf'|'grass'|'stone'|'facade'|'paint'|'steel'|'pane'|'cloth'|'rail'|'ballast'|'home'|'tie'|'water'|'torrent';
-const KINDS:Kind[]=['solid','gloss','ground','leaf','grass','stone','facade','paint','steel','pane','cloth','rail','ballast','home','tie','water','torrent'];
+export type Kind='solid'|'gloss'|'ground'|'leaf'|'grass'|'stone'|'facade'|'paint'|'steel'|'pane'|'cloth'|'rail'|'ballast'|'home'|'tie'|'water';
+const KINDS:Kind[]=['solid','gloss','ground','leaf','grass','stone','facade','paint','steel','pane','cloth','rail','ballast','home','tie','water'];
 /** How many waterfalls at a time have their hollow cut out of the ground. */
 export const HOLLOWS=12;
-export type Air={/** Hollows in the hillside: place and way in, then half width and depth. */hollows:Float32Array;/** How far away shadows end, in metres. */shade:number;noise:BaseTexture;/** Frames of falling water. */torrent?:BaseTexture;/** What lies above the nearest water, seen from below it, and the height of that water; no mirror when it is far. */mirror?:BaseTexture;mirrorY:number;sky:RawTexture;x:number;y:number;z:number;cos:number;sin:number;sunX:number;sunZ:number;sunR:number;sunG:number;sunB:number;time:number;emit:number;mist:number;lamps:number;beam:number;nose:number;/** The headlight's place (and how far back its beam meets) and its heading: see Headlamp in fog.ts. */lamp:number[];way:number[];/** Where snow begins to lie and where it covers everything, in metres above the sea; none where it never snows. */snow:[number,number];/** Up to two tunnels near the viewer, as portal planes: x, z and the way in. */bores:number[][];/** Track height at each of those portals. */sills:number[];wave:number;/** Metres the train moved in the last frame. */motion:number;/** How far right the tracks reach, and how built-up it is, 0 to 1. */tracks:number;town:number;/** Where the train ends, and how bright its windows are. */tail:number;windows:number;/** Where the first lit window is. */front:number;/** The track's own course under the train: how far it has bent sideways and risen, at 16 places from BEND_FROM on, BEND_STEP metres apart. */bend:Matrix;rise:Matrix;/** Climb per metre behind and ahead of the engine, so that dirt follows the train and not the horizon. */grade:[number,number];/** Fog per metre, 0 when clear. */fog:number;fogColour:number[];/** 1 while the viewer sits inside the train, whose rooms stay clear. */inside:number;/** How visible the headlight's beam is in the air. */shaft:number;/** Metres from the camera to the nearest portal while it is inside a tunnel. */deep:number;config:ImageProcessingConfiguration};
+export type Air={/** Hollows in the hillside: place and way in, then half width and depth. */hollows:Float32Array;/** How far away shadows end, in metres. */shade:number;noise:BaseTexture;/** What lies above the nearest water, seen from below it, and the height of that water; no mirror when it is far. */mirror?:BaseTexture;mirrorY:number;sky:RawTexture;x:number;y:number;z:number;cos:number;sin:number;sunX:number;sunZ:number;sunR:number;sunG:number;sunB:number;time:number;emit:number;mist:number;lamps:number;beam:number;nose:number;/** The headlight's place (and how far back its beam meets) and its heading: see Headlamp in fog.ts. */lamp:number[];way:number[];/** Where snow begins to lie and where it covers everything, in metres above the sea; none where it never snows. */snow:[number,number];/** Up to two tunnels near the viewer, as portal planes: x, z and the way in. */bores:number[][];/** Track height at each of those portals. */sills:number[];wave:number;/** Metres the train moved in the last frame. */motion:number;/** How far right the tracks reach, and how built-up it is, 0 to 1. */tracks:number;town:number;/** Where the train ends, and how bright its windows are. */tail:number;windows:number;/** Where the first lit window is. */front:number;/** The track's own course under the train: how far it has bent sideways and risen, at 16 places from BEND_FROM on, BEND_STEP metres apart. */bend:Matrix;rise:Matrix;/** Climb per metre behind and ahead of the engine, so that dirt follows the train and not the horizon. */grade:[number,number];/** Fog per metre, 0 when clear. */fog:number;fogColour:number[];/** 1 while the viewer sits inside the train, whose rooms stay clear. */inside:number;/** How visible the headlight's beam is in the air. */shaft:number;/** Metres from the camera to the nearest portal while it is inside a tunnel. */deep:number;config:ImageProcessingConfiguration};
 /** From behind the longest train to some way ahead of its engine. */
 export const BEND_FROM=-704,BEND_STEP=64;
 export function createAir(scene:Scene,noise:BaseTexture,shade=420):Air{
@@ -20,17 +20,16 @@ export function uploadSky(air:Air,sky:Sky,floor:number[]){const out=new Uint16Ar
 export const SKY_GLSL=`
 vec3 skyColor(vec3 d){float h=length(d.xz)+1e-5;float a=atan(abs(d.x*uSunA.y-d.z*uSunA.x),dot(d.xz,uSunA.xy))/3.14159265;float e=asin(clamp(d.y,-1.,1.))/1.5707963;return texture2D(uSkyT,vec2(a*.98+.01,.5+.5*sign(e)*sqrt(abs(e)))).rgb;}
 `;
-const WATER=KINDS.indexOf('water'),TORRENT=KINDS.indexOf('torrent'),GROUND=KINDS.indexOf('ground'),GRASS=KINDS.indexOf('grass');
+const WATER=KINDS.indexOf('water'),GROUND=KINDS.indexOf('ground'),GRASS=KINDS.indexOf('grass');
 const BORES=['uBoreA','uBoreB','uBoreC','uBoreD'];
 class LookPlugin extends MaterialPluginBase{
  constructor(m:StandardMaterial,private air:Air,private kind:number,private bored:boolean,private snowy:boolean){super(m,'RailLook',200,{LOOK:0,BORED:0,SNOWY:0});this._enable(true);}
  override prepareDefines(defines:MaterialDefines){const d=defines as unknown as {LOOK:number;BORED:number;SNOWY:number};d.SNOWY=this.snowy?1:0;d.LOOK=this.kind;d.BORED=this.bored?1:0;}
  override getClassName(){return 'RailLook';}
- override getSamplers(s:string[]){s.push('uNoiseT','uSkyT');if(this.kind===WATER)s.push('uMirrorT');if(this.kind===TORRENT)s.push('uTorrentT');}
+ override getSamplers(s:string[]){s.push('uNoiseT','uSkyT');if(this.kind===WATER)s.push('uMirrorT');}
  override getUniforms(){return {ubo:[{name:'uWorld',size:4,type:'vec4'},{name:'uSunA',size:4,type:'vec4'},{name:'uSunC',size:4,type:'vec4'},{name:'uAir',size:4,type:'vec4'},...BORES.map(name=>({name,size:4,type:'vec4'})),{name:'uWave',size:4,type:'vec4'},{name:'uSill',size:4,type:'vec4'},{name:'uFog',size:4,type:'vec4'},{name:'uFogC',size:4,type:'vec4'},{name:'uYard',size:4,type:'vec4'},{name:'uTrain',size:4,type:'vec4'},{name:'uMirror',size:4,type:'vec4'},{name:'uLamp',size:4,type:'vec4'},{name:'uWay',size:4,type:'vec4'},...this.kind===GROUND||this.kind===GRASS?[{name:'uHollow',size:4,type:'vec4',arraySize:HOLLOWS*2}]:[],{name:'uBend',size:16,type:'mat4'},{name:'uRise',size:16,type:'mat4'}],vertex:'uniform vec4 uAir;uniform vec4 uWorld;uniform vec4 uWave;',fragment:'uniform vec4 uWorld;uniform vec4 uSunA;uniform vec4 uSunC;uniform vec4 uAir;uniform vec4 uBoreA;uniform vec4 uBoreB;uniform vec4 uBoreC;uniform vec4 uBoreD;uniform vec4 uWave;uniform vec4 uSill;uniform vec4 uFog;uniform vec4 uFogC;uniform vec4 uYard;uniform vec4 uTrain;uniform vec4 uMirror;uniform vec4 uLamp;uniform vec4 uWay;uniform mat4 uBend;uniform mat4 uRise;'+(this.kind===GROUND||this.kind===GRASS?`uniform vec4 uHollow[${HOLLOWS*2}];`:'')};}
  override bindForSubMesh(u:UniformBuffer,_scene:Scene,e:AbstractEngine){const a=this.air;u.updateFloat4('uWorld',a.x,a.z,a.cos,a.sin);u.updateFloat4('uSunA',a.sunX,a.sunZ,a.y,a.emit);u.updateFloat4('uSunC',a.sunR,a.sunG,a.sunB,a.lamps);u.updateFloat4('uAir',a.time,a.mist,a.beam,a.nose);u.updateMatrix('uBend',a.bend);u.updateMatrix('uRise',a.rise);BORES.forEach((n,i)=>u.updateFloat4(n,a.bores[i][0],a.bores[i][1],a.bores[i][2],a.bores[i][3]));u.updateFloat4('uWave',a.wave,a.grade[0],a.grade[1],a.motion);u.updateFloat4('uSill',a.sills[0],a.sills[1],a.sills[2],a.sills[3]);u.updateFloat4('uFog',a.fog,a.inside,a.shaft,a.deep);u.updateFloat4('uYard',a.town*a.lamps,a.tracks,a.tail,a.windows);u.updateFloat4('uTrain',a.front,a.snow[0],a.snow[1],0);u.updateFloat4('uLamp',a.lamp[0],a.lamp[1],a.lamp[2],a.lamp[3]);u.updateFloat4('uWay',a.way[0],a.way[1],a.way[2],0);u.updateFloat4('uFogC',a.fogColour[0],a.fogColour[1],a.fogColour[2],a.fogColour[3]);u.setTexture('uNoiseT',a.noise);u.setTexture('uSkyT',a.sky);
   if(this.kind===GROUND||this.kind===GRASS)u.updateFloatArray('uHollow',a.hollows);
-  if(this.kind===TORRENT&&a.torrent)u.setTexture('uTorrentT',a.torrent);
   if(this.kind===WATER){u.updateFloat4('uMirror',1/e.getRenderWidth(),1/e.getRenderHeight(),a.mirror?a.mirrorY:-1e5,0);u.setTexture('uMirrorT',a.mirror??a.noise);}}
  override getCustomCode(type:string):Record<string,string>|null{
   if(type==='vertex')return {
@@ -61,11 +60,6 @@ vColor.a=color.a;
   // Shadows melt away before the distance where they end, instead of stopping at a line that travels with the train.
   '!diffuseBase\\+=info\\.diffuse\\*shadow;':`shadow=mix(shadow,1.,smoothstep(${((this.air?.shade??420)*.62).toFixed(1)},${((this.air?.shade??420)*.95).toFixed(1)},length(vPositionW-vEyePosition.xyz)));diffuseBase+=info.diffuse*shadow;`,
   CUSTOM_FRAGMENT_DEFINITIONS:`uniform sampler2D uNoiseT;uniform sampler2D uSkyT;
-#if LOOK==16
-precision mediump sampler2DArray;uniform sampler2DArray uTorrentT;
-// Brightness of the filmed water at a place, \`first\` frames into the stack, between two frames.
-float filmed(vec2 p,float at,float first,float n){float a=mod(floor(at),n),b=mod(a+1.,n);return mix(texture(uTorrentT,vec3(p,first+a)).r,texture(uTorrentT,vec3(p,first+b)).r,fract(at));}
-#endif
 #if LOOK==15
 uniform sampler2D uMirrorT;
 #endif
@@ -106,14 +100,6 @@ vec3 around(vec3 d){vec3 up=skyColor(vec3(d.x,abs(d.y),d.z));vec3 low=skyColor(v
 #endif
 #if LOOK==0 || LOOK==1 || LOOK==5 || LOOK>=7
  baseColor.rgb=linear(baseColor.rgb);
-#endif
-#if LOOK==16
- // vColor: place across the stream, how freely the water falls, and the size of the picture in 50 m. Large falls seem slow, as they do in life.
- {float size=vColor.b*50.,n=float(textureSize(uTorrentT,0).z)*.5,at=uAir.x*30.*min(1.,sqrt(4./size));vec2 p=vMainUV1/size;if(n<2.)p.y-=uAir.x*.5;
-  float swap=smoothstep(.40,.60,texture2D(uNoiseT,p*.23).r);vec2 o=p*vec2(.81,.74)+vec2(.37,.61);
-  float foam=mix(filmed(p,at,0.,n),filmed(o,at+n*.43,0.,n),swap),fall=mix(filmed(p*vec2(1.,.42),at,n,n),filmed(o*vec2(1.,.42),at+n*.43,n,n),swap),L=mix(foam,fall,vColor.g);
-  float edge=1.-abs(vColor.r*2.-1.);alpha=smoothstep(.10,.62,edge*1.5+(L-.62)*.95)*smoothstep(.0,.10,edge)*mix(.62,1.,smoothstep(.12,.5,L));if(alpha<.03)discard;
-  baseColor.rgb=mix(vec3(.085,.115,.12),vec3(.76,.83,.87),smoothstep(.12,.92,L));}
 #endif
 #if LOOK==10
  {vec3 q=vPositionW*230.;float fine=1.-smoothstep(.25,1.2,length(fwidth(vPositionW))*230.);float weave=sin(q.x+q.y)*sin(q.z-q.y);
