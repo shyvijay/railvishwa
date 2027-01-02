@@ -23,6 +23,9 @@ let bend=0,climb=0;for(let m=0;m<totalGeometryM-20;m+=20){const a=poseAtMeters(m
 assert.ok(bend<.25,`bend ${bend}`);assert.ok(climb<.029,`climb ${climb}`);
 for(const list of [tunnels,bridges])for(let i=1;i<list.length;i++)assert.ok(list[i].from>=list[i-1].to,'spans in order');
 for(const s of [...tunnels,...bridges])assert.equal(s.kind==='tunnel'?tunnelAt((s.from+s.to)/2):bridgeAt((s.from+s.to)/2),s);
+// Pune is a city on every line through it; the Satara plateau is not.
+const {inCity}=await import('../src/engine/railway/active'),place=(name:string)=>{const s=chosen!.file.stations.find(s=>s[1]===name);return s&&s[0]/1000;},pune=place('Pune Junction'),open=place('Jarandeswar');
+if(pune!==undefined)assert.ok(inCity(pune),'Pune is a city');if(open!==undefined)assert.ok(!inCity(open),'Jarandeswar is countryside');
 // Ground and stations.
 const raw=gunzipSync(fs.readFileSync(new URL(`../public/routes/${lineOf(id)}.bin`,import.meta.url)));let t=performance.now();
 const land=createLand(unpackRelief(raw,chosen!.file.grids));at.push(`relief ${(performance.now()-t).toFixed(0)} ms`);
