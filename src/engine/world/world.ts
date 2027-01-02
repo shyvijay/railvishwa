@@ -2,6 +2,7 @@ import {createCity} from './city';
 import {createShores,type Shores} from './shores';
 import {createStreetlife} from './streetlife';
 import {createScenery,fallsNear} from './scenery';
+import {createTorrent} from './torrent';
 import {createWinter,SNOW} from './winter';
 import {createMonkeys} from './monkeys';
 import {type StandardMaterial,Color3,TransformNode,Matrix,type BaseTexture,type Scene} from '@babylonjs/core';
@@ -33,7 +34,7 @@ export function createWorld(scene:Scene,low:boolean,heights?:Heights,shores?:Sho
  const masonry=masonryTexture(scene),tunnelLamp=look(scene,air,'tunnel lamp','solid',{color:'#ffffff'});tunnelLamp.emissiveColor=new Color3(1.0,.62,.28);
  air.snow=SNOW;const ice=look(scene,air,'ice','gloss',{color:'#eaf6ff',spec:.5}),winter=createWinter(scene,root,ice,low),monkeys=createMonkeys(scene,land,look(scene,air,'monkey fur','solid',{color:'#ffffff'}),low);
  const water=look(scene,air,'creek','water',{color:'#2b3b34',spec:.5}),rivers=createShores(scene,root,shores,water,low),
-  scenery=createScenery(scene,root,land,{rock:look(scene,air,'cliff','solid',{color:'#ffffff',doubleSided:true}),wall:look(scene,air,'fort walls','solid',{color:'#ffffff'}),fall:look(scene,air,'falling water','solid',{alphaTest:true,doubleSided:true}),mist:look(scene,air,'spray','solid',{doubleSided:true}),ice},low),
+  scenery=createScenery(scene,root,land,{rock:look(scene,air,'cliff','solid',{color:'#ffffff',doubleSided:true}),wall:look(scene,air,'fort walls','solid',{color:'#ffffff'}),fall:look(scene,air,'falling water','torrent',{doubleSided:true}),film:createTorrent(scene,air),mist:look(scene,air,'spray','solid',{doubleSided:true}),ice},low),
   streetlife=createStreetlife(scene,root,land,{solid:look(scene,air,'street paint','solid',{color:'#ffffff'}),road:look(scene,air,'yard floor','solid',{color:'#6d6a64'}),light:look(scene,air,'yard lights','solid',{color:'#3b3d3c'})},low);
  const works=createWorks(scene,root,{lining:look(scene,air,'tunnel lining','solid',{map:masonry}),stone:look(scene,air,'masonry','solid',{map:masonry}),trim:look(scene,air,'dressed stone','solid',{color:'#9c9282'}),steel:look(scene,air,'bridge steel','paint',{color:'#5d6a6c',spec:.12}),pale:look(scene,air,'pale bridge steel','paint',{color:'#a7b0b3',spec:.14}),water,lamp:tunnelLamp},low,(m,side)=>{const p=poseAtMeters(m);return land.height(p.x+Math.cos(p.heading)*side,p.z-Math.sin(p.heading)*side)-p.y;},s=>!!shores&&[.15,.3,.4,.5,.6,.7,.85].some(t=>{const p=poseAtMeters(s.from+(s.to-s.from)*t);return shores.inside(p.x,p.z)>2;}));
  const lens=(name:string)=>look(scene,air,`signal ${name}`,'solid',{color:'#101010'}),trackside=createTrackside(scene,root,land,{solid:look(scene,air,'trackside paint','solid',{color:'#ffffff'}),wire:look(scene,air,'power line','solid',{color:'#33383a',doubleSided:true}),lens:{green:lens('green'),yellow:lens('yellow'),red:lens('red')},print:t=>look(scene,air,'trackside print','solid',{map:t,alphaTest:true})},low);
