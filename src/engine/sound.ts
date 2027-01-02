@@ -10,11 +10,15 @@ function noiseBuffer(ctx:BaseAudioContext,colour:'white'|'pink'|'brown',seconds=
  // The end is blended into the start so the loop has no click.
  const buffer=ctx.createBuffer(1,n,ctx.sampleRate),d=buffer.getChannelData(0);for(let i=0;i<n;i++){const t=i<fade?i/fade:1;d[i]=raw[i]*Math.sqrt(t)+(i<fade?raw[n+i]*Math.sqrt(1-t):0);}return buffer;
 }
-type Tape='run-coach'|'run-outside'|'run-tunnel'|'joints'|'horn-engine'|'horn-long'|'horn-emu';
+export type Tape='run-coach'|'run-outside'|'run-tunnel'|'joints'|'horn-engine'|'horn-long'|'horn-emu';
 const CLACK=.25,CLACKS=8; // joints.mp3 holds eight clacks, one every quarter second
+/** What the sound remembers from one moment to the next. Times are seconds from now. */
+export type SoundState={travelled:number;previous:number;wasStopped:boolean;nextCall:number;chimed:boolean;blown:number;hornUntil:number};
+/** For a film: sound worked out ahead of time, with a clock the caller moves, and only the recordings given. */
+export type Offline={ctx:OfflineAudioContext;tapes:Partial<Record<Tape,AudioBuffer>>;now():number;state?:SoundState};
 /** `emu`: the train has no locomotive (a Vande Bharat), so it takes the horn of an electric multiple unit. */
-export function createSound(emu=false){
- const ctx=new AudioContext(),out=ctx.createGain(),limit=ctx.createDynamicsCompressor();out.gain.value=0;limit.threshold.value=-10;limit.ratio.value=8;out.connect(limit);limit.connect(ctx.destination);
+export function createSound(emu=false,film?:Offline){
+ const live=film?undefined:new AudioContext(),ctx:BaseAudioContext=film?.ctx??live!,clock=film?.now??(()=>ctx.currentTime),out=ctx.createGain(),limit=ctx.createDynamicsCompressor();out.gain.value=0;limit.threshold.value=-10;limit.ratio.value=8;out.connect(limit);limit.connect(ctx.destination);
  // Sounds from outside pass through the coach wall or cab before they reach the listener.
  const wall=ctx.createBiquadFilter();wall.type='lowpass';wall.frequency.value=1200;wall.Q.value=.3;wall.connect(out);
  const buffers={white:noiseBuffer(ctx,'white'),pink:noiseBuffer(ctx,'pink'),brown:noiseBuffer(ctx,'brown')};
@@ -24,30 +28,31 @@ export function createSound(emu=false){
  const hum=tone('triangle',100,500,out),motor=tone('sawtooth',60,900),whine=tone('triangle',180,2600),insects=tone('sine',4300,9000);
  const pulse=ctx.createOscillator(),depth=ctx.createGain();pulse.frequency.value=17;depth.gain.value=0;pulse.connect(depth);depth.connect(insects.g);pulse.start();
  const tapes:Partial<Record<Tape,AudioBuffer>>={};
- const load=(name:Tape)=>fetch(`/sounds/${name}.mp3`).then(r=>{if(!r.ok)throw new Error(`${name}: ${r.status}`);return r.arrayBuffer();}).then(b=>ctx.decodeAudioData(b)).then(b=>{tapes[name]=b;return b;});
+ const load=(name:Tape)=>film?Promise.reject(new Error('not in films')):fetch(`/sounds/${name}.mp3`).then(r=>{if(!r.ok)throw new Error(`${name}: ${r.status}`);return r.arrayBuffer();}).then(b=>ctx.decodeAudioData(b)).then(b=>{tapes[name]=b;return b;});
  // A running loop: the end is blended into the start so it has no seam.
  function seamless(b:AudioBuffer){const d=b.getChannelData(0),skip=Math.floor(b.sampleRate*.08),fade=Math.floor(b.sampleRate*1.2),n=d.length-skip*2-fade,loop=ctx.createBuffer(1,n,b.sampleRate),l=loop.getChannelData(0);for(let i=0;i<n;i++){const t=i<fade?i/fade:1;l[i]=d[skip+i]*Math.sqrt(t)+(i<fade?d[skip+n+i]*Math.sqrt(1-t):0);}return loop;}
  type Run={g:AudioParam;rate:AudioParam};const runs:{coach?:Run;outside?:Run;tunnel?:Run;other?:Run}={};
  function run(loop:AudioBuffer,dest:AudioNode):Run{const s=ctx.createBufferSource(),g=ctx.createGain();s.buffer=loop;s.loop=true;g.gain.value=0;s.connect(g);g.connect(dest);s.start(0,Math.random()*loop.duration);return {g:g.gain,rate:s.playbackRate};}
  const missing=()=>{}; // without a recording the made sound simply stays
  // The coach and tunnel were recorded aboard, so they do not pass through the wall again.
+ if(film){Object.assign(tapes,film.tapes);const t=film.tapes['run-tunnel'],o=film.tapes['run-outside'];if(t){const loop=seamless(t);runs.tunnel=run(loop,out);runs.coach=run(loop,wall);}if(o){const loop=seamless(o);runs.outside=run(loop,wall);runs.other=run(loop,wall);}}
  load('run-coach').then(b=>{runs.coach=run(seamless(b),out);}).catch(missing);load('run-tunnel').then(b=>{runs.tunnel=run(seamless(b),out);}).catch(missing);
  load('run-outside').then(b=>{const loop=seamless(b);runs.outside=run(loop,wall);runs.other=run(loop,wall);}).catch(missing);
  for(const name of ['joints',...(emu?['horn-emu']:['horn-engine','horn-long'])] as Tape[])load(name).catch(missing);
- const to=(p:AudioParam,v:number,t=.25)=>p.setTargetAtTime(v,ctx.currentTime,t);
+ const to=(p:AudioParam,v:number,t=.25)=>p.setTargetAtTime(v,clock(),t);
  function burst(at:number,frequency:number,q:number,level:number,length:number,type:'white'|'brown'='white'){const s=ctx.createBufferSource(),f=ctx.createBiquadFilter(),g=ctx.createGain();s.buffer=buffers[type];f.type='bandpass';f.frequency.value=frequency;f.Q.value=q;g.gain.setValueAtTime(0,at);g.gain.linearRampToValueAtTime(level,at+.004);g.gain.exponentialRampToValueAtTime(.0001,at+length);s.connect(f);f.connect(g);g.connect(wall);s.start(at,Math.random()*4,length+.02);}
  function note(at:number,frequency:number,level:number,length:number,type:OscillatorType='sine',dest:AudioNode=wall,slide=frequency){const o=ctx.createOscillator(),g=ctx.createGain();o.type=type;o.frequency.setValueAtTime(frequency,at);o.frequency.exponentialRampToValueAtTime(slide,at+length);g.gain.setValueAtTime(0,at);g.gain.linearRampToValueAtTime(level,at+Math.min(.03,length*.3));g.gain.exponentialRampToValueAtTime(.0001,at+length);o.connect(g);g.connect(dest);o.start(at);o.stop(at+length+.05);}
- let blown=0,hornUntil=0;
+ let blown=film?.state?.blown??0,hornUntil=film?.state?.hornUntil??0;
  function horn(length=1.3){const tape=tapes[emu?'horn-emu':blown%2?'horn-long':'horn-engine'];
-  if(tape){if(ctx.currentTime<hornUntil)return;blown++;const s=ctx.createBufferSource(),g=ctx.createGain();s.buffer=tape;g.gain.value=(view==='passenger'?.75:view==='locomotive'?.6:.5)*(emu?1:1.45);s.connect(g);g.connect(view==='passenger'?wall:out);s.start();hornUntil=ctx.currentTime+tape.duration*.8;return;}
-  const t=ctx.currentTime+.02,f=ctx.createBiquadFilter(),g=ctx.createGain();f.type='lowpass';f.frequency.setValueAtTime(700,t);f.frequency.linearRampToValueAtTime(2100,t+.12);f.Q.value=.8;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(view==='passenger'?.10:.17,t+.09);g.gain.setValueAtTime(view==='passenger'?.10:.17,t+length);g.gain.linearRampToValueAtTime(0,t+length+.22);f.connect(g);g.connect(view==='passenger'?wall:out);
+  if(tape){if(clock()<hornUntil)return;blown++;const s=ctx.createBufferSource(),g=ctx.createGain();s.buffer=tape;g.gain.value=(view==='passenger'?.75:view==='locomotive'?.6:.5)*(emu?1:1.45);s.connect(g);g.connect(view==='passenger'?wall:out);s.start(clock());hornUntil=clock()+tape.duration*.8;return;}
+  const t=clock()+.02,f=ctx.createBiquadFilter(),g=ctx.createGain();f.type='lowpass';f.frequency.setValueAtTime(700,t);f.frequency.linearRampToValueAtTime(2100,t+.12);f.Q.value=.8;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(view==='passenger'?.10:.17,t+.09);g.gain.setValueAtTime(view==='passenger'?.10:.17,t+length);g.gain.linearRampToValueAtTime(0,t+length+.22);f.connect(g);g.connect(view==='passenger'?wall:out);
   for(const [hz,k] of [[311,1],[312.6,.6],[370,.9],[371.7,.5]] as const){const o=ctx.createOscillator(),q=ctx.createGain();o.type='sawtooth';o.frequency.setValueAtTime(hz*.95,t);o.frequency.linearRampToValueAtTime(hz,t+.12);o.frequency.setValueAtTime(hz,t+length);o.frequency.linearRampToValueAtTime(hz*.96,t+length+.2);q.gain.value=k;o.connect(q);q.connect(f);o.start(t);o.stop(t+length+.3);}}
- let view:View='passenger',on=false,travelled=0,previous=0,wasStopped=true,nextCall=0,chimed=false;
- return {ctx,output:limit,horn,
-  start(){on=true;void ctx.resume();to(out.gain,.9,.3);},
-  stop(){on=false;to(out.gain,0,.08);setTimeout(()=>{if(!on&&ctx.state==='running')void ctx.suspend();},500);},
-  update(dt:number,s:Scene){if(!on||ctx.state!=='running')return;view=s.view;
-   const v=s.moving?s.speed:0,k=Math.min(1.2,v/100),inside=s.view==='passenger',cab=s.view==='locomotive',open=!inside&&!cab,quiet=1-Math.min(1,k*1.6),now=ctx.currentTime;
+ let view:View='passenger',on=false,{travelled,previous,wasStopped,nextCall,chimed}=film?.state??{travelled:0,previous:0,wasStopped:true,nextCall:0,chimed:false};
+ return {ctx,output:limit,horn,state:():SoundState=>({travelled,previous,wasStopped,nextCall:nextCall-clock(),chimed,blown,hornUntil:hornUntil-clock()}),
+  start(){on=true;void live?.resume();to(out.gain,.9,.3);},
+  stop(){on=false;to(out.gain,0,.08);setTimeout(()=>{if(!on&&ctx.state==='running')void live?.suspend();},500);},
+  update(dt:number,s:Scene){if(!on||!film&&ctx.state!=='running')return;view=s.view;
+   const v=s.moving?s.speed:0,k=Math.min(1.2,v/100),inside=s.view==='passenger',cab=s.view==='locomotive',open=!inside&&!cab,quiet=1-Math.min(1,k*1.6),now=clock();
    to(wall.frequency,inside?1150:cab?2400:9000);
    // Recorded running sound, louder and a little higher with speed. What it replaces is turned down.
    const aboard=!!runs.coach&&!!runs.outside,made=aboard?.15:1,hush=aboard?.4:1,run=v>.5?Math.min(1.15,k)**.75:0,rate=.68+.34*k;
@@ -68,6 +73,6 @@ export function createSound(emu=false){
    if(s.stopped&&!chimed&&s.station>.6){chimed=true;[659.3,523.3,587.3,392].forEach((f,i)=>{note(now+.9+i*.42,f,.13,.9,'sine',wall);note(now+.9+i*.42,f*2,.018,.6,'sine',wall);});}
    if(!s.stopped&&v>1)chimed=false;if(wasStopped&&!s.stopped&&v>.5)horn();wasStopped=s.stopped||v<=.5;
   },
-  dispose(){on=false;void ctx.close();}};
+  dispose(){on=false;void live?.close();}};
 }
 export type Sound=ReturnType<typeof createSound>;

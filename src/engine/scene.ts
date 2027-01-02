@@ -1,4 +1,5 @@
 import {Engine,Scene,Color3,Color4,Vector3,FreeCamera,HemisphericLight,DirectionalLight,CascadedShadowGenerator,ShadowGenerator,MeshBuilder,Mesh,ShaderMaterial,StandardMaterial,Effect,DefaultRenderingPipeline,SSAO2RenderingPipeline,ImageProcessingConfiguration,type AbstractMesh} from '@babylonjs/core';
+import {ticker} from './ticker';
 import {createTrain} from './train/coach';
 import {fitModel,loadModel,HEAD} from './train/model';
 import {createCurtain} from './cinematic/cloth';
@@ -58,10 +59,11 @@ function adapt(sky:Sky,elevation:number){
  const s=Math.max(0,Math.sin(elevation*Math.PI/180)),direct=Math.max(...sky.sun)*Math.max(.35,s),total=Math.max(...sky.up)+direct,level=mix(.05,.95,smooth(-8.5,5,elevation));
  return Math.min(level/Math.max(total,1e-5),2200);
 }
-export async function createSimulation(canvas:HTMLCanvasElement,quality:Quality){
+export async function createSimulation(canvas:HTMLCanvasElement,quality:Quality,/** Set to draw the frames of a film, of this size, one by one. */film?:{width:number;height:number}){
  const low=quality==='low',engine=new Engine(canvas,false,{stencil:false,powerPreference:'high-performance'});
  if(engine.webGLVersion<2){engine.dispose();throw new Error('WebGL2 is not available');}
- engine.setHardwareScalingLevel(1/Math.min(window.devicePixelRatio||1,low?1.25:2));
+ if(film){engine.setHardwareScalingLevel(1);engine.setSize(film.width,film.height);engine.getCaps().parallelShaderCompile=undefined;} // nothing may appear a frame late
+ else engine.setHardwareScalingLevel(1/Math.min(window.devicePixelRatio||1,low?1.25:2));
  const [heights,parts]=await Promise.all([loadHeights(),loadModel()]),scene=new Scene(engine);scene.clearColor=new Color4(0,0,0,1);scene.autoClear=true;scene.skipPointerMovePicking=true;
  const camera=new FreeCamera('journey',new Vector3(.05,2.47,1.2),scene);camera.minZ=.15;camera.maxZ=16000;scene.activeCamera=camera;
  const ambient=new HemisphericLight('sky light',Vector3.Up(),scene);ambient.specular=Color3.Black();
@@ -122,17 +124,17 @@ export async function createSimulation(canvas:HTMLCanvasElement,quality:Quality)
  }
  // Slow devices trade sharpness for smoothness: two steps at most, judged over sixty frames.
  let frames=0,since=performance.now(),steps=0;
- function pace(){if(steps>1||++frames<60)return;const now=performance.now(),fps=60000/(now-since);frames=0;since=now;if(fps<27&&!document.hidden){steps++;engine.setHardwareScalingLevel(engine.getHardwareScalingLevel()*1.3);}}
+ function pace(){if(film||steps>1||++frames<60)return;const now=performance.now(),fps=60000/(now-since);frames=0;since=now;if(fps<27&&!document.hidden){steps++;engine.setHardwareScalingLevel(engine.getHardwareScalingLevel()*1.3);}}
  return {backend:'WebGL2',/** Whether the drone is inside the coach, for the sound. */aboard:()=>aboard,/** 0 to 1: how close another moving train is. */passing:()=>Math.max(traffic?.near??0,passing?.near??0),/** What the train is running through, for the sound. */around:(km:number)=>{const m=metersAtKm(km)+(view==='passenger'?6:head);return {tunnel:enclosed(m),bridge:bridgeAt(m)?1:0};},engine,scene,setView,setTelephoto,/** Fog on or off: a visual effect, not a weather report. */setFog(on:boolean){if(on===foggy)return;foggy=on;air.fog=0;if(lastSky)apply(...lastSky);},update(km:number,elapsed:number,light:Sun,speed=0,next='',time=0){
   pace();const moved=Math.abs(light.elevation-shown);
   if(first||moved>3){apply(computeSky(light.elevation*Math.PI/180),light.elevation);work=null;}
   else if(!work&&moved>(light.elevation>12?.6:.15)){target=light.elevation;work=skySteps(target*Math.PI/180);}
   for(let i=0;work&&i<4;i++){const r=work.next();if(r.done){apply(r.value,target);work=null;}}
   // People, birds and road traffic live in real seconds, however fast the replay runs, and stop when it is paused.
-  {const now=performance.now()/1000;if(life<0)life=time%86400;else if(time!==clocked)life+=Math.min(.12,now-ticked);ticked=now;clocked=time;}
+  {const now=ticker.now()/1000;if(life<0)life=time%86400;else if(time!==clocked)life+=Math.min(.12,now-ticked);ticked=now;clocked=time;}
   const rush=Math.abs(km-placed)>.012;
   {const d=Math.abs(km-placed)*1000;if(d<3000)air.motion+=(Math.min(d,1.5)-air.motion)*(d?.25:1);}if(Math.abs(km-placed)>1.5)catching=true;placed=km; // after a jump the new place is built quickly
-  world.places.clock(time);for(const m of world.signs)m.emissiveColor=lampColour(.75*evening,1);const w=world.update(km,first?900:catching?60:rush?12:low?3:5,time,life);first=false;catching=w.left>0&&catching;train.setAlignment(w.carriage);passing?.update(metersAtKm(km),time);traffic?.update(metersAtKm(km),time,passing?.locals);
+  world.places.clock(time);for(const m of world.signs)m.emissiveColor=lampColour(.75*evening,1);const w=world.update(km,first?900:film?400:catching?60:rush?12:low?3:5,time,life);first=false;catching=w.left>0&&catching;train.setAlignment(w.carriage);passing?.update(metersAtKm(km),time);traffic?.update(metersAtKm(km),time,passing?.locals);
   const outdoors=view==='aerial'||view==='drone';
   const covered=enclosed(metersAtKm(km)+(view==='passenger'?6:head),25,10),lit=Math.max(evening,covered,foggy?.4:0);if(Math.abs(lit-dark)>.02||lit!==dark&&(lit===0||lit===1)){dark=lit;model?.light(lit);traffic?.light(lit);passing?.light(lit);}air.beam=Math.max(evening*1.6,covered*1.3,foggy?.8:0);
   air.fog=foggy?fogAt(metersAtKm(km)):0;if(foggy){const lamps=evening*cityAt(metersAtKm(km));air.fogColour=[fogBase[0]+.030*lamps,fogBase[1]+.021*lamps,fogBase[2]+.012*lamps,fogBase[3]];}air.inside=outdoors&&!aboard?0:1;air.shaft=mix(.35,3.2,Math.min(1,air.fog/.005))*mix(.55,1,evening);
@@ -169,7 +171,7 @@ export async function createSimulation(canvas:HTMLCanvasElement,quality:Quality)
   {const at=metersAtKm(km)+camera.position.z,t=tunnelAt(at);air.deep=t?Math.max(.01,Math.min(at-t.from,t.to-at)):0;}
   // Sun direction, turned into the train's own frame.
   const a=light.azimuth*Math.PI/180,e=light.elevation*Math.PI/180,sx=Math.sin(a)*air.cos-Math.cos(a)*air.sin,sz=Math.sin(a)*air.sin+Math.cos(a)*air.cos,low_=Math.max(e,.02);
-  air.sunX=sx;air.sunZ=sz;air.time=performance.now()/1000;
+  air.sunX=sx;air.sunZ=sz;air.time=ticker.now()/1000;
   // After dark the moon takes the sun's place as the one light with shadows: not its real position. Its disc hangs 13 degrees up, where a window shows it; its light falls from higher, to keep the shadows short.
   const ma=a+2.5,mx=Math.sin(ma)*air.cos-Math.cos(ma)*air.sin,mz=Math.sin(ma)*air.sin+Math.cos(ma)*air.cos,MC=.743,MS=.669,byMoon=light.elevation<-6;
   if(byMoon){sun.direction.set(-mx*MC,-MS,-mz*MC);sun.diffuse=new Color3(.085,.108,.16).scale(moon);}else sun.direction.set(-sx*Math.cos(low_),-Math.sin(low_),-sz*Math.cos(low_));sun.setEnabled(light.elevation>-1||byMoon&&moon>.05&&!foggy);
