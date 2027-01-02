@@ -53,6 +53,8 @@ Mapped track for the remaining sections, bridges and tunnels, verified live trai
 ## Several trains
 
 - `src/engine/railway/trains.ts` lists the trains with their halts. `choice.ts` fetches the chosen line from `public/routes/<number>.json` before anything else loads (`components/Boot.tsx`); `active.ts` then tells every module which train and line it is. Choosing another train loads the page again. Without a choice, everything reads the built-in Deccan Queen line.
+- A return train names its partner's file in `line` and sets `back`; `reversed` in `choice.ts` turns the line round as it loads, and `active.ts` turns its hills, city and extra tracks. 12123 has its own line, cut from 22225's by `scripts/geo-processing/cut_line.ts`, because 12124 still uses the built-in, partly approximate one.
+- `railway/search.ts` holds the list and its search; `components/TrainPicker.tsx` shows them.
 - `world/relief.ts` reads the packed heights in `public/routes/<number>.bin`; `world/stations.ts` decides which stations get platforms.
 - Times past midnight keep counting beyond 24 h. `service()` in `status/timetable.ts` picks the run to show: yesterday's if it is still on its way, today's, or the next one.
 - To add a train: add it to `trains.ts` and to the list in `scripts/geo-processing/build_lines.py`, fetch the map with `fetch_overture.py`, build the line, then run the tests. `tests/line-check.ts` checks any one line: grades, curves, ground under the track, station order, speeds and running days.

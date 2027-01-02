@@ -7,10 +7,10 @@ export type Place={name:string;m:number};
 function all():Place[]{
  const stops=route.points.map(p=>({name:p.name,m:metersAtKm(p.km)}));if(!chosen)return stops;
  if(line.terminus==='start')stops[0].m=TERMINUS_AT*1000;
- const out=[...stops],maps=new Set(chosen.info.halts.map(h=>h.map)),many=line.pairs[0]?.[0][1]??-1;
+ const out=[...stops],big=(m:number)=>line.wide.some(km=>Math.abs(km*1000-m)<400),maps=new Set(chosen.info.halts.map(h=>h.map)),many=line.pairs[0]?.[0];
  for(const [m,name] of chosen.file.stations){
-  // Among six tracks and more only the stops have platforms. Narrow-gauge and second entries of one place are left out.
-  if(maps.has(name)||m/1000<many+1||/\(NG\)| NG$|^None$/.test(name)||out.some(s=>Math.abs(s.m-m)<1300||s.name===name))continue;
+  // Among six tracks and more only the stops and the stations of the locals have platforms. Narrow-gauge and second entries of one place are left out.
+  if(maps.has(name)||many&&!big(m)&&m/1000>many[0]-1&&m/1000<many[1]+1||/\(NG\)| NG$|^None$/.test(name)||out.some(s=>Math.abs(s.m-m)<1300||s.name===name))continue;
   if([-140,-70,0,70,140].some(d=>tunnelAt(m+d)||(bridgeAt(m+d)?.depth??0)>7))continue;out.push({name,m});
  }
  return out.sort((a,b)=>a.m-b.m);

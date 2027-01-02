@@ -5,6 +5,8 @@ export type {LineFile} from './choice';
 /** Undefined for the Deccan Queen, whose line is part of the program. */
 export const chosen=store.railvishwaTrain;
 export const train=chosen?.info??DECCAN;
+/** The line's own number: a train and its return partner share one. */
+export const lineId=chosen?.info.line??train.id;
 type Span=[number,number];
 /** What the world needs to know about the line, in kilometres from the train's first station. */
 export type LineShape={
@@ -16,12 +18,17 @@ export type LineShape={
 export const TERMINUS_AT=-.075;
 function shape():LineShape{
  if(!chosen)return {pairs:[[[135.5,1e4]],[[135.5,176.5],[178.6,187.6]],[[178.6,187.6]]],wide:[138,183,192],locals:[138,183,192],shared:[94,137],ghats:[[60,94]],city:[[134,1e4]],terminus:'end',far:189};
- const {file,info}=chosen,at=(name:string)=>{const s=file.stations.find(s=>s[1]===name);return s?s[0]/1000:undefined;},end=file.length/1000,between=(a:string,b:string,x=0,y=0):Span[]=>{const p=at(a),q=at(b);return p===undefined||q===undefined?[]:[[p+x,q+y]];};
- const mumbai=info.halts[0].map==='Mumbai CSMT',dadar=info.halts[0].map==='Dadar'?0:at('Dadar'),kalyan=at('Kalyan Junction')??(info.id==='11003'?at('Diva Junction'):undefined),thane=at('Thane'),suburban=dadar!==undefined&&kalyan!==undefined&&thane!==undefined;
- const ghats=[...between('Karjat','Khandala',0,3),...between('Kasara','Igatpuri',-3,0),...(info.id==='11003'?[...between('Mangaon','Sawantwadi Road',0,-12)]:[]),...between('Valha','Wathar',2,-2)];
- const city:Span[]=[...(suburban?[[-1e4,kalyan!+4] as Span]:[]),...between('Talegaon','Hadapsar',0,3),...(info.halts[0].map==='Pune Junction'?[[-1e4,7] as Span]:[]),...(info.id==='11003'?[]:[[end-5,1e4] as Span])]; // Sawantwadi Road is a country station
- return {pairs:suburban?[[[-1e4,kalyan!+2.5]],[[dadar!-4.6,dadar!+4.4],[dadar!+6.5,kalyan!+2.5]],[[dadar!-4.6,dadar!+4.4]]]:[],wide:suburban?[mumbai?TERMINUS_AT:0,...(mumbai?[dadar!]:[]),thane!,...(at('Kalyan Junction')!==undefined?[kalyan!]:[])]:[],
-  locals:suburban?mumbai?[TERMINUS_AT,dadar!,kalyan!]:[0,thane!,kalyan!]:[],shared:between('Kalyan Junction','Karjat')[0]??null,ghats,city,terminus:mumbai?'start':null,far:end-3};
+ // Worked out from the end the map file starts at, then turned round for a train that runs the other way.
+ const {file,info}=chosen,end=file.length/1000,first=info.halts.at(info.back?-1:0)!.map,at=(name:string)=>{const s=file.stations.find(s=>s[1]===name);return s?info.back?end-s[0]/1000:s[0]/1000:undefined;},between=(a:string,b:string,x=0,y=0):Span[]=>{const p=at(a),q=at(b);return p===undefined||q===undefined?[]:[[p+x,q+y]];};
+ const mumbai=first==='Mumbai CSMT',dadar=first==='Dadar'?0:at('Dadar'),kalyan=at('Kalyan Junction')??(lineId==='11003'?at('Diva Junction'):undefined),thane=at('Thane'),suburban=dadar!==undefined&&kalyan!==undefined&&thane!==undefined;
+ const ghats=[...between('Karjat','Khandala',0,3),...between('Kasara','Igatpuri',-3,0),...(lineId==='11003'?[...between('Mangaon','Sawantwadi Road',0,-12)]:[]),...between('Valha','Wathar',2,-2)];
+ const city:Span[]=[...(suburban?[[-1e4,kalyan!+4] as Span]:[]),...between('Talegaon','Hadapsar',0,3),...(at('Hadapsar')===undefined?between('Talegaon','Pune Junction',0,7):[]),...(first==='Pune Junction'?[[-1e4,7] as Span]:[]),...(lineId==='11003'?[]:[[end-5,1e4] as Span])]; // Sawantwadi Road is a country station
+ // Arriving at the terminus, the train stops at the middle of the platforms.
+ const stand=info.back?0:TERMINUS_AT,shape:LineShape={pairs:suburban?[[[-1e4,kalyan!+2.5]],[[dadar!-4.6,dadar!+4.4],[dadar!+6.5,kalyan!+2.5]],[[dadar!-4.6,dadar!+4.4]]]:[],wide:suburban?[mumbai?stand:0,...(mumbai?[dadar!]:[]),thane!,...(at('Kalyan Junction')!==undefined?[kalyan!]:[])]:[],
+  locals:suburban?mumbai?[stand,dadar!,kalyan!]:[0,thane!,kalyan!]:[],shared:between('Kalyan Junction','Karjat')[0]??null,ghats,city,terminus:mumbai?info.back?'end':'start':null,far:end-3};
+ if(!info.back)return shape;
+ const turn=(list:Span[])=>list.map(([a,b]):Span=>[end-b,end-a]).sort((a,b)=>a[0]-b[0]),points=(list:number[])=>list.map(km=>end-km).sort((a,b)=>a-b);
+ return {...shape,pairs:shape.pairs.map(turn),wide:points(shape.wide),locals:points(shape.locals),shared:shape.shared&&turn([shape.shared])[0],ghats:turn(shape.ghats),city:turn(shape.city)};
 }
 export const line=shape();
 const within=(list:Span[],km:number,before:number,after:number)=>list.some(([a,b])=>km>=a+before&&km<b+after);

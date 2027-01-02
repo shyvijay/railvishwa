@@ -1,18 +1,20 @@
 # RailVishwa
 
-A train status site you can ride. It shows where the train is, its next stop and when it is due, from the coach window, the cab or overhead. Nine trains so far; pick one at the top of the page, or open `/?train=<number>`:
+A train status site you can ride. It shows where the train is, its next stop and when it is due, from the coach window, the cab or overhead. Eighteen trains, nine pairs out and back. Pick one at the top of the page, by scrolling or by typing a number, name or station, or open `/?train=<number>`:
 
 | Train | Line | Days |
 |---|---|---|
-| 12124 Deccan Queen | Pune – Mumbai CSMT | daily |
-| 22225 Solapur Vande Bharat | Mumbai CSMT – Solapur | not Wednesday |
-| 11003 Tutari Express | Dadar – Sawantwadi Road | daily |
-| 11011 Mumbai Dhule Express | Mumbai CSMT – Dhule | daily |
-| 12135 Pune Nagpur Express | Pune – Nagpur | Tue, Thu, Sun |
-| 22143 Mumbai Bidar Express | Mumbai CSMT – Bidar | Wed, Fri, Sat |
-| 17411 Mahalaxmi Express | Mumbai CSMT – Kolhapur | daily |
-| 11029 Koyna Express | Mumbai CSMT – Kolhapur | daily |
-| 20670 Pune Hubballi Vande Bharat | Pune – Belagavi – SSS Hubballi | Mon, Thu, Sat |
+| 12124 / 12123 Deccan Queen | Pune – Mumbai CSMT | daily |
+| 22225 / 22226 Solapur Vande Bharat | Mumbai CSMT – Solapur | not Wednesday / not Thursday |
+| 11003 / 11004 Tutari Express | Dadar – Sawantwadi Road | daily |
+| 11011 / 11012 Mumbai Dhule Express | Mumbai CSMT – Dhule | daily |
+| 12135 / 12136 Pune Nagpur Express | Pune – Nagpur | Tue, Thu, Sun / Mon, Wed, Sat |
+| 22143 / 22144 Mumbai Bidar Express | Mumbai CSMT – Bidar | Wed, Fri, Sat / Thu, Sat, Sun |
+| 17411 / 17412 Mahalaxmi Express | Mumbai CSMT – Kolhapur | daily |
+| 11029 / 11030 Koyna Express | Mumbai CSMT – Kolhapur | daily |
+| 20670 / 20669 Pune Hubballi Vande Bharat | Pune – Belagavi – SSS Hubballi | Mon, Thu, Sat / Wed, Fri, Sun |
+
+The second number runs the other way. Its times were compared across ixigo, RailYatri, ConfirmTkt and etrain.info on 2027-01-02. Two published times are impossible for the distance and are shown as not confirmed: Khed on 11004 and Bhalki on 22144.
 
 **The newer lines.** Track, stations, tunnels, bridges and river crossings come from OpenStreetMap through Overture Maps, and the hills from SRTM heights (48 m apart near the line, 192 m further out). Timetables were compared across public timetable sites on 2026-12-31 and are not an official feed; at Niphad, Lasalgaon and Belapur the sites disagree, so the page says the time is not confirmed. Some smaller halts of the Koyna Express are left out for the same reason. Simplified: every line is drawn with two tracks, although parts are single; the driver's cab in the Vande Bharat is the locomotive's; which stations have which buildings is generated; the Vande Bharat model follows the general shape and is not a measured copy.
 

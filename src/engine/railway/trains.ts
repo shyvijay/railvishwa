@@ -1,18 +1,19 @@
 // The trains to choose from. Published timetables, Indian Standard Time, compared across public timetable
-// sites (ixigo, RailYatri, erail, ConfirmTkt, RedBus, Goibibo) on 2026-12-31; not an official railway feed.
+// sites (ixigo, RailYatri, erail, ConfirmTkt, RedBus, Goibibo) on 2026-12-31, and for the return trains (ixigo,
+// RailYatri, ConfirmTkt, etrain.info) on 2027-01-02; not an official railway feed.
 // Where the sites disagree or a published time cannot be right, the time is left out.
 /** Name on the map, arrival, departure, then the name shown, in Marathi and in Hindi. Times past midnight keep counting. */
 export type Halt={map:string;name:string;mr:string;hi:string;arrive:number|null;depart:number|null;/** Stops here, but the time is not confirmed. */unsure?:boolean};
 export type TrainInfo={
- id:string;/** The file of its line, when another train shares it. */line?:string;number:string;name:string;mr:string;from:string;to:string;/** Days it leaves its first station, Sunday = 0. */days:number[];
+ id:string;/** The file of its line, when another train shares it. */line?:string;/** Runs its line from the far end to the start. */back?:boolean;number:string;name:string;mr:string;from:string;to:string;/** Days it leaves its first station, Sunday = 0. */days:number[];
  rake:'vande'|'lhb';halts:Halt[];/** A stretch worth jumping to. */scene:{label:string;map:string;/** Metres past that station. */by:number};vmax:number;
- /** Kilometres already on the line's own posts where this train starts. */posts:number;note?:string;
+ /** Kilometres already on the line's own posts where the map file starts. */posts:number;note?:string;
 };
 const t=(text:string)=>{if(!text)return null;const [d,c]=text.includes('+')?[1,text.slice(1)]:[0,text],[h,m]=c.split(':').map(Number);return (d*1440+h*60+m)*60;};
 const h=(map:string,arrive:string,depart:string,name:string,mr:string,hi=mr,unsure=false):Halt=>({map,name,mr,hi,arrive:t(arrive),depart:t(depart),...(unsure?{unsure}:{})});
 const DAILY=[0,1,2,3,4,5,6];
 export const DECCAN={id:'12124',number:'12124',name:'Deccan Queen',mr:'डेक्कन क्वीन',from:'Pune',to:'Mumbai CSMT',days:DAILY,rake:'lhb' as const};
-export const TRAINS:TrainInfo[]=[
+const OUT:TrainInfo[]=[
  {id:'22225',number:'22225',name:'Solapur Vande Bharat',mr:'सोलापूर वंदे भारत',from:'Mumbai CSMT',to:'Solapur',days:[0,1,2,4,5,6],rake:'vande',vmax:110,posts:0,scene:{label:'Ride the ghats',map:'Karjat',by:9000},halts:[
   h('Mumbai CSMT','','16:05','Mumbai CSMT','मुंबई छ.शि.म.ट.'),h('Dadar','16:15','16:17','Dadar','दादर'),h('Thane','16:33','16:35','Thane','ठाणे'),h('Kalyan Junction','16:48','16:50','Kalyan','कल्याण'),
   h('Pune Junction','19:10','19:15','Pune Junction','पुणे जंक्शन'),h('Daund Junction','20:13','20:15','Daund','दौंड'),h('Kurduvadi Junction','21:28','21:30','Kurduvadi','कुर्डुवाडी'),h('Solapur','22:40','','Solapur','सोलापूर','सोलापुर')]},
@@ -31,3 +32,37 @@ export const TRAINS:TrainInfo[]=[
  {id:'20670',number:'20670',name:'Pune Hubballi Vande Bharat',mr:'पुणे हुबळी वंदे भारत',from:'Pune',to:'SSS Hubballi',days:[1,4,6],rake:'vande',vmax:110,posts:192,scene:{label:'Ride into Belagavi',map:'Belagavi',by:-9000},note:'This is the Vande Bharat that serves Belagavi (Belgaum). It continues to Hubballi.',halts:[
   h('Pune Junction','','14:15','Pune Junction','पुणे जंक्शन'),h('Satara','16:32','16:35','Satara','सातारा'),h('Kirloskarvadi','17:43','17:45','Kirloskarvadi','किर्लोस्करवाडी'),h('Sangli','18:12','18:15','Sangli','सांगली'),h('Miraj Junction','18:40','18:45','Miraj','मिरज'),h('Ghataprabha','19:38','19:40','Ghataprabha','घटप्रभा'),h('Belagavi','20:15','20:20','Belagavi','बेळगाव','बेलगावी'),h('Dharwad','22:13','22:15','Dharwad','धारवाड'),h('Hubballi','22:45','','SSS Hubballi','हुबळी','हुब्बल्लि')]},
 ];
+// The return trains. Places keep the names given above; these are the ones that only a return train serves.
+const PLACES=new Map<string,Halt>([...OUT.flatMap(t=>t.halts),
+ h('Khandala','','','Khandala','खंडाळा','खंडाला'),h('Shivajinagar','','','Shivajinagar','शिवाजीनगर'),h('Chinchwad','','','Chinchwad','चिंचवड','चिंचवड़'),h('Talegaon','','','Talegaon','तळेगाव','तलेगांव'),
+ h('Nimshirgaon Tamdalge','','','Nimshirgaon Tamdalge','निमशिरगाव तमदलगे','निमशिरगांव तमदलगे'),h('Vishrambag','','','Vishrambag','विश्रामबाग'),h('Masur','','','Masur','मसूर'),h('Targaon','','','Targaon','तारगाव','तारगांव'),h('Rahimatpur','','','Rahimatpur','रहिमतपूर','रहिमतपुर'),
+].map(x=>[x.map,x]));
+/** Halts as "arrival departure place"; a dash for no time. */
+const list=(...rows:string[]):Halt[]=>rows.map(row=>{const [,a,d,map]=/^(\S+) (\S+) (.+)$/.exec(row)!,place=PLACES.get(map);if(!place)throw new Error('No place '+map);const {name,mr,hi}=place;return h(map,a==='-'?'':a,d==='-'?'':d,name,mr,hi,a==='-'&&d==='-');});
+const SHAHU='Shri Chatrapati Shahu Maharaj Terminus',NAGPUR='Nagpur Junction railway station';
+const BACK:TrainInfo[]=[
+ {id:'12123',number:'12123',name:'Deccan Queen',mr:'डेक्कन क्वीन',from:'Mumbai CSMT',to:'Pune',days:DAILY,rake:'lhb',vmax:105,posts:0,scene:{label:'Ride the ghats',map:'Karjat',by:9000},halts:list(
+  '- 17:10 Mumbai CSMT','18:33 18:35 Karjat','19:18 19:20 Lonavala','20:09 20:10 Shivajinagar','20:25 - Pune Junction')},
+ {id:'22226',line:'22225',back:true,number:'22226',name:'Mumbai Vande Bharat',mr:'मुंबई वंदे भारत',from:'Solapur',to:'Mumbai CSMT',days:[0,1,2,3,5,6],rake:'vande',vmax:110,posts:0,scene:{label:'Ride the ghats',map:'Khandala',by:1500},halts:list(
+  '- 06:05 Solapur','06:53 06:55 Kurduvadi Junction','08:08 08:10 Daund Junction','09:15 09:20 Pune Junction','11:33 11:35 Kalyan Junction','11:50 11:52 Thane','12:12 12:14 Dadar','12:35 - Mumbai CSMT')},
+ // Khed: every site says 00:40, sixteen minutes for the 30 km from Chiplun, which the line does not allow.
+ {id:'11004',line:'11003',back:true,number:'11004',name:'Tutari Express',mr:'तुतारी एक्सप्रेस',from:'Sawantwadi Road',to:'Dadar',days:DAILY,rake:'lhb',vmax:100,posts:9,scene:{label:'Ride the Konkan',map:'Ratnagiri',by:5000},halts:list(
+  '- 20:00 Sawantwadi Road','20:14 20:16 Kudal','20:28 20:30 Sindhudurg','20:45 20:47 Kankavali','20:58 21:00 Nandgaon Road','21:12 21:14 Vaibhavwadi Road','21:40 21:42 Rajapur Road','21:56 21:58 Vilavade','22:12 22:14 Adavali','23:05 23:10 Ratnagiri','23:38 23:40 Sangameshwar','23:50 23:52 Aravali Road','+00:02 +00:04 Sawarda','+00:22 +00:24 Chiplun','- - Khed','+01:38 +01:40 Veer','+01:56 +01:58 Mangaon','+03:12 +03:15 Roha','+04:27 +04:30 Panvel','+05:48 +05:50 Thane','+06:40 - Dadar')},
+ {id:'11012',line:'11011',back:true,number:'11012',name:'Dhule Mumbai Express',mr:'धुळे मुंबई एक्सप्रेस',from:'Dhule',to:'Mumbai CSMT',days:DAILY,rake:'lhb',vmax:100,posts:0,scene:{label:'Ride Kasara Ghat',map:'Igatpuri',by:500},halts:list(
+  '- 06:30 Dhule','06:54 06:55 Shirud','07:14 07:15 Jamdha','07:30 07:33 Chalisgaon Junction','07:59 08:01 Nandgaon','08:35 08:40 Manmad Junction','08:59 09:00 Lasalgaon','09:10 09:12 Niphad','09:31 09:33 Nashik Road','10:30 10:35 Igatpuri','12:20 12:22 Kalyan Junction','12:37 12:39 Thane','13:12 13:15 Dadar','14:25 - Mumbai CSMT')},
+ {id:'12136',line:'12135',back:true,number:'12136',name:'Nagpur Pune Express',mr:'नागपूर पुणे एक्सप्रेस',from:'Nagpur',to:'Pune',days:[1,3,6],rake:'lhb',vmax:110,posts:192,scene:{label:'Ride past Ankai fort',map:'Ankaikila',by:1000},halts:list(
+  `- 18:00 ${NAGPUR}`,'18:07 18:09 Ajni','19:03 19:05 Wardha Junction','19:26 19:27 Pulgaon Junction','19:45 19:46 Dhamangaon','20:52 20:55 Badnera Junction','21:23 21:25 Murtajapur','21:50 21:55 Akola Junction','22:23 22:25 Shegaon','23:03 23:05 Malkapur','+00:10 +00:15 Bhusaval Junction','+00:40 +00:42 Jalgaon Junction','+01:38 +01:40 Chalisgaon Junction','+02:30 +02:35 Manmad Junction','+03:37 +03:40 Kopargaon Railway Station','+04:18 +04:20 Belapur','+05:12 +05:15 Ahmadnagar','+07:30 +07:32 Daund Junction Chord Line','+09:30 - Pune Junction')},
+ // Bhalki: every site says 19:59, nineteen minutes for the 37 km from Bidar, which the line does not allow.
+ {id:'22144',line:'22143',back:true,number:'22144',name:'Bidar Mumbai Express',mr:'बिदर मुंबई एक्सप्रेस',from:'Bidar',to:'Mumbai CSMT',days:[0,4,6],rake:'lhb',vmax:100,posts:0,scene:{label:'Ride the ghats',map:'Khandala',by:1500},halts:list(
+  '- 19:40 Bidar','- - Bhalki','20:39 20:40 Udgir','21:28 21:30 Latur Road','22:25 22:30 Latur Railway Station','23:33 23:35 Dharashiv','+00:08 +00:10 Barsi Town','+01:05 +01:10 Kurduvadi Junction','+02:45 +02:50 Daund Junction','+04:05 +04:10 Pune Junction','+05:48 +05:50 Karjat','+06:37 +06:40 Kalyan Junction','+07:00 +07:02 Thane','+07:22 +07:25 Dadar','+08:00 - Mumbai CSMT')},
+ {id:'17412',line:'17411',back:true,number:'17412',name:'Mahalaxmi Express',mr:'महालक्ष्मी एक्सप्रेस',from:'Kolhapur',to:'Mumbai CSMT',days:DAILY,rake:'lhb',vmax:100,posts:0,scene:{label:'Ride the ghats',map:'Khandala',by:1500},halts:list(
+  `- 20:55 ${SHAHU}`,'21:13 21:15 Hatkanangale','21:29 21:30 Jayasingpur','21:50 21:55 Miraj Junction','22:07 22:10 Sangli','22:38 22:40 Kirloskarvadi','22:49 22:50 Takari','23:12 23:15 Karad','+00:12 +00:15 Satara','+03:25 +03:30 Pune Junction','+04:27 +04:29 Lonavala','+04:34 +04:35 Khandala','+05:08 +05:10 Karjat','+05:57 +06:00 Kalyan Junction','+06:12 +06:15 Thane','+06:52 +06:55 Dadar','+07:25 - Mumbai CSMT')},
+ {id:'11030',line:'17411',back:true,number:'11030',name:'Koyna Express',mr:'कोयना एक्सप्रेस',from:'Kolhapur',to:'Mumbai CSMT',days:DAILY,rake:'lhb',vmax:100,posts:0,scene:{label:'Ride the ghats',map:'Khandala',by:1500},halts:list(
+  `- 08:25 ${SHAHU}`,'08:34 08:35 Valivade','08:46 08:47 Hatkanangale','08:53 08:54 Nimshirgaon Tamdalge','09:04 09:05 Jayasingpur','09:22 09:25 Miraj Junction','09:32 09:33 Vishrambag','09:40 09:42 Sangli','09:59 10:00 Bhilawadi','10:13 10:15 Kirloskarvadi','10:47 10:50 Karad','11:04 11:05 Masur','11:14 11:15 Targaon','11:29 11:30 Rahimatpur','11:44 11:45 Koregaon','12:07 12:10 Satara','12:39 12:40 Wathar','13:13 13:15 Lonand','13:28 13:30 Nira','14:08 14:10 Jejuri','15:45 15:50 Pune Junction','15:58 16:00 Shivajinagar','16:15 16:17 Chinchwad','16:43 16:45 Talegaon','17:13 17:15 Lonavala','18:47 18:50 Kalyan Junction','19:07 19:10 Thane','19:37 19:40 Dadar','20:05 - Mumbai CSMT')},
+ {id:'20669',line:'20670',back:true,number:'20669',name:'Hubballi Pune Vande Bharat',mr:'हुबळी पुणे वंदे भारत',from:'SSS Hubballi',to:'Pune',days:[0,3,5],rake:'vande',vmax:110,posts:192,scene:{label:'Ride into Belagavi',map:'Belagavi',by:-9000},note:'This is the Vande Bharat that serves Belagavi (Belgaum), on its way back from Hubballi.',halts:list(
+  '- 05:00 Hubballi','05:18 05:20 Dharwad','07:05 07:10 Belagavi','07:48 07:50 Ghataprabha','08:55 09:00 Miraj Junction','09:10 09:13 Sangli','09:38 09:40 Kirloskarvadi','10:47 10:50 Satara','13:30 - Pune Junction')},
+];
+/** The two trains of a pair have neighbouring numbers. */
+const partner=(id:string)=>BACK.find(b=>Math.abs(Number(b.id)-Number(id))===1);
+/** Each train with its return partner next to it. 12123 comes first: the Deccan Queen, its partner, heads the list. */
+export const TRAINS:TrainInfo[]=[partner(DECCAN.id)!,...OUT.flatMap(t=>[t,partner(t.id)!])];

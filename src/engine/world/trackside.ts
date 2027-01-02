@@ -25,7 +25,7 @@ export function itemsBetween(from:number,to:number):Item[]{
  const out:Item[]=[],each=(step:number,offset:number,f:(m:number,k:number)=>void)=>{for(let k=Math.ceil((from-offset)/step);k*step+offset<to;k++){const m=k*step+offset;if(m>40&&m<totalGeometryM-40)f(m,k);}};
  each(SIGNALS,330,m=>{if(clear(m)&&!nearStation(m,230)&&!crossingAt(m,14))out.push({kind:'signal',m,side:-3.5,turn:0,s:1.22},{kind:'signal',m:m+9,side:lastTrack(m+9)+3.5,turn:Math.PI,s:1.22});});
  // Kilometres are counted from Mumbai.
- for(let km=Math.ceil(kmAtMeters(Math.max(0,from)));km<=Math.ceil(kmAtMeters(totalGeometryM))-1&&metersAtKm(km)<to;km++){const m=metersAtKm(km)+14;if(m>=from&&m<to&&clear(m,4)&&!nearStation(m,190)&&!crossingAt(m,10))out.push({kind:'post',m,side:-3.9,turn:0,text:String(chosen?km+chosen.info.posts:192-km)});}
+ for(let km=Math.ceil(kmAtMeters(Math.max(0,from)));km<=Math.ceil(kmAtMeters(totalGeometryM))-1&&metersAtKm(km)<to;km++){const m=metersAtKm(km)+14;if(m>=from&&m<to&&clear(m,4)&&!nearStation(m,190)&&!crossingAt(m,10))out.push({kind:'post',m,side:-3.9,turn:0,text:String(chosen?Math.round(chosen.info.posts+(chosen.info.back?totalGeometryM/1000-km:km)):192-km)});}
  for(const b of boards)if(b.m>=from&&b.m<to&&clear(b.m,0))out.push({kind:'board',m:b.m,side:-4.7,turn:0,s:1.4,text:b.text});
  for(const w of [...crossings.map(c=>c-420),...spans.filter(s=>s.kind==='tunnel').map(s=>s.from-320)])if(w>=from&&w<to&&clear(w,4)&&!nearStation(w,190))out.push({kind:'whistle',m:w,side:-3.8,turn:0,s:1.3,text:'सी/फा|W/L'});
  for(const c of crossings)if(c>=from&&c<to){const r=random(Math.round(c),3,5),R=lastTrack(c);
