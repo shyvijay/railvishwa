@@ -1,4 +1,4 @@
-import {chosen,train,inGhats,inCity} from './active';
+import {chosen,train,lineId,inGhats,inCity} from './active';
 export type RoutePoint={name:string;km:number;kind:'origin'|'reference'|'destination';unsure?:boolean};
 const deccan:RoutePoint[]=[
     {name:'Pune Junction',km:0,kind:'origin'},
@@ -24,12 +24,14 @@ export function currentLeg(km:number) {
 export function landscape(km:number) {
   if(!chosen)return km>=60 && km<100 ? 'Western Ghats' : km>=138 || km<8 ? 'Urban corridor' : 'Deccan countryside';
   if(inCity(km))return 'Urban corridor';
-  if(chosen.info.id==='11003')return inGhats(km)?'Konkan hills':'Konkan coast';
+  if(lineId==='11003')return inGhats(km)?'Konkan hills':'Konkan coast';
   if(inGhats(km))return 'Western Ghats';
-  const past=(map:string)=>chosen!.file.stations.some(s=>s[1]===map&&km>=s[0]/1000),has=(map:string)=>chosen!.file.stations.some(s=>s[1]===map);
+  const past=(map:string)=>chosen!.file.stations.some(s=>s[1]===map&&(chosen!.info.back?km<=s[0]/1000:km>=s[0]/1000)),has=(map:string)=>chosen!.file.stations.some(s=>s[1]===map);
   if(has('Karjat')&&!past('Karjat')||has('Kasara')&&!past('Kasara'))return 'Konkan plain';
-  if(chosen.info.id==='12135'&&past('Badnera Junction'))return 'Vidarbha';
+  if(lineId==='12135'&&past('Badnera Junction'))return 'Vidarbha';
   if(past('Nandgaon'))return 'Tapi valley';
-  if(chosen.info.id==='20670'&&past('Belagavi'))return 'Belagavi hills';
+  if(lineId==='20670'&&past('Belagavi'))return 'Belagavi hills';
+  if(lineId==='11001'&&past('Kinwat'))return 'Vidarbha';
+  if(past('Chhatrapati Sambhajinagar'))return 'Marathwada';
   return 'Deccan plateau';
 }

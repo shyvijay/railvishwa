@@ -94,7 +94,7 @@ export function createFurniture(scene:Scene,root:TransformNode,mats:FurnitureMat
    add('clock',frame(1.1,.55,.45),clocks);add('train board',frame(3.1,.80,.35),trains);
    for(const z of zones){const s=all.map(d=>d.back);add(`footbridge ${name} ${z.m.toFixed(0)}`,()=>footbridge(s[0]-1.3,s.at(-1)!+1.3,s,z.down),[at(z.m,0,0)]);}
    // The station building stands behind the left platform; its middle has a second storey.
-   const wing=/Kalyan|Dadar|CSMT|Pune|Thane|Nashik|Solapur|Nagpur|Belagavi|Hubballi|Kolhapur|Miraj|Manmad|Bhusaval|Akola|Latur/.test(name)?2:0,hall=(grand?[]:[-2,-1,0,1,2]).map(i=>({i,up:Math.abs(i)<=wing?1:0})),front=all[0].from-.35;
+   const wing=/Kalyan|Dadar|CSMT|Pune|Thane|Nashik|Solapur|Nagpur|Belagavi|Hubballi|Kolhapur|Sambhajinagar|Jalna|Nanded|Ballarshah|Parbhani|Miraj|Manmad|Bhusaval|Akola|Latur/.test(name)?2:0,hall=(grand?[]:[-2,-1,0,1,2]).map(i=>({i,up:Math.abs(i)<=wing?1:0})),front=all[0].from-.35;
    add('house',()=>house(false),hall.map(h=>at(m0+h.i*15,front,FLOOR,-Math.PI/2)));add('house upper',()=>house(true),hall.filter(h=>h.up).map(h=>at(m0+h.i*15,front,FLOOR+3.8,-Math.PI/2)));
    if(hall.length){const cap=roofTop.clone('station roof tiles',root);cap.makeGeometryUnique();cap.isPickable=false;cap.receiveShadows=true;fill(cap,hall.map(h=>at(m0+h.i*15,front-3.6,FLOOR+3.75+h.up*3.8,-Math.PI/2)));meshes.push(cap);}
    if(grand){const y=.98,mid=at(CSMT.m,CSMT.side,y,-Math.PI/2),spot=(x:number,z:number,turn:number)=>at(CSMT.m+x,CSMT.side-z,y-.05,turn);
