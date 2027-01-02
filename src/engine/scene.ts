@@ -163,7 +163,7 @@ export async function createSimulation(canvas:HTMLCanvasElement,quality:Quality,
   if(staged){/* set above */}else if(bridge){ // from beside the bridge, turning to follow the train across
    const m=metersAtKm(km);let s=stands.get(bridge);if(!s)stands.set(bridge,s=stand(bridge,world.land));
    const at=standAt(bridge,m+head),p=w.carriage(at-m),x=s.side<0?-s.out:lastTrack(at)+s.out,look_=aimAt(bridge,m+head),aim=w.carriage(look_.m-m);
-   camera.fov=.86;camera.position.set(p.x+Math.cos(p.yaw)*x,p.y+s.y,p.z-Math.sin(p.yaw)*x);camera.setTarget(new Vector3(aim.x,aim.y+look_.y,aim.z));
+   camera.fov=s.fov??.86;camera.position.set(p.x+Math.cos(p.yaw)*x,p.y+s.y,p.z-Math.sin(p.yaw)*x);camera.setTarget(new Vector3(aim.x,aim.y+look_.y,aim.z));
   }else if((view==='drone'&&!aboard||view==='aerial'&&!telephoto)&&(line.terminus==='start'?metersAtKm(km)<30:metersAtKm(km)>CSMT.m-30)){ // arriving at CSMT, seen from the street corner with the building in front
    const p=w.carriage(CSMT.m+ARRIVE.along-metersAtKm(km)),q=w.carriage(CSMT.m+ARRIVE.aim-metersAtKm(km));camera.fov=.86;camera.position.set(p.x+Math.cos(p.yaw)*ARRIVE.side,p.y+ARRIVE.high,p.z-Math.sin(p.yaw)*ARRIVE.side);camera.setTarget(new Vector3(q.x+Math.cos(q.yaw)*ARRIVE.aside,q.y+ARRIVE.up,q.z-Math.sin(q.yaw)*ARRIVE.aside));
   }else if(view==='drone'){ // the FPV drone, in the train's frame

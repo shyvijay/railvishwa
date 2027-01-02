@@ -2,6 +2,7 @@ import {Mesh,VertexData,type Material,type Scene,type TransformNode} from '@baby
 import {poseAtMeters} from '../railway/geography';
 import {spans,LAMPS,surfaceOf,focusOf,type Span} from '../railway/structures';
 import {lastTrack,SECOND_TRACK} from './corridor';
+import {gorge} from './gorge';
 import {sweep} from './track';
 import {region,lineId} from '../railway/active';
 import {builder,type Origin} from './faces';
@@ -61,7 +62,7 @@ export function createWorks(scene:Scene,root:TransformNode,mats:{lining:Material
  function build(s:Span,place:(m:TransformNode,x:number,z:number,y?:number)=>void){
   const o=poseAtMeters((s.from+s.to)/2),list:Mesh[]=[],data:Partial<Record<keyof typeof mats,VertexData>>=s.kind==='tunnel'?(({lining,stone,trim,lamps})=>({lining,stone,trim,lamp:lamps}))(tunnel(s,o,low)):s.known?landmark(s,o,low,ground):s.arch?viaduct(s,o):paler(s,girders(s,o,low));
   if(s.known==='chenab'){const c=focusOf(s);data.water=sweep(c-340,c+340,40,m=>{const y=waterLevel(s)-poseAtMeters(m).y;return [[-1500,y],[1500,y]];},o,.02);}
-  else if(s.water&&!strait&&!mapped(s))data.water=sweep(s.from-6,s.to+6,12,m=>{const y=waterLevel(s)-poseAtMeters(m).y;return [[-150,y],[lastTrack(m)+150,y]];},o,.02);
+  else if(s.water&&!strait&&!mapped(s)&&s!==gorge?.bridge)data.water=sweep(s.from-6,s.to+6,12,m=>{const y=waterLevel(s)-poseAtMeters(m).y;return [[-150,y],[lastTrack(m)+150,y]];},o,.02);
   for(const [k,d] of Object.entries(data) as [keyof typeof mats,VertexData][]){if(!d.positions?.length)continue;const m=new Mesh(`${s.kind} ${k}`,scene);d.applyToMesh(m);m.parent=root;m.material=mats[k];m.isPickable=false;m.receiveShadows=true;place(m,o.x,o.z,o.y);list.push(m);if(k!=='water'&&k!=='lining'&&k!=='lamp')shadow.add(m);}
   live.set(s,list);
  }

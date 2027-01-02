@@ -10,10 +10,11 @@ import {kit,type RGB} from './kit';
 import {fbm,mix,random,smooth} from './noise';
 import {icicle,snowAt} from './winter';
 import {HOLLOWS} from './look';
+import {gorge,fromGorge,halfWidth,openAt,rockAt,runAt,streamAt as across,LOWER,UPPER,type Plan} from './gorge';
 import type {Land} from './land';
 // Hill forts and waterfalls. Forts and the named waterfalls stand where the map has them; their shapes are not surveyed.
 // In the hills more streams fall beside the line by a repeatable pattern: those are generated.
-export type Fall={x:number;z:number;/** Unit vector from the foot of the fall into the hill. */ux:number;uz:number;high:number;wide:number;/** How far back the hill goes for each metre it rises. */lean:number;mapped:boolean;/** Comes down in several steps, over a gorge of its own. */steps?:boolean};
+export type Fall={x:number;z:number;/** Unit vector from the foot of the fall into the hill. */ux:number;uz:number;high:number;wide:number;/** How far back the hill goes for each metre it rises. */lean:number;mapped:boolean;/** One of the two Dudhsagar falls, each in a hollow of its own. */steps?:Plan};
 /** Which way the ground rises at a place, and how steeply. */
 function slope(land:Land,x:number,z:number,d=30){const gx=(land.height(x+d,z)-land.height(x-d,z))/(2*d),gz=(land.height(x,z+d)-land.height(x,z-d))/(2*d),l=Math.hypot(gx,gz);return {l,x:gx/(l||1),z:gz/(l||1)};}
 const PITCH=420,GREAT=1300;
@@ -23,12 +24,12 @@ function room(land:Land,f:Fall){const W=reachOf(f),D=f.high*f.lean;return [[0,0]
 /** Whether a seat by the window shows a fall: not above the top of the glass, and nothing of the land in between. */
 function inView(land:Land,p:{x:number;y:number;z:number},x:number,z:number,h:number,up:number,d:number,deep:number){
  const eye=p.y+2.7,aim=h+up*.3;return (h+up*.85-eye)/((d+deep)*1.24)<.33&&[.15,.3,.45,.6,.75,.9].every(t=>land.height(p.x+(x-p.x)*t,p.z+(z-p.z)*t)<eye+(aim-eye)*t+.6);}
-/** The Dudhsagar Falls, where the map has them. Foot and crest follow the gorge in the measured heights, about 270 m apart. */
+/** The Dudhsagar Falls, where the map has them: one above the viaduct and one below. Foot and brink follow the measured heights. */
 const GREATEST=places.filter(p=>p.en==='Dudhsagar Falls').map(p=>({x:p.x,z:p.z}));
-function cascadeFall(land:Land,x0:number,z0:number):Fall{const fx=x0-16,fz=z0-270,dx=58,dz=425,l=Math.hypot(dx,dz);return {x:fx,z:fz,ux:dx/l,uz:dz/l,high:land.height(x0+42,z0+155)-land.height(fx,fz),wide:11,lean:0,mapped:true,steps:true};}
+export const greatest=(land:Land):Fall[]=>gorge?[UPPER,LOWER].map(p=>{const f=fromGorge(gorge!,0,p.foot),t=fromGorge(gorge!,0,p.foot+p.deep*(p===UPPER?.8:.9));return {x:f.x,z:f.z,ux:gorge!.ux,uz:gorge!.uz,high:land.height(t.x,t.z)-land.height(f.x,f.z),wide:11,lean:0,mapped:true,steps:p};}):[];
 const besideGreatest=(f:Fall)=>GREATEST.some(g=>Math.hypot(f.x-g.x,f.z-g.z)<620);
 /** How far the hollow reaches into the hill. */
-const deepOf=(f:Fall)=>f.steps?452:f.high*f.lean;
+const deepOf=(f:Fall)=>f.steps?f.steps.deep:f.high*f.lean;
 /** The stream that falls beside stretch `k` of the line, if the hill there is steep enough. */
 export function streamAt(land:Land,k:number):Fall|undefined{
  const r=random(k,13,1601),m=k*PITCH+r()*200;if(!hilly(m)||tunnelAt(m,50)||bridgeAt(m,40)||stationGap(m)<380||r()>.9)return undefined;
@@ -52,16 +53,16 @@ const known=new WeakMap<Land,Map<string,Fall|undefined>>();
 export function fallFor(land:Land,kind:'s'|'g',k:number){let list=known.get(land);if(!list)known.set(land,list=new Map());const id=kind+k;if(!list.has(id))list.set(id,kind==='s'?streamAt(land,k):greatFallAt(land,k));return list.get(id);}
 /** The falls near a place on the line, nearest stretches first. */
 export function fallsNear(land:Land,meters:number,reach:number):Fall[]{const out:Fall[]=[];for(const [kind,pitch] of [['s',PITCH],['g',GREAT]] as const)for(let k=Math.floor((meters-reach)/pitch);k<=Math.ceil((meters+reach)/pitch);k++){const f=fallFor(land,kind,k);if(f)out.push(f);}
- if(GREATEST.length){const o=poseAtMeters(meters);for(const g of GREATEST)if(Math.hypot(g.x-o.x,g.z-o.z)<reach+600)out.push(cascadeFall(land,g.x,g.z));}return out;}
+ if(GREATEST.length){const o=poseAtMeters(meters);for(const g of GREATEST)if(Math.hypot(g.x-o.x,g.z-o.z)<reach+600)out.push(...greatest(land));}return out;}
 /** Whether a place lies on a fall's rock, or in the gap below it through which it is seen. */
-export function onFall(f:Fall,x:number,z:number){const dx=x-f.x,dz=z-f.z,into=dx*f.ux+dz*f.uz,across=Math.abs(dx*f.uz-dz*f.ux),W=reachOf(f);if(f.steps)return into>0?into<deepOf(f)+6&&across<W*Math.max(0,1-(into/deepOf(f))**ROUND)**(1/ROUND)-7:into>-170&&across<46-into*.1;return into>0?into<f.high*f.lean+6&&across<W+4:into>-30-f.high&&across<f.wide*1.5+f.high*.22-into*.16;}
+export function onFall(f:Fall,x:number,z:number){const dx=x-f.x,dz=z-f.z,into=dx*f.ux+dz*f.uz,across=Math.abs(dx*f.uz-dz*f.ux),W=reachOf(f);if(f.steps)return openAt(x,z);return into>0?into<f.high*f.lean+6&&across<W+4:into>-30-f.high&&across<f.wide*1.5+f.high*.22-into*.16;}
 /** A mapped waterfall: at the steepest ground close to its point, if the heights show a drop there at all. */
 export function mappedFall(land:Land,x0:number,z0:number):Fall|undefined{
  let x=x0,z=z0,most=0;for(let a=-96;a<=96;a+=24)for(let b=-96;b<=96;b+=24){const l=slope(land,x0+a,z0+b).l-Math.hypot(a,b)*.0012;if(l>most){most=l;x=x0+a;z=z0+b;}}
  const g=slope(land,x,z),up=Math.max(0,land.height(x+g.x*34,z+g.z*34)-land.height(x,z));return up<8?undefined:{x,z,ux:g.x,uz:g.z,high:Math.min(44,up*1.05),wide:Math.min(5.5,2+up*.16),lean:34/up,mapped:true};
 }
 /** Half the width of the hollow at its mouth. */
-const reachOf=(f:Fall)=>f.steps?58:f.high>30?f.wide*2.2+f.high*.24:f.high*.55+f.wide*1.5;
+const reachOf=(f:Fall)=>f.steps?f.steps.reach:f.high>30?f.wide*2.2+f.high*.24:f.high*.55+f.wide*1.5;
 /** How square the outline of a hollow is. The ground inside it is left out by the same rule in look.ts. */
 export const ROUND=2.6;
 const basalt:RGB=[.56,.50,.43];
@@ -114,44 +115,37 @@ export function rock(f:Fall,land:Land,y0:number,frost:number){
  let ice:VertexData|undefined;if(frost>.05){const k=kit(),r=random(Math.round(f.x),Math.round(f.z),1623);for(let c=0;c<110+f.high*14;c++){const t=(r()*2-1)*.8,v=.3+.7*Math.sqrt(r()),q=rim(t),w=wall(t,v,q),h=q.h;if(Math.abs(w.a)<f.wide*.45||h<2.5||r()>frost*(1.25-Math.abs(t)))continue;const long=Math.min(h*v,(.08+.34*r()*r())*h+.7),p=put(w.a*.985,w.y+.15,w.b-.2-.3*r());icicle(k,p.x,p.y,p.z,long,.14+long*.065);}ice=k.data();}
  const w=new VertexData();w.positions=wp;w.normals=wn;w.uvs=wu;w.indices=wi;return {face:d,water:w,ice,/** A place on the falling water, `v` of the way up. */on:(v:number)=>{const q=middle[Math.round((1-v)*fallsteps)];return put(0,q.y,q.b);}};
 }
-/** Where each step of the Dudhsagar Falls begins, as shares of the way in and of the height. Four tiers, as in photographs; their exact sizes are not surveyed. */
-const TIERS=[[.055,.015],[.275,.245],[.49,.50],[.715,.775],[.95,1]];
-/** The great fall: a gorge whose rock climbs in four steep steps, the white water fanning out over each and gathering on the ledge below. */
+/** A Dudhsagar fall: dark rock that climbs in steps, white streams that part and meet on it, and the forest floor on both sides. */
 export function cascade(f:Fall,land:Land,y0:number){
- const W=reachOf(f),D=deepOf(f),rx=f.uz,rz=-f.ux,ground=(a:number,b:number)=>land.height(f.x+rx*a+f.ux*b,f.z+rz*a+f.uz*b)-y0,put=(a:number,y:number,b:number)=>({x:rx*a+f.ux*b,y,z:rz*a+f.uz*b}),NA=24,NB=60;
+ const P=f.steps!,g=gorge!,W=P.reach,D=P.deep,rx=f.uz,rz=-f.ux,ground=(a:number,b:number)=>{const p=fromGorge(g,a,P.foot+b);return land.height(p.x,p.z)-y0;},put=(a:number,y:number,b:number)=>({x:rx*a+f.ux*b,y,z:rz*a+f.uz*b}),NA=Math.ceil(W/2.5),NB=Math.ceil(D/5),upper=P===UPPER;
  const grid=Array.from({length:(NA+1)*(NB+1)},(_,k)=>ground((k%(NA+1)/NA*2-1)*W,Math.floor(k/(NA+1))/NB*D)),land_=(a:number,b:number)=>{const u=Math.max(0,Math.min(NA-.001,(a/W+1)/2*NA)),v=Math.max(0,Math.min(NB-.001,b/D*NB)),i=Math.floor(u),j=Math.floor(v),k=j*(NA+1)+i;return mix(mix(grid[k],grid[k+1],u-i),mix(grid[k+NA+1],grid[k+NA+2],u-i),v-j);};
- const low=land_(0,0),top=land_(0,D*.95)+1,mid=(b:number)=>Math.sin(b*.021+.6)*9*smooth(0,60,b)*smooth(D,D*.85,b);
- /** Share of the climb at `q` of the way in: steep over the first part of a step, then an easy ledge. */
- const climb=(q:number)=>{if(q<TIERS[0][0])return TIERS[0][1]*q/TIERS[0][0];if(q>=TIERS[4][0])return 1;const k=TIERS.findIndex((t,i)=>q<TIERS[i+1][0]),[a,ya]=TIERS[k],[b,yb]=TIERS[k+1],t=(q-a)/(b-a);return ya+(yb-ya)*(t<.46?.86*(t/.46)**1.15:.86+.14*(t-.46)/.54);};
- const wide=(b:number)=>W*Math.max(0,1-Math.min(1,b/D)**ROUND)**(1/ROUND);
- /** How far the white water reaches to each side: narrow at a lip, wide at its foot. */
- const veil=(b:number)=>{const q=b/D;if(q>TIERS[4][0])return 4.5;const k=Math.max(0,TIERS.findIndex((t,i)=>i<4&&q<TIERS[i+1][0])),[a]=TIERS[k],[c]=TIERS[k+1],t=Math.max(0,(q-a)/(c-a));return (t<.46?mix(20-2.4*k,8.5-k,(t/.46)**.7):mix(8.5-k,13-1.6*k,smooth(.5,1,t)))*smooth(-.02,.05,q+.02);};
- const surface=(a:number,b:number)=>{const w=Math.max(1,wide(b)),here=land_(a,b),off=Math.abs(a-mid(b)),inner=1-smooth(veil(b)*1.05+5,Math.max(veil(b)*1.05+14,w*.96),off),q=Math.max(0,Math.min(1,b/D)),y=low+(top-low)*climb(q),rough=3.4*fbm(a/15,b/10+f.x*.01,4,1671)+1.5*fbm(a/4.5,b/4.5,2,1691)*smooth(veil(b)*.7,veil(b)*1.1,off)+2.6*Math.max(0,1-3*Math.abs(fbm(a/12,y/16,2,1673)))*smooth(veil(b)*.5,veil(b)*1.2,off)+.8*Math.sin(y*.55+a*.1);return mix(here,y,inner*smooth(0,16,b))+rough*smooth(0,10,b)*(1-smooth(.80,1,(Math.abs(a)/w)))*smooth(D,D*.93,b);};
- const pos:number[]=[],idx:number[]=[],col:number[]=[],uv:number[]=[],cols=70,rows=230,N=cols+3;
- for(let j=-1;j<=rows;j++){const b=j<0?0:D*Math.sin(j/rows*Math.PI/2),w=wide(b);for(let i=-1;i<=cols+1;i++){const s=Math.max(-1,Math.min(1,i/cols*2-1)),e=Math.sign(s)*Math.abs(s)**1.25,rim=i<0||i>cols||j<0;let a=e*w,z=b,y:number;
-   if(rim){const l=Math.hypot(a,b-D*.25)||1;a+=a/l*4.5;z+=(b-D*.25)/l*4.5;y=ground(a,z)-2.2;}else y=Math.abs(s)>.985||j===0?ground(a,z)+.12:surface(a,z);
-   const p=put(a,y,z),off=Math.abs(a-mid(b)),wet=1-smooth(veil(b)*.9,veil(b)*1.5+5,off),k=(.66+.5*fbm(a*.11,b*.13,3,1675)+.55*fbm(a*.42,b*.38,2,1689)+.10*Math.sin(y*.8+3*fbm(a*.05,y*.05,2,1677)))*(1-.45*wet),moss=Math.min(1,smooth(-.02,.34,fbm(a*.09+4,b*.07,3,1679))*.8+smooth(.70,.97,Math.abs(s)))*(1-wet),leaf=.92+.75*fbm(a*.45,b*.45,3,1683),edge=smooth(.72,1,Math.abs(s));
-   pos.push(p.x,p.y,p.z);col.push(mix(basalt[0]*k,mix(.32,.235,edge)*leaf,moss),mix(basalt[1]*k,mix(.36,.30,edge)*leaf,moss),mix(basalt[2]*k,mix(.16,.125,edge)*leaf,moss),1);uv.push(a*.34,y*.24+z*.20);
+ /** The rock: sheer faces with ledges between them, at different heights from one side to the other; worn hollow under the water, and standing proud between two streams. */
+ const surface=(a:number,b:number,r=rockAt(P,a,b))=>{const here=land_(a,b);if(r.bare<=0)return here;const h=D/P.steps,rise=Math.max(0,land_(a,Math.min(D,b+h/2))-land_(a,Math.max(0,b-h/2))),q=b/h+.42*fbm(a/30,b/70,2,1671)+.25,t=q-Math.floor(q),step=(t<.44?.88*(t/.44)**1.1:.88+.12*(t-.44)/.56)-t-.2,dry=smooth(-1,5,r.gap);
+  return here+r.bare*smooth(0,9,b)*(1-smooth(D*(upper?.9:.6),D*(upper?1:.86),b))*(step*rise*.62-2.4*(1-dry)+4.5*r.between+dry*(3.2*fbm(a/13,b/11,3,1673)+1.7*fbm(a/4.5,b/4.5,2,1691))+.7*fbm(a/5,b/5,2,1693));};
+ const pos:number[]=[],idx:number[]=[],col:number[]=[],uv:number[]=[],cols=upper?120:56,rows=upper?210:96,N=cols+3;
+ for(let j=-1;j<=rows;j++){const b=j<0?0:D*Math.sin(j/rows*Math.PI/2)**.9,w=halfWidth(P,b,ROUND);for(let i=-1;i<=cols+1;i++){const s=Math.max(-1,Math.min(1,i/cols*2-1)),rim=i<0||i>cols||j<0;let a=s*w,z=b,y:number;const r=rockAt(P,a,b);
+   if(rim){const l=Math.hypot(a,b-D*.25)||1;a+=a/l*4.5;z+=(b-D*.25)/l*4.5;y=ground(a,z)-2.2;}else y=Math.abs(s)>.985||j===0?ground(a,z)+.12:surface(a,z,r);
+   const p=put(a,y,z),wet=1-smooth(1,9,r.gap),k=(.50+.42*fbm(a*.11,b*.13,3,1675)+.5*fbm(a*.42,b*.38,2,1689))*(1-.35*wet),green=Math.max(1-smooth(.15,.6,r.bare+.25*fbm(a*.3,b*.3,2,1695)),.75*smooth(.12,.34,fbm(a*.10+4,b*.08,3,1679))*(1-wet)),leaf=.85+1.1*fbm(a*.27,b*.2+y*.22,3,1683);
+   const foam=(1-smooth(-4,1,r.gap))*Math.max(.1,Math.min(1,.62+1.5*fbm(a*.55,b*.05,3,1699)));pos.push(p.x,p.y,p.z);col.push(mix(mix(basalt[0]*k,.215*leaf,green),.66,foam),mix(mix(basalt[1]*k*1.02,.27*leaf,green),.75,foam),mix(mix(basalt[2]*k*1.12,.10*leaf,green),.82,foam),1);uv.push(a*.34,y*.24+z*.20);
    if(j>=0&&i>=0){const o=(j+1)*N+i+1;idx.push(o-N-1,o-1,o-N,o-N,o-1,o);}}}
- // What the water broke off lies heaped at the foot of every step, and along the gorge.
- {const r=random(Math.round(f.x),Math.round(f.z),1685);for(let k=0;k<190;k++){const t=TIERS[k%4][0]*D,b=Math.max(1,k%5?t+(r()-.62)*34:r()*D*.9),v=veil(b),a=mid(b)+(r()*2-1)*(v+15),in_=Math.abs(a-mid(b))<v*.85;if(Math.abs(a)>wide(b)*.85||in_&&k%3)continue;const size=(.6+2.6*r()*r())*(in_?.8:1.1);stone({pos,idx,col,uv},put,a,surface(a,b)+size*.1,b,size,(.7+.5*r())*(in_?.7:1),0,k);}}
+ // What the water broke off lies at the foot and on the ledges.
+ {const r=random(Math.round(f.x),Math.round(f.z),1685);for(let k=0;k<(upper?170:90);k++){const b=k%2?D*r()*.8:r()*r()*30,a=(across(P.streams[k%P.streams.length],b/D)??[across(P.streams[0],Math.min(1,b/D))?.[0]??0,10])[0]+(r()*2-1)*24,q=rockAt(P,a,b);if(q.bare<.5||q.gap<-1)continue;const size=.6+2.4*r()*r();stone({pos,idx,col,uv},put,a,surface(a,b,q)+size*.1,b,size,(.55+.5*r())*(q.gap<3?.75:1),0,k);}}
  const face=new VertexData(),nor:number[]=[];VertexData.ComputeNormals(pos,idx,nor);let up=0;for(let i=1;i<(rows+2)*N*3;i+=3)up+=nor[i];if(up<0){for(let i=0;i<idx.length;i+=3)[idx[i+1],idx[i+2]]=[idx[i+2],idx[i+1]];VertexData.ComputeNormals(pos,idx,nor);}face.positions=pos;face.indices=idx;face.colors=col;face.uvs=uv;face.normals=nor;
- // The water: one wide veil and two thinner ones beside it, close over the rock; at the foot it runs on under the viaduct.
- const under=bridgeAt(land.nearest(f.x,f.z).m,40),river=under?poseAtMeters((under.from+under.to)/2).y-surfaceOf(under)-y0-.3:-1e9;
- const wp:number[]=[],wn:number[]=[],wu:number[]=[],wi:number[]=[],sheet=(from:number,to:number,count:number,across:number,at:(b:number)=>[number,number],lift:number,u0:number)=>{const o=wp.length/3;let run=0,lastY=0,lastB=from;for(let j=0;j<=count;j++){const b=mix(from,to,j/count),[c,half]=at(b);for(let i=0;i<=across;i++){const a=c+(i/across*2-1)*half,y=(b>1?surface(a,b):Math.max(river,ground(a,b)))+lift*(1-.35*Math.abs(i/across*2-1)),p=put(a,y,b);if(i===across>>1){if(j)run+=Math.hypot(y-lastY,b-lastB);lastY=y;lastB=b;}wp.push(p.x,p.y,p.z);wn.push(-f.ux*.55,.8,-f.uz*.55);wu.push(u0+(a-c)/26,-run/11);if(j&&i){const q=o+j*(across+1)+i;wi.push(q-across-2,q-1,q-across-1,q-across-1,q-1,q);}}}};
- sheet(D*.985,2,300,14,b=>[mid(b),veil(b)],.75,.2);sheet(D*.94,4,260,6,b=>[mid(b)-veil(b)*.72,veil(b)*.42],1.0,.55);sheet(D*.94,4,260,6,b=>[mid(b)+veil(b)*.66,veil(b)*.46],1.0,.83);
- sheet(6,-95,60,8,b=>[mid(6)*Math.max(0,b)/6+Math.sin(b*.07)*3*smooth(0,-20,b),mix(13,7,smooth(0,-50,b))],.6,.1);
+ const wp:number[]=[],wn:number[]=[],wu:number[]=[],wi:number[]=[],sheet=(from:number,to:number,count:number,wide:number,at:(b:number)=>[number,number],lift:number,u0:number)=>{const o=wp.length/3;let run=0,lastY=0,lastB=from;for(let j=0;j<=count;j++){const b=mix(from,to,j/count),[c,w]=at(b),half=w*(1.05+.5*fbm(b/16,u0*40,3,1697));for(let i=0;i<=wide;i++){const t=i/wide*2-1,a=c+t*half,y=(b>0?surface(a,b):ground(a,b))+lift*(1-.5*t*t),p=put(a,y,b);if(i===wide>>1){if(j)run+=Math.hypot(y-lastY,b-lastB);lastY=y;lastB=b;}wp.push(p.x,p.y,p.z);wn.push(-f.ux*.55,.8,-f.uz*.55);wu.push(u0+(a-c)/24,-run/12);if(j&&i){const q=o+j*(wide+1)+i;wi.push(q-wide-2,q-1,q-wide-1,q-wide-1,q-1,q);}}}};
+ P.streams.forEach((s,k)=>{const a=s[0][0]*D,b=s[s.length-1][0]*D;sheet(b-.01,Math.max(.5,a),Math.ceil((b-a)/1.4),s.some(v=>v[2]>7)?12:6,d=>across(s,Math.max(s[0][0],Math.min(s[s.length-1][0],d/D)))!,1.15,k*.31+.2);});
+ // On from the foot: under the arches to the brink of the lower fall, or down the valley.
+ if(upper)sheet(4,LOWER.foot+LOWER.deep*.93-P.foot,26,10,()=>[0,9],.55,.7);else sheet(4,-270,110,8,b=>[runAt(P.foot+b),mix(14,8,smooth(4,-70,b))],.6,.5);
  const w=new VertexData();w.positions=wp;w.normals=wn;w.uvs=wu;w.indices=wi;
- const at=(q:number)=>{const b=q*D,a=mid(b);return put(a,surface(a,b)+1,b);};
- return {face,water:w,ice:undefined as VertexData|undefined,on:(v:number)=>at(mix(TIERS[0][0],TIERS[1][0],v)),/** The foot of every step. */feet:TIERS.slice(0,4).map(([q])=>at(q+.004))};
+ const on=(q:number,k=0)=>{const b=q*D,a=across(P.streams[k],q)?.[0]??0;return put(a,surface(a,b)+1,b);};
+ return {face,water:w,ice:undefined as VertexData|undefined,on:(v:number)=>on(.01+.12*v),/** Where the water strikes: the foot, and the largest ledges. */feet:upper?[on(.02),on(.17),on(.42),on(.34,4),on(.6,1)]:[on(.03),on(.14),on(.5)]};
 }
 /** Mist that the falling water throws back up: puffs that leave the foot, drift out, rise along the fall and come back to the rock as they fade. */
 export type Puff={x:number;y:number;z:number;rise:number;size:number;seed:number;rate:number;off:number};
-export function puffs(f:Fall,feet:{x:number;y:number;z:number}[]):Puff[]{const r=random(Math.round(f.x),Math.round(f.z),1681),high=f.steps?70:f.high,count=f.steps?9:f.high>30?13:9;
+export function puffs(f:Fall,feet:{x:number;y:number;z:number}[]):Puff[]{const r=random(Math.round(f.x),Math.round(f.z),1681),high=f.steps?60:f.high,count=f.steps?9:f.high>30?13:9;
  return feet.flatMap((p,j)=>Array.from({length:count},(_,k)=>({...p,rise:Math.min(64,high*(.75+.5*r()))*(k%3?1:.45),size:(f.steps?9:1.1+high*.105)*(.75+.6*r())*(k%3?1:1.5),seed:(k+r()*.7)/count+j*.13,rate:1/(f.steps?15+7*r():6.5+high*.16+3*r()),off:(r()*2-1)*f.wide*(f.steps?1.5:.8)})));}
 /** Where a puff is at a time, how large and how dense. */
 export function puffAt(f:Fall,p:Puff,time:number){const q=((time*p.rate+p.seed)%1+1)%1,out=-(p.size*.35+Math.sin(q*Math.PI)*p.rise*.20),a=p.off*(1+.5*q)+Math.sin(time*.45+p.seed*19)*p.size*.28*q;
- return {x:p.x+f.ux*out+f.uz*a,y:p.y+p.size*.25+p.rise*q**.85,z:p.z+f.uz*out-f.ux*a,size:p.size*(.55+1.25*q),alpha:.85*smooth(0,.13,q)*(1-smooth(.32,1,q))};}
+ return {x:p.x+f.ux*out+f.uz*a,y:p.y+p.size*.25+p.rise*q**.85,z:p.z+f.uz*out-f.ux*a,size:p.size*(.55+1.25*q),alpha:(f.steps?.5:.85)*smooth(0,.13,q)*(1-smooth(.32,1,q))};}
 /** Walls with round bastions that follow the edge of a hilltop, a gate, and a saffron flag. */
 function fort(land:Land,x:number,z:number){
  // The map's point may lie beside the top: climb to it.
@@ -193,7 +187,7 @@ export function createScenery(scene:Scene,root:TransformNode,land:Land,mats:{roc
   let busy=0;fortList.forEach((p,i)=>{const d=Math.hypot(p.x-x,p.z-z),have=forts.get(i);if(d<far&&!have){if(!busy){const f=fort(land,p.x,p.z),m=f?f.k.mesh('hill fort',scene):new Mesh('hill fort',scene);m.material=mats.wall;m.parent=root;if(f)place(m,f.x,f.z,f.y);forts.set(i,m);}busy++;}else if(d>far+800&&have){have.dispose();forts.delete(i);}});
   // A fall is looked for in one frame and built in the next.
   const want=(id:string,on:boolean,gone:boolean,make:()=>Fall|undefined)=>{const have=falls.get(id);if(on&&!have){if(!busy){const f=make();if(f&&!found.has(id)){found.add(id);busy++;return;}falls.set(id,f?fallMeshes(f,place):[]);if(f)cut.set(id,f);}busy++;}else if(gone&&have){have.forEach(m=>{shadow.delete(m);m.dispose();});falls.delete(id);cut.delete(id);}};
-  points.forEach(([a,b],i)=>{const d=Math.hypot(a-x,b-z);want('m'+i,d<5200,d>5800,()=>GREATEST.some(g=>Math.hypot(g.x-a,g.z-b)<60)?cascadeFall(land,a,b):mappedFall(land,a,b));});
+  points.forEach(([a,b],i)=>{const d=Math.hypot(a-x,b-z),great=!!gorge&&GREATEST.some(g=>Math.hypot(g.x-a,g.z-b)<60);want('m'+i,d<5200,d>5800,()=>great?greatest(land)[0]:mappedFall(land,a,b));if(great)want('l'+i,d<5200,d>5800,()=>greatest(land)[1]);});
   const k=Math.round(meters/PITCH),n=Math.ceil(near/PITCH);for(let i=k-n;i<=k+n;i++)want('s'+i,true,false,()=>fallFor(land,'s',i));
   const g=Math.round(meters/GREAT);for(let i=g-2;i<=g+2;i++)want('g'+i,true,false,()=>fallFor(land,'g',i));for(const [id,list] of falls)if(id[0]==='g'&&Math.abs(Number(id.slice(1))-g)>3){list.forEach(m=>{shadow.delete(m);m.dispose();});falls.delete(id);cut.delete(id);}
   for(const [id,list] of falls)if(id[0]==='s'&&Math.abs(Number(id.slice(1))-k)>n+1){list.forEach(m=>{shadow.delete(m);m.dispose();});falls.delete(id);cut.delete(id);}

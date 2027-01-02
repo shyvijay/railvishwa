@@ -108,7 +108,7 @@ vec3 around(vec3 d){vec3 up=skyColor(vec3(d.x,abs(d.y),d.z));vec3 low=skyColor(v
 #if LOOK==2
  {vec2 q=toWorld(vPositionW.xz);float far=length(vPositionW.xz),alt=vPositionW.y+uSunA.z;
   vec4 a=texture2D(uNoiseT,q/431.),b=texture2D(uNoiseT,q.yx/83.+a.rg*.12),c=texture2D(uNoiseT,q/19.),d=texture2D(uNoiseT,q.yx/3.7);
-  float woods=vColor.r,town=vColor.g,track=vColor.b,near=1.-smoothstep(40.,420.,far);
+  float wild=smoothstep(1.02,1.3,vColor.r),woods=min(1.,vColor.r),town=vColor.g,track=vColor.b,near=1.-smoothstep(40.,420.,far);
   vec2 bump=((b.gb-.5)*.9+(c.gb-.5)*.8*mix(.5,1.,near)+(d.gb-.5)*.9*near);
   float steep=1.-normalW.y;vec2 bv=toView(bump);normalW=normalize(normalW+vec3(bv.x,0.,bv.y)*mix(.35,1.1,smoothstep(.08,.35,steep)));
   float m=a.r*.45+b.r*.35+c.r*.2;
@@ -123,9 +123,9 @@ vec3 around(vec3 d){vec3 up=skyColor(vec3(d.x,abs(d.y),d.z));vec3 low=skyColor(v
   grass=mix(grass,crop,flat_*.9);
   // steep ground shows layered basalt
   float band=texture2D(uNoiseT,vec2(alt/64.+b.r*.10,.37)).r;vec3 rock=mix(vec3(.052,.046,.042),vec3(.150,.122,.098),band*.75+c.r*.3)*(.62+.75*d.a);
-  grass=mix(grass,rock,smoothstep(.20,.42,steep+(c.r-.5)*.26));
+  grass=mix(grass,rock,smoothstep(.20,.42,steep+(c.r-.5)*.26)*(1.-.9*wild));
   // canopy seen from far away, where single trees are no longer drawn
-  float canopy=smoothstep(.36,.62,woods+(c.a-.5)*.42)*mix(.35,1.,smoothstep(300.,900.,far))*(1.-smoothstep(.45,.62,steep));vec4 e=texture2D(uNoiseT,q/37.);
+  float canopy=smoothstep(.36,.62,woods+(c.a-.5)*.42)*mix(.35,1.,smoothstep(300.,900.,far))*(1.-smoothstep(.45,.62,steep));canopy=max(canopy,.88*wild);vec4 e=texture2D(uNoiseT,q/37.);
   vec3 leaf=mix(vec3(.016,.030,.010),vec3(.060,.082,.022),smoothstep(.3,.75,e.a))*mix(.75,1.25,a.a);grass=mix(grass,leaf,canopy);bv=toView(e.gb-.5);normalW=normalize(normalW+vec3(bv.x,0.,bv.y)*canopy*2.2);
   grass=mix(grass,mix(vec3(.19,.165,.135),vec3(.115,.108,.098),c.r)*(.75+.5*d.a),smoothstep(.25,.8,town)*mix(.86,mix(.22,.78,smoothstep(.45,.6,town)),smoothstep(.44,.56,b.r*.6+a.a*.4)));
   float snow=snowOn(normalW,.42);grass=mix(grass,snowTone(),snow*(1.-.45*canopy));
@@ -135,7 +135,7 @@ vec3 around(vec3 d){vec3 up=skyColor(vec3(d.x,abs(d.y),d.z));vec3 low=skyColor(v
   {float pave=smoothstep(.22,.36,town)*(1.-smoothstep(.07,.17,steep))*(1.-smoothstep(.35,.6,woods)),aside=vColor.a*80.;vec2 q1=q+(a.gb-.5)*26.*(1.-pave),s=abs(mod(q1-16.+vec2(80.,96.),vec2(160.,192.))-vec2(80.,96.));float cross_=min(s.x,s.y),along=s.x<s.y?q.y:q.x,beside=vColor.a>.995?99.:abs(aside-27.),w=fwidth(cross_)+.02,wb=min(1.5,fwidth(aside)+.02);
    float easy=1.-smoothstep(.20,.42,steep),open=easy*smoothstep(26.,27.,aside),half_=mix(1.25,5.,pave),side_=mix(1.3,3.6,pave);
    float on=(1.-smoothstep(half_-w,half_+w,cross_))*open,by=(1.-smoothstep(side_-wb,side_+wb,beside))*easy,lane=min(cross_*3.6/5.,beside);
-   float country=(1.-pave)*(1.-smoothstep(.40,.62,woods))*(1.-smoothstep(250.,800.,far))*.72;
+   float country=(1.-wild)*(1.-pave)*(1.-smoothstep(.40,.62,woods))*(1.-smoothstep(250.,800.,far))*.72;
    vec3 dust=mix(vec3(.20,.150,.100),vec3(.29,.225,.155),c.r)*(.8+.35*d.a);float rut=smoothstep(.25,.5,min(cross_,beside))*(1.-smoothstep(.9,1.2,min(cross_,beside)));dust*=1.-.22*rut*near;
    vec3 tar=vec3(.050,.049,.048)*(.75+.5*c.a)*(.85+.3*d.r);tar=mix(tar,vec3(.13,.115,.095),smoothstep(.55,.7,b.a)*.5);
    float dash=max((1.-smoothstep(.07,.07+w,cross_))*step(.5,fract(along/9.))*step(7.,max(s.x,s.y))*step(8.,beside),0.);tar=mix(tar,vec3(.42),dash*(1.-smoothstep(150.,500.,far)));
