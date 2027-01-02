@@ -615,7 +615,8 @@ def boxn():
     p.add(c, None, 'black'); return p
 
 # ---- Vande Bharat trainset: written to its own file, vande.glb.gz ----
-VSEC = [(1.46, .62, 'grey'), (1.60, .82, 'grey'), (1.625, 1.02, 'blue'), (1.63, 1.26, 'cream'), (1.63, 1.60, 'cream'), (1.63, 1.94, 'blue'), (1.63, 2.45, 'blue'), (1.62, 2.98, 'cream'), (1.59, 3.20, 'cream'), (1.49, 3.42, 'cream'), (1.30, 3.60, 'roof'), (1.00, 3.73, 'roof'), (.66, 3.81, 'roof'), (.33, 3.845, 'roof'), (0, 3.855, 'roof')]
+# The orange and grey livery: a taupe sill, an orange line below the dark band of windows, a dark roof.
+VSEC = [(1.46, .62, 'under'), (1.60, .82, 'sand'), (1.625, 1.02, 'sand'), (1.63, 1.26, 'sand'), (1.63, 1.60, 'livery'), (1.63, 1.94, 'blue'), (1.63, 2.45, 'blue'), (1.62, 2.98, 'blue'), (1.59, 3.20, 'livery'), (1.49, 3.42, 'livery'), (1.30, 3.60, 'roof'), (1.00, 3.73, 'roof'), (.66, 3.81, 'roof'), (.33, 3.845, 'roof'), (0, 3.855, 'roof')]
 def vbody():
     prof = [(-x, z) for x, z, _ in VSEC] + [(x, z) for x, z, _ in VSEC[-2::-1]]; left = [m for *_, m in VSEC[:-1]]; return prof, left + left[::-1]
 def vbside(p, y0, y1, doors, panes, coach):
@@ -633,50 +634,71 @@ def vbroof(p, ys):
         for d in (-.8, .8): p.lathe('rubber', [(.34, 0), (.34, .02), (.30, .03)], (0, y + d, 3.955), 'Z', 16); [p.box('steel', (.64, .02, .012), (0, y + d, 3.99), rot=Matrix.Rotation(a, 3, 'Z')) for a in (0, 1.047, 2.094)]
 def vbcoach():
     p = Part(); H = 11.62; prof, bands = vbody(); sweep_body(p, prof, bands, 0, [-H + 2 * H * k / 22 for k in range(23)], 'grey')
-    vbside(p, -H, H, (-9.9, 9.9), [(k - 3.5) * 2.12 for k in range(8)], [(-5.3, -1.8), (-1.6, 1.6), (1.8, 5.3)]); vbroof(p, (-7.6, 0, 7.6)); p.box('under', (2.5, 2 * H - .8, .34), (0, 0, .62), .03)
-    for s in (-1, 1): p.decal(3.0, .257, side(s, 1.636, 0, 1.62), 0, .75, .75, 1); p.decal(1.2, .30, side(s, 1.636, 8.0, 1.60), .5, .5, .75, .75)
+    vbside(p, -H, H, (-9.9, 9.9), [(k - 3.5) * 2.12 for k in range(8)], [(-5.3, -1.8), (-1.6, 1.6), (1.8, 5.3)]); vbroof(p, (-7.6, 0, 7.6)); [p.box('livery', (.02, .42, 2.28), (s * 1.626, e * 8.95, 2.10), .004) for s in (-1, 1) for e in (-1, 1)]; p.box('under', (2.5, 2 * H - .8, .34), (0, 0, .62), .03)
+    for s in (-1, 1): p.decal(3.0, .257, side(s, 1.636, 0, 1.43), 0, .75, .75, 1); p.decal(1.0, .25, side(s, 1.636, 8.0, 1.43), .5, .5, .75, .75)
     for e in (-1, 1):
         bogie(p, e * 7.45, (-1.28, 1.28), .92, .36); p.box('rubber', (2.6, .20, 2.7), (0, e * (H + .06), 2.12), .06)
         for x in (-1.05, 1.05): p.lathe('tail', [(.07, 0), (.07, .03), (.04, .045)] if e > 0 else [(.04, -.045), (.07, -.03), (.07, 0)], (x, e * H, 3.30), 'Y', 10)
     return p
 def vbfront():
-    p = Part(); prof, bands = vbody(); B, N = -10.35, 10.55; sm = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(min(1, max(0, (x - a) / (b - a))))
-    top = lambda y: 3.855 - 2.02 * max(0, (y - 5.4) / (N - 5.4)) ** 1.75 if y > 5.4 else 3.855
-    wide = lambda y, u: 1 - .50 * max(0, (y - 6.4) / (N - 6.4)) ** 2.6 - .10 * sm(6.4, N, y) * u
-    low = lambda y: .62 - .22 * sm(6.5, 9.5, y)
+    """The driving car: a raked windscreen in a black mask above a blunt orange bumper, with an orange sweep over the cab side."""
+    p = Part(); B, N = -10.35, 10.55; sm = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(min(1, max(0, (x - a) / (b - a))))
+    top = lambda y: 3.855 - 1.62 * (max(0, y - 5.7) / 3.95) ** 1.45 if y < 9.65 else 2.235 - .30 * ((y - 9.65) / .9) ** 1.6
+    wide = lambda y, u: 1 - .27 * (max(0, y - 6.6) / (N - 6.6)) ** 2.2 - .13 * sm(6.4, 9.6, y) * u
+    low = lambda y: .62 - .24 * sm(6.5, 9.3, y)
     def at(y, x, z):
-        u = (z - .62) / 3.235; e = math.sqrt(max(0, 1 - max(0, (y - 9.55) / (N - 9.55)) ** 2.3)); e = .10 + .90 * e   # the tip closes in a rounded nose
-        return (x * wide(y, u) * e, y, 1.02 + (low(y) + u * (top(y) - low(y)) - 1.02) * e)
+        u = (z - .62) / 3.235; e = math.sqrt(max(0, 1 - max(0, (y - 9.80) / (N - 9.80)) ** 2.8)); e = .34 + .66 * e   # a blunt front with rounded edges
+        return (x * wide(y, u) * e, y, 1.10 + (low(y) + u * (top(y) - low(y)) - 1.10) * e)
     def skin(s, y, z):
         """Point and outward direction on the side of the nose, for a height on the straight body."""
         x = next(a[0] + (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]) for a, b in zip(VSEC, VSEC[1:]) if a[1] <= z <= b[1]); o, dy, dz = (Vector(at(*q)) for q in ((y, s * x, z), (y + .05, s * x, z), (y, s * x, z + .05)))
         n = (dy - o).cross(dz - o).normalized(); return o, n if n.x * s > 0 else -n
-    ys = [B + (5.4 - B) * k / 14 for k in range(15)] + [5.4 + (N - 5.4) * (1 - (1 - k / 40) ** 1.6) for k in range(1, 41)]
-    fine = []; tag = []                                       # more points round the section, so that the nose is smooth
-    for k in range(len(prof) - 1):
-        n = 2
-        for q in range(n): t = q / n; fine.append((prof[k][0] + (prof[k + 1][0] - prof[k][0]) * t, prof[k][1] + (prof[k + 1][1] - prof[k][1]) * t)); tag.append(bands[k])
-    fine.append(prof[-1]); c = bmesh.new(); grid = [[c.verts.new(at(y, x, z)) for x, z in fine] for y in ys]
-    for i, (a, b) in enumerate(zip(grid, grid[1:])):
-        y = (ys[i] + ys[i + 1]) / 2
-        for k in range(len(fine) - 1):
-            z = (fine[k][1] + fine[k + 1][1]) / 2; m = tag[k]
-            if y > 5.7 and m == 'roof': m = 'cream'
-            if 6.55 < y < 9.25 and z > 3.18: m = 'glass'
-            elif 6.25 < y < 9.55 and z > 2.96: m = 'rubber'
-            elif y > 6.0 and m == 'blue' and z > 1.5: m = 'blue' if z < 2.45 or y < 7.6 else 'cream'
-            c.faces.new((a[k], a[k + 1], b[k + 1], b[k])).material_index = MATS.index(m)
-    c.faces.new(grid[0]).material_index = MATS.index('grey'); c.faces.new(grid[-1]).material_index = MATS.index('blue')
-    c.faces.new([v for g in ([r[0] for r in grid], [r[-1] for r in grid[::-1]]) for v in g]).material_index = MATS.index('under'); bmesh.ops.recalc_face_normals(c, faces=c.faces); p.add(c)
-    vbside(p, B, 5, (-8.6, 5.2), [-6.4 + k * 2.12 for k in range(5)], [(-4.4, -1.4), (-1.2, 2.2)]); vbroof(p, (-7.4, 1.2)); p.box('under', (2.5, 16.6, .34), (0, -1.6, .62), .03)
+    # The skin is laid out flat first, as distance along the car and round the section from the roof's middle line, so that
+    # the edges of the paint can be cut into it as clean lines. Then it is bent to shape.
+    arc = [(0, 0, 3.855)]
+    for (xa, za, _) in VSEC[-2::-1]: arc.append((arc[-1][0] + math.hypot(xa - arc[-1][1], za - arc[-1][2]), xa, za))
+    def section(a):
+        t = min(abs(a), arc[-1][0]); q, w = next((q, w) for q, w in zip(arc, arc[1:]) if t <= w[0] + 1e-9); f = (t - q[0]) / (w[0] - q[0]); return math.copysign(q[1] + (w[1] - q[1]) * f, a or 1), q[2] + (w[2] - q[2]) * f
+    ring = lambda z: next(q[0] + (w[0] - q[0]) * (q[2] - z) / (q[2] - w[2]) for q, w in zip(arc, arc[1:]) if q[2] >= z >= w[2])
+    half = sorted({round(v, 4) for q, w in zip(arc, arc[1:]) for v in (q[0], (q[0] + w[0]) / 2, w[0])}); rows = [-a for a in half[:0:-1]] + half
+    ys = sorted({round(y, 4) for y in [B + (5.0 - B) * k / 10 for k in range(11)] + [5.0 + .2 * k for k in range(22)] + [5.75, 6.5, 6.9, 9.22, 9.52, 9.92] + [9.4 + (N - 9.4) * math.sin(math.pi / 2 * k / 16) for k in range(17)]})
+    mask = lambda y: 1.30 + .20 * (y - 6.5); pane = lambda y: 1.10 + .19 * (y - 6.9); sweep_ = lambda y: mask(y) + .62; chin = lambda a: 9.30 - .55 * (a - ring(1.94))   # edges, as lines on the flat skin
+    c = bmesh.new(); grid = [[c.verts.new((a, y, 0)) for a in rows] for y in ys]
+    for g, h in zip(grid, grid[1:]):
+        for k in range(len(rows) - 1): c.faces.new((g[k], g[k + 1], h[k + 1], h[k]))
+    for f in (mask, pane, sweep_):
+        for s in (-1, 1):
+            o = Vector((s * f(7), 7, 0)); d = Vector((s * f(8), 8, 0)) - o; bmesh.ops.bisect_plane(c, geom=c.verts[:] + c.edges[:] + c.faces[:], dist=1e-4, plane_co=o, plane_no=Vector((d.y, -d.x, 0)))
     for s in (-1, 1):
-        p.window(.95, .62, side(s, 1.634, 6.45, 2.50), .10, .035); p.decal(3.0, .257, side(s, 1.636, -1.4, 1.62), 0, .75, .75, 1); p.decal(1.2, .30, side(s, 1.636, 3.6, 1.60), .5, .5, .75, .75)
-        o, n = skin(s, 9.72, 1.95); q = frame_at(o + n * .015, n)                          # twin lamps in a dark housing on the nose
-        p.window(.60, .25, q, .11, .03, 'black')
-        for d in (-.135, .135): w = q @ Vector((d, 0, .02)); c = bmesh.new(); f = c.faces.new([c.verts.new((.085 * math.cos(t * math.pi / 8), .085 * math.sin(t * math.pi / 8), 0)) for t in range(16)]); p.add(c, q @ Matrix.Translation((d, 0, .02)), 'lamp')
-        o, n = skin(s, 9.72, 1.48); p.window(.52, .09, frame_at(o + n * .012, n), .04, .012, 'tail')
-    for x in (-.5, .45): p.rod('rubber', (x * .9, 9.32, top(9.32) + .03), (x * .9 - .42, 8.35, top(8.35) - .02), .015, 5)
-    p.box('under', (1.9, .16, .32), (0, 9.35, .36), .05)
+        o = Vector((s * 3, chin(3), 0)); d = Vector((s * 4, chin(4), 0)) - o; bmesh.ops.bisect_plane(c, geom=c.verts[:] + c.edges[:] + c.faces[:], dist=1e-4, plane_co=o, plane_no=Vector((d.y, -d.x, 0)))
+    def paint(a, y):
+        a = abs(a); z = section(a)[1]
+        if z < .82: return 'under'
+        if y > 9.52: return 'sand' if y < 9.92 and .07 < a < 1.95 else 'livery'
+        if 6.9 < y < 9.22 and a < pane(y): return 'glass'
+        if y > 6.5 and a < mask(y): return 'rubber'
+        if y > 6.5 and a < sweep_(y): return 'livery'
+        if y > 5.75 and y <= 6.5: return 'roof' if a < 1.30 else 'livery' if a < mask(y) + .62 else paint(a, 5)
+        if a > ring(1.94) and y > chin(a): return 'livery'
+        if y > 5.75 and z < 1.94: return 'sand'
+        return next(m for (_, zb, m), (_, zt, _) in zip(VSEC, VSEC[1:]) if zb <= z <= zt)
+    for f in c.faces: m = f.calc_center_median(); f.material_index = MATS.index(paint(m.x, m.y))
+    edge = half[-1]; sills = [sorted((v for v in c.verts if abs(v.co.x - q * edge) < 1e-3), key=lambda v: v.co.y) for q in (-1, 1)]
+    for v in c.verts: v.co = at(v.co.y, *section(v.co.x))
+    c.faces.new(sills[0] + sills[1][::-1]).material_index = MATS.index('under')
+    tip = [v for v in c.verts if v.co.y > N - 1e-4]; tip.sort(key=lambda v: math.atan2(v.co.z - 1.2, v.co.x)); c.faces.new(tip).material_index = MATS.index('livery')
+    bmesh.ops.recalc_face_normals(c, faces=c.faces); p.add(c); p.box('grey', (3.2, .04, 3.1), (0, B, 2.2))
+    vbside(p, B, 5, (-8.6, 5.2), [-6.4 + k * 2.12 for k in range(5)], [(-4.4, -1.4), (-1.2, 2.2)]); vbroof(p, (-7.4, 1.2)); p.box('under', (2.5, 16.6, .34), (0, -1.6, .62), .03); [p.box('livery', (.02, .42, 2.28), (s * 1.626, 4.32, 2.10), .004) for s in (-1, 1)]
+    for s in (-1, 1):
+        o, n = skin(s, 6.75, 2.38); p.window(.92, .60, frame_at(o + n * .012, n), .16, .035); p.decal(2.4, .206, side(s, 1.636, -1.4, 1.43), 0, .75, .75, 1); p.decal(.92, .92, side(s, 1.636, 3.55, 2.45), .75, 0, 1, 1)
+        o, n = skin(s, 9.36, 2.42); q = frame_at(o + n * .02, n)                          # twin lamps in a long black housing, below the corner of the windscreen
+        p.window(.74, .25, q, .11, .03, 'black')
+        for d in (-.20, .04): c = bmesh.new(); c.faces.new([c.verts.new((.08 * math.cos(t * math.pi / 8), .08 * math.sin(t * math.pi / 8), 0)) for t in range(16)]); p.add(c, q @ Matrix.Translation((d * s, 0, .02)), 'lamp')
+        o, n = skin(s, 9.72, 1.35); p.window(.46, .08, frame_at(o + n * .012, n), .035, .012, 'tail')
+        o, n = skin(s, 6.75, 1.45); p.decal(1.9, .163, frame_at(o + n * .012, n), 0, .75, .75, 1)
+        x = s * .62; p.rod('steel', (x, 5.75, 3.78), (x, 5.75, 4.02), .03, 6); p.lathe('black', [(.05, -.16), (.06, .05), (.13, .20), (.11, .17)], (x, 5.75, 4.06), 'Y', 14)   # horns
+    for x in (-.5, .45): p.rod('rubber', (x * .9, 9.28, top(9.28) + .04), (x * .9 - .35, 8.2, top(8.2) + .03), .016, 5)
+    p.box('under', (2.1, .9, .46), (0, 9.55, .44), .06)
     for y in (-6.4, 5.4): bogie(p, y, (-1.28, 1.28), .92, .36)
     p.box('rubber', (2.6, .20, 2.7), (0, B - .08, 2.12), .06)
     def insulator(x, y, z, h): p.lathe('red', [(.05, 0), (.09, h * .3), (.05, h * .5), (.09, h * .8), (.05, h)], (x, y, z), 'Z', 8)
@@ -721,7 +743,7 @@ def main():
     path = os.path.join(ROOT, 'public/models/vande.glb' if vande else 'public/models/train.glb'); bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', export_yup=True, export_materials='EXPORT', export_vertex_color='ACTIVE', export_all_vertex_colors=False, export_animations=False)
     raw = open(path, 'rb').read(); open(path + '.gz', 'wb').write(gzip.compress(raw, 9, mtime=0)); os.remove(path); print(len(raw), '->', os.path.getsize(path + '.gz'))
 def preview(objs):
-    col = dict(livery=(.62, .045, .02), sand=(.80, .52, .20), grey=(.42, .44, .45), louvre=(.30, .025, .015), blue=(.03, .11, .30), cream=(.75, .72, .62), roof=(.32, .34, .35), rubber=(.015,) * 3, glass=(.02, .03, .035), steel=(.35, .36, .37), under=(.05, .05, .052), lamp=(1, .95, .8), tail=(.5, .01, .01), copper=(.45, .2, .09), decal=(.9, .8, .3), red=(.35, .05, .03), skin=(.36, .19, .11), hair=(.02, .016, .014), top=(.55, .30, .08), bottom=(.10, .16, .33), black=(.03, .03, .03), bag=(.25, .06, .05))
+    vb = 'vande' in sys.argv; col = dict(livery=(.88, .13, .01) if vb else (.62, .045, .02), sand=(.25, .23, .19) if vb else (.80, .52, .20), grey=(.42, .44, .45), louvre=(.30, .025, .015), blue=(.035, .04, .045) if vb else (.03, .11, .30), cream=(.75, .72, .62), roof=(.07, .08, .085) if vb else (.32, .34, .35), rubber=(.015,) * 3, glass=(.02, .03, .035), steel=(.35, .36, .37), under=(.05, .05, .052), lamp=(1, .95, .8), tail=(.5, .01, .01), copper=(.45, .2, .09), decal=(.9, .8, .3), red=(.35, .05, .03), skin=(.36, .19, .11), hair=(.02, .016, .014), top=(.55, .30, .08), bottom=(.10, .16, .33), black=(.03, .03, .03), bag=(.25, .06, .05))
     for k, c in col.items():
         m = bpy.data.materials[k]; b = m.node_tree.nodes.get('Principled BSDF') if m.node_tree else None
         if b is None: m.use_nodes = True; b = m.node_tree.nodes.get('Principled BSDF')

@@ -1,29 +1,31 @@
-import {MaterialPluginBase,StandardMaterial,Color3,ImageProcessingConfiguration,RawTexture,Texture,Constants,ToHalfFloat,type Scene,type BaseTexture,type UniformBuffer,type MaterialDefines} from '@babylonjs/core';
+import {MaterialPluginBase,StandardMaterial,Color3,ImageProcessingConfiguration,RawTexture,Texture,Constants,ToHalfFloat,type Scene,type AbstractEngine,type BaseTexture,type UniformBuffer,type MaterialDefines} from '@babylonjs/core';
 import {SKY_W,SKY_H,type Sky} from './sky';
 import {FOG_GLSL} from './fog';
 // Shared look for every surface: linear colour, sky-coloured haze with distance, valley mist,
 // and the procedural ground. It plugs into Babylon's standard material, so lights and
 // shadows stay the engine's own.
-export type Kind='solid'|'gloss'|'ground'|'leaf'|'grass'|'stone'|'facade'|'paint'|'steel'|'pane'|'cloth'|'rail'|'ballast'|'home'|'tie';
-const KINDS:Kind[]=['solid','gloss','ground','leaf','grass','stone','facade','paint','steel','pane','cloth','rail','ballast','home','tie'];
-export type Air={noise:BaseTexture;sky:RawTexture;x:number;y:number;z:number;cos:number;sin:number;sunX:number;sunZ:number;sunR:number;sunG:number;sunB:number;time:number;emit:number;mist:number;lamps:number;beam:number;nose:number;/** Up to two tunnels near the viewer, as portal planes: x, z and the way in. */bores:number[][];/** Track height at each of those portals. */sills:number[];wave:number;/** Metres the train moved in the last frame. */motion:number;/** How far right the tracks reach, and how built-up it is, 0 to 1. */tracks:number;town:number;/** Where the train ends, and how bright its windows are. */tail:number;windows:number;/** Climb per metre behind and ahead of the engine, so that dirt follows the train and not the horizon. */grade:[number,number];/** Fog per metre, 0 when clear. */fog:number;fogColour:number[];/** 1 while the viewer sits inside the train, whose rooms stay clear. */inside:number;/** How visible the headlight's beam is in the air. */shaft:number;/** Metres from the camera to the nearest portal while it is inside a tunnel. */deep:number;config:ImageProcessingConfiguration};
+export type Kind='solid'|'gloss'|'ground'|'leaf'|'grass'|'stone'|'facade'|'paint'|'steel'|'pane'|'cloth'|'rail'|'ballast'|'home'|'tie'|'water';
+const KINDS:Kind[]=['solid','gloss','ground','leaf','grass','stone','facade','paint','steel','pane','cloth','rail','ballast','home','tie','water'];
+export type Air={noise:BaseTexture;/** What lies above the nearest water, seen from below it, and the height of that water; no mirror when it is far. */mirror?:BaseTexture;mirrorY:number;sky:RawTexture;x:number;y:number;z:number;cos:number;sin:number;sunX:number;sunZ:number;sunR:number;sunG:number;sunB:number;time:number;emit:number;mist:number;lamps:number;beam:number;nose:number;/** Up to two tunnels near the viewer, as portal planes: x, z and the way in. */bores:number[][];/** Track height at each of those portals. */sills:number[];wave:number;/** Metres the train moved in the last frame. */motion:number;/** How far right the tracks reach, and how built-up it is, 0 to 1. */tracks:number;town:number;/** Where the train ends, and how bright its windows are. */tail:number;windows:number;/** Climb per metre behind and ahead of the engine, so that dirt follows the train and not the horizon. */grade:[number,number];/** Fog per metre, 0 when clear. */fog:number;fogColour:number[];/** 1 while the viewer sits inside the train, whose rooms stay clear. */inside:number;/** How visible the headlight's beam is in the air. */shaft:number;/** Metres from the camera to the nearest portal while it is inside a tunnel. */deep:number;config:ImageProcessingConfiguration};
 export function createAir(scene:Scene,noise:BaseTexture):Air{
  const sky=new RawTexture(new Uint16Array(SKY_W*SKY_H*4),SKY_W,SKY_H,Constants.TEXTUREFORMAT_RGBA,scene,false,false,Texture.BILINEAR_SAMPLINGMODE,Constants.TEXTURETYPE_HALF_FLOAT);
  sky.wrapU=sky.wrapV=Constants.TEXTURE_CLAMP_ADDRESSMODE;const config=new ImageProcessingConfiguration();config.isEnabled=false;
- return {noise,sky,x:0,y:0,z:0,cos:1,sin:0,sunX:1,sunZ:0,sunR:0,sunG:0,sunB:0,time:0,emit:0,mist:0,lamps:0,beam:0,nose:29.6,bores:[0,1,2,3].map(()=>[0,0,0,0]),sills:[0,0,0,0],wave:0,motion:0,tracks:4.7,town:0,tail:-100,windows:0,grade:[0,0],fog:0,fogColour:[0,0,0,0],inside:1,shaft:0,deep:0,config};
+ return {noise,sky,mirrorY:-1e5,x:0,y:0,z:0,cos:1,sin:0,sunX:1,sunZ:0,sunR:0,sunG:0,sunB:0,time:0,emit:0,mist:0,lamps:0,beam:0,nose:29.6,bores:[0,1,2,3].map(()=>[0,0,0,0]),sills:[0,0,0,0],wave:0,motion:0,tracks:4.7,town:0,tail:-100,windows:0,grade:[0,0],fog:0,fogColour:[0,0,0,0],inside:1,shaft:0,deep:0,config};
 }
 export function uploadSky(air:Air,sky:Sky,floor:number[]){const out=new Uint16Array(sky.data.length);for(let i=0;i<out.length;i++)out[i]=ToHalfFloat(sky.data[i]+(i%4===3?0:floor[i%4]));air.sky.update(out);}
 export const SKY_GLSL=`
 vec3 skyColor(vec3 d){float h=length(d.xz)+1e-5;float a=atan(abs(d.x*uSunA.y-d.z*uSunA.x),dot(d.xz,uSunA.xy))/3.14159265;float e=asin(clamp(d.y,-1.,1.))/1.5707963;return texture2D(uSkyT,vec2(a*.98+.01,.5+.5*sign(e)*sqrt(abs(e)))).rgb;}
 `;
+const WATER=KINDS.indexOf('water');
 const BORES=['uBoreA','uBoreB','uBoreC','uBoreD'];
 class LookPlugin extends MaterialPluginBase{
  constructor(m:StandardMaterial,private air:Air,private kind:number,private bored:boolean){super(m,'RailLook',200,{LOOK:0,BORED:0});this._enable(true);}
  override prepareDefines(defines:MaterialDefines){const d=defines as unknown as {LOOK:number;BORED:number};d.LOOK=this.kind;d.BORED=this.bored?1:0;}
  override getClassName(){return 'RailLook';}
- override getSamplers(s:string[]){s.push('uNoiseT','uSkyT');}
- override getUniforms(){return {ubo:[{name:'uWorld',size:4,type:'vec4'},{name:'uSunA',size:4,type:'vec4'},{name:'uSunC',size:4,type:'vec4'},{name:'uAir',size:4,type:'vec4'},...BORES.map(name=>({name,size:4,type:'vec4'})),{name:'uWave',size:4,type:'vec4'},{name:'uSill',size:4,type:'vec4'},{name:'uFog',size:4,type:'vec4'},{name:'uFogC',size:4,type:'vec4'},{name:'uYard',size:4,type:'vec4'}],vertex:'uniform vec4 uAir;uniform vec4 uWorld;uniform vec4 uWave;',fragment:'uniform vec4 uWorld;uniform vec4 uSunA;uniform vec4 uSunC;uniform vec4 uAir;uniform vec4 uBoreA;uniform vec4 uBoreB;uniform vec4 uBoreC;uniform vec4 uBoreD;uniform vec4 uWave;uniform vec4 uSill;uniform vec4 uFog;uniform vec4 uFogC;uniform vec4 uYard;'};}
- override bindForSubMesh(u:UniformBuffer){const a=this.air;u.updateFloat4('uWorld',a.x,a.z,a.cos,a.sin);u.updateFloat4('uSunA',a.sunX,a.sunZ,a.y,a.emit);u.updateFloat4('uSunC',a.sunR,a.sunG,a.sunB,a.lamps);u.updateFloat4('uAir',a.time,a.mist,a.beam,a.nose);BORES.forEach((n,i)=>u.updateFloat4(n,a.bores[i][0],a.bores[i][1],a.bores[i][2],a.bores[i][3]));u.updateFloat4('uWave',a.wave,a.grade[0],a.grade[1],a.motion);u.updateFloat4('uSill',a.sills[0],a.sills[1],a.sills[2],a.sills[3]);u.updateFloat4('uFog',a.fog,a.inside,a.shaft,a.deep);u.updateFloat4('uYard',a.town*a.lamps,a.tracks,a.tail,a.windows);u.updateFloat4('uFogC',a.fogColour[0],a.fogColour[1],a.fogColour[2],a.fogColour[3]);u.setTexture('uNoiseT',a.noise);u.setTexture('uSkyT',a.sky);}
+ override getSamplers(s:string[]){s.push('uNoiseT','uSkyT');if(this.kind===WATER)s.push('uMirrorT');}
+ override getUniforms(){return {ubo:[{name:'uWorld',size:4,type:'vec4'},{name:'uSunA',size:4,type:'vec4'},{name:'uSunC',size:4,type:'vec4'},{name:'uAir',size:4,type:'vec4'},...BORES.map(name=>({name,size:4,type:'vec4'})),{name:'uWave',size:4,type:'vec4'},{name:'uSill',size:4,type:'vec4'},{name:'uFog',size:4,type:'vec4'},{name:'uFogC',size:4,type:'vec4'},{name:'uYard',size:4,type:'vec4'},{name:'uMirror',size:4,type:'vec4'}],vertex:'uniform vec4 uAir;uniform vec4 uWorld;uniform vec4 uWave;',fragment:'uniform vec4 uWorld;uniform vec4 uSunA;uniform vec4 uSunC;uniform vec4 uAir;uniform vec4 uBoreA;uniform vec4 uBoreB;uniform vec4 uBoreC;uniform vec4 uBoreD;uniform vec4 uWave;uniform vec4 uSill;uniform vec4 uFog;uniform vec4 uFogC;uniform vec4 uYard;uniform vec4 uMirror;'};}
+ override bindForSubMesh(u:UniformBuffer,_scene:Scene,e:AbstractEngine){const a=this.air;u.updateFloat4('uWorld',a.x,a.z,a.cos,a.sin);u.updateFloat4('uSunA',a.sunX,a.sunZ,a.y,a.emit);u.updateFloat4('uSunC',a.sunR,a.sunG,a.sunB,a.lamps);u.updateFloat4('uAir',a.time,a.mist,a.beam,a.nose);BORES.forEach((n,i)=>u.updateFloat4(n,a.bores[i][0],a.bores[i][1],a.bores[i][2],a.bores[i][3]));u.updateFloat4('uWave',a.wave,a.grade[0],a.grade[1],a.motion);u.updateFloat4('uSill',a.sills[0],a.sills[1],a.sills[2],a.sills[3]);u.updateFloat4('uFog',a.fog,a.inside,a.shaft,a.deep);u.updateFloat4('uYard',a.town*a.lamps,a.tracks,a.tail,a.windows);u.updateFloat4('uFogC',a.fogColour[0],a.fogColour[1],a.fogColour[2],a.fogColour[3]);u.setTexture('uNoiseT',a.noise);u.setTexture('uSkyT',a.sky);
+  if(this.kind===WATER){u.updateFloat4('uMirror',1/e.getRenderWidth(),1/e.getRenderHeight(),a.mirror?a.mirrorY:-1e5,0);u.setTexture('uMirrorT',a.mirror??a.noise);}}
  override getCustomCode(type:string):Record<string,string>|null{
   if(type==='vertex')return {CUSTOM_VERTEX_UPDATE_WORLDPOS:`
 #if LOOK==14
@@ -45,7 +47,11 @@ class LookPlugin extends MaterialPluginBase{
 #endif
 `.replace(/UGRASS/g,'78.')};
   if(type!=='fragment')return null;
-  return {CUSTOM_FRAGMENT_DEFINITIONS:`uniform sampler2D uNoiseT;uniform sampler2D uSkyT;${SKY_GLSL}${FOG_GLSL}
+  return {CUSTOM_FRAGMENT_DEFINITIONS:`uniform sampler2D uNoiseT;uniform sampler2D uSkyT;
+#if LOOK==15
+uniform sampler2D uMirrorT;
+#endif
+${SKY_GLSL}${FOG_GLSL}
 vec2 toWorld(vec2 p){return uWorld.xy+vec2(p.x*uWorld.z+p.y*uWorld.w,-p.x*uWorld.w+p.y*uWorld.z);}
 vec2 toView(vec2 p){return vec2(p.x*uWorld.z-p.y*uWorld.w,p.x*uWorld.w+p.y*uWorld.z);}
 float h21(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
@@ -124,6 +130,11 @@ vec3 around(vec3 d){vec3 up=skyColor(vec3(d.x,abs(d.y),d.z));vec3 low=skyColor(v
  // still. As to the eye, they run together at speed: they fade and sink into the bed, which takes on their tone.
  {float k=.90*smoothstep(.10,.40,uWave.w);vec3 mean=linear(texture2D(diffuseSampler,vec2(vDiffuseUV.x,.5),3.).rgb);baseColor.rgb=mix(baseColor.rgb,mean*.62,k);}
 #endif
+#if LOOK==15
+ // Wind crosses the water in two sets of small waves, which flatten with distance.
+ {vec2 q=toWorld(vPositionW.xz);float t=uAir.x,near=1.-smoothstep(60.,420.,length(vPositionW-vEyePosition.xyz));vec4 a=texture2D(uNoiseT,q/23.+t*vec2(.011,.007)),b=texture2D(uNoiseT,q.yx/7.3-t*vec2(.019,.013)),c=texture2D(uNoiseT,q/190.+t*.0012);
+  vec2 w=toView((a.gb-.5)*.055+(b.gb-.5)*.036*near)*(.45+.9*c.r);normalW=normalize(vec3(w.x,1.,w.y));baseColor.rgb*=.75+.5*c.a;}
+#endif
 #if LOOK==12
  // Stones smear along the track as the train gathers speed.
  if(uWave.w>.03){float l=min(uWave.w,1.2)*.5;vec3 sum=vec3(0.);for(int i=0;i<6;i++)sum+=texture2D(diffuseSampler,vDiffuseUV+vec2(0.,(float(i)/5.-.5)*l)).rgb;baseColor.rgb=linear(mix(sum/6.,vec3(.60,.56,.51)*dot(sum/6.,vec3(.333))*2.1,.55*smoothstep(.10,.40,uWave.w)*smoothstep(.08,.2,vColor.a)));}
@@ -184,6 +195,12 @@ vec3 around(vec3 d){vec3 up=skyColor(vec3(d.x,abs(d.y),d.z));vec3 low=skyColor(v
   color.rgb+=around(r)*(.075+.9*rim);
 #endif
   }
+#endif
+#if LOOK==15
+  // Sky, and in front of it the bridge, the train and the banks, drawn from below the surface (see mirror.ts).
+  {float c=clamp(dot(-dir,normalW),0.,1.),shine=.14+.86*pow(1.-c,3.2);vec3 r=reflect(dir,normalW),seen=skyColor(vec3(r.x,max(abs(r.y),.02),r.z));
+   if(abs(vPositionW.y-uMirror.z)<.3){vec2 at=gl_FragCoord.xy*uMirror.xy,push=normalW.xz*vec2(.35,.9);vec4 m=vec4(0.);for(int i=0;i<4;i++)m+=texture2D(uMirrorT,clamp(at+push*(.55+.3*float(i)),.002,.998));m*=.25;m.a=clamp(m.a,0.,1.);seen=seen*(1.-m.a)+max(m.rgb,0.);}
+   color.rgb=mix(color.rgb,seen,shine);}
 #endif
 #if LOOK==10
   color.rgb+=baseColor.rgb*pow(1.-clamp(abs(dot(dir,normalize(normalW))),0.,1.),3.)*.12*skyColor(vec3(0.,1.,0.));

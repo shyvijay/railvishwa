@@ -1,6 +1,6 @@
 import {Color3,Mesh,type Material,type Scene,type StandardMaterial,type Texture} from '@babylonjs/core';
 import type {Beacon} from './fog';
-import {poseAtMeters,metersAtKm,relativePose,totalGeometryM} from '../railway/geography';
+import {poseAtMeters,metersAtKm,relativePose,setVehicle,totalGeometryM} from '../railway/geography';
 import {line} from '../railway/active';
 import {meshOf,type Part} from '../train/model';
 import {look,type Air} from './look';
@@ -75,12 +75,12 @@ export function createTraffic(scene:Scene,air:Air,parts:Part[],letters:Texture|u
     const o=poseAtMeters(meters),half=(cars-1)/2;
     for(let k=0;k<main.length+(suburban?TRAINS:0)&&this.running.length<8;k++){const t=k<main.length?main[k]:localAt(k-main.length,time),id=t.id;if(Math.abs(t.m-meters)>reach)continue;this.running.push(t);
      for(let i=0;i<cars;i++){const q=t.m+(half-i)*PITCH,side=t.side(q),slew=(t.side(q+4)-t.side(q-4))/8,p=relativePose(poseAtMeters(q),o),x=p.x+Math.cos(p.yaw)*side,z=p.z-Math.sin(p.yaw)*side;
-      const end=i===0||i===cars-1,yaw=p.yaw+Math.atan(slew)+(i===cars-1?Math.PI:0),c=Math.cos(yaw),n=Math.sin(yaw),leads=(i===0)===t.up,far=Math.hypot(x,z)>(low?110:260); // fine metalwork is too small to see from there
+      const end=i===0||i===cars-1,yaw=p.yaw+Math.atan(slew)+(i===cars-1?Math.PI:0),leads=(i===0)===t.up,far=Math.hypot(x,z)>(low?110:260); // fine metalwork is too small to see from there
       this.near=Math.max(this.near,(1-smooth(4,60,Math.hypot(x-2,z)))*Math.min(1,t.speed/12));
       // Someone in most of the doorways that face the viewer's train.
-      if(riders&&Math.hypot(x,z)<(low?34:110))DOORS[end?1:0].forEach((door,k)=>{const seed=id*31+i*7+k*3;if(seed%5<1)return;const flip=i===cars-1?-1:1,out=-1.69,along=(door+.36)*flip,face=yaw+(flip<0?Math.PI:0),cc=Math.cos(face),nn=Math.sin(face);riders.add(x+cc*out+nn*along,p.y+1,z-nn*out+cc*along,face-Math.PI/2+((seed%7)-3)*.12,seed);});
+      if(riders&&Math.hypot(x,z)<(low?34:110))DOORS[end?1:0].forEach((door,k)=>{const seed=id*31+i*7+k*3;if(seed%5<1)return;const flip=i===cars-1?-1:1,out=-1.69,along=(door+.36)*flip,face=yaw+(flip<0?Math.PI:0),rise=along*flip*Math.sin(p.pitch),cc=Math.cos(face),nn=Math.sin(face);riders.add(x+cc*out+nn*along,p.y+1+rise,z-nn*out+cc*along,face-Math.PI/2+((seed%7)-3)*.12,seed);});
       for(const s of sets){if(s.vehicle==='emupanto'?i%4!==2:(s.vehicle==='emufront')!==end)continue;if(far&&/steel|rubber|copper|red/.test(s.material))continue;if(end&&(s.material==='lamp'&&!leads||s.material==='tail'&&leads))continue;
-       s.matrix.set([c,0,-n,0,0,1,0,0,n,0,c,0,x,p.y,z,1],s.count++*16);}
+       setVehicle(s.matrix,s.count++*16,x,p.y,z,yaw,i===cars-1?-p.pitch:p.pitch);}
      }}
    }
    riders?.done();beacons.length=0;for(const s of sets)if(s.vehicle==='emufront'&&s.material==='lamp'&&s.count)beacons.push({matrix:s.matrix,count:s.count,at:[[-1.1,1.42,10.55],[1.1,1.42,10.55]]});

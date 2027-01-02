@@ -4,9 +4,9 @@ import fs from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import {NullEngine,Scene,StandardMaterial,TransformNode} from '@babylonjs/core';
 import {tunnels,bridges,tunnelAt,bridgeAt,enclosed} from '../src/engine/railway/structures';
-import {geoSegments,poseAtMeters,metersAtKm} from '../src/engine/railway/geography';
+import {geoSegments,poseAtMeters,metersAtKm,setVehicle} from '../src/engine/railway/geography';
 import {createLand,unpackHeights} from '../src/engine/world/land';
-import {bore,createWorks} from '../src/engine/world/works';
+import {bore,createWorks,waterLevel,waterNear} from '../src/engine/world/works';
 import {SECOND_TRACK,lastTrack} from '../src/engine/world/corridor';
 import {oncomingAt,kindFor,consist,SERVICES,ONCOMING} from '../src/engine/world/passing';
 import {sideBridges,watched,stand,standAt} from '../src/engine/world/sideshot';
@@ -40,9 +40,17 @@ test('oncoming trains keep apart, and several pass in the ghat',()=>{
  assert.ok(ghat>=8,`${ghat} in the ghat`);assert.deepEqual([...met].sort(),['express','goods','local']);
 });
 test('each side view stands above ground with the deck in sight',()=>{
- assert.ok(sideBridges.length>=12);
+ assert.ok(sideBridges.length>=8);for(const b of bridges)if(b.to-b.from<45)assert.notEqual(watched((b.from+b.to)/2),b,'a short bridge has a side view');
  for(const b of sideBridges){const s=stand(b,land),mid=(b.from+b.to)/2,at=(d:number)=>s.side<0?-d:lastTrack(mid)+d;assert.equal(watched(mid),b);assert.ok(s.out>=20&&s.y<14,`${b.from.toFixed(0)}: ${JSON.stringify(s)}`);
   for(const m of [b.from,mid,b.to+60]){const c=standAt(b,m);assert.ok(c>=b.from&&c<=b.to);if(b.to-b.from<200)assert.ok(beside(c,at(s.out))<s.y-1,`in the ground at ${c.toFixed(0)}`);}
   for(let k=1;k<9;k++){const t=k/9;assert.ok(beside(mid,at(s.out+(3-s.out)*t))<s.y+(2.5-s.y)*t,`blocked at ${mid.toFixed(0)}`);}}
  assert.equal(watched(metersAtKm(64)),undefined);
+});
+test('coaches follow the slope, so that their roofs meet, and water lies level below the track',()=>{
+ const half=11.7,top=3.8;let steep=0;
+ for(let m=metersAtKm(62);m<metersAtKm(94);m+=170){const a=poseAtMeters(m),b=poseAtMeters(m-23.6);steep=Math.max(steep,Math.abs(a.pitch));
+  const back=a.y-half*Math.sin(a.pitch)+top*Math.cos(a.pitch),front=b.y+half*Math.sin(b.pitch)+top*Math.cos(b.pitch);assert.ok(Math.abs(back-front)<.04,`a step of ${Math.abs(back-front).toFixed(3)} m at ${m.toFixed(0)}`);}
+ assert.ok(steep>.02);
+ const out=new Float32Array(16);setVehicle(out,0,1,2,3,.4,.1);assert.ok(Math.abs(out[9]-Math.sin(.1))<1e-6&&out[13]===2); // its nose points up
+ for(const b of bridges.filter(b=>b.water)){for(const m of [b.from,(b.from+b.to)/2,b.to])assert.ok(poseAtMeters(m).y-waterLevel(b)>2.5,'the water reaches the deck');assert.equal(waterNear((b.from+b.to)/2),b);}
 });

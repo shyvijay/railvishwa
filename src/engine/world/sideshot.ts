@@ -3,8 +3,9 @@ import {poseAtMeters} from '../railway/geography';
 import {lastTrack} from './corridor';
 import type {Land} from './land';
 // The view from beside a bridge while the train crosses it.
-/** Shorter bridges are over before the eye settles. */
-export const sideBridges=bridges.filter(b=>b.to-b.from>=30);
+/** Shorter bridges get no side view: they are over before the eye settles, and little of the span shows between its banks. */
+export const SIDE_MIN=45;
+export const sideBridges=bridges.filter(b=>b.to-b.from>=SIDE_MIN);
 /** The bridge to watch for an engine at `m`: from just before it until most of the train is across. */
 export const watched=(m:number)=>sideBridges.findLast(b=>m>b.from-18&&m<b.to+65);
 /** Where along the bridge the camera stands: the middle, or level with the train on a long one. */

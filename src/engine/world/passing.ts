@@ -1,5 +1,5 @@
 import {Color3,type Material,type Mesh,type Scene} from '@babylonjs/core';
-import {poseAtMeters,metersAtKm,relativePose,totalGeometryM} from '../railway/geography';
+import {poseAtMeters,metersAtKm,relativePose,setVehicle,totalGeometryM} from '../railway/geography';
 import {line} from '../railway/active';
 import {meshOf,type Part} from '../train/model';
 import {look,type Air} from './look';
@@ -41,9 +41,9 @@ export function createPassing(scene:Scene,air:Air,parts:Part[],low:boolean){
     let kind=seen.get(id);if(!kind)seen.set(id,kind=t.age<3||line.terminus==='start'&&meters<reach+1200?'hidden':kindFor(id,t.trip,t.m));if(kind==='hidden')continue;
     if(kind==='local'){this.locals.push({id:1000+id,line:'main',m:t.m+127,up:false,speed:ONCOMING,side:()=>SECOND_TRACK});continue;}
     for(const car of cars[kind]){const q=t.m+car.back;if(Math.abs(q-meters)>reach||q<-OVERRUN+12||q>totalGeometryM)continue;
-     const p=relativePose(poseAtMeters(q),o),x=p.x+Math.cos(p.yaw)*SECOND_TRACK,z=p.z-Math.sin(p.yaw)*SECOND_TRACK,yaw=p.yaw+Math.PI,c=Math.cos(yaw),n=Math.sin(yaw),far=Math.hypot(x,z)>(low?110:240);
+     const p=relativePose(poseAtMeters(q),o),x=p.x+Math.cos(p.yaw)*SECOND_TRACK,z=p.z-Math.sin(p.yaw)*SECOND_TRACK,yaw=p.yaw+Math.PI,far=Math.hypot(x,z)>(low?110:240);
      this.near=Math.max(this.near,1-smooth(4,60,Math.hypot(x-2,z)));
-     for(const s of sets){if(s.vehicle!==car.vehicle||far&&/steel|rubber|copper|red/.test(s.material))continue;s.matrix.set([c,0,-n,0,0,1,0,0,n,0,c,0,x,p.y,z,1],s.count++*16);}
+     for(const s of sets){if(s.vehicle!==car.vehicle||far&&/steel|rubber|copper|red/.test(s.material))continue;setVehicle(s.matrix,s.count++*16,x,p.y,z,yaw,-p.pitch);}
     }
    }
    beacons.length=0;for(const s of sets)if(s.vehicle==='passloco'&&s.material==='lamp'&&s.count)beacons.push({matrix:s.matrix,count:s.count,at:[[0,3.73,9.6],[-.92,1.74,10.2],[.92,1.74,10.2]]});

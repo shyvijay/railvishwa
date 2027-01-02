@@ -16,7 +16,7 @@ import {createAir,look} from './look';
 import {noiseTexture,sheetTexture,sleeperTexture,leafTexture,frondTexture,grassTexture,stoneTexture,facadeTexture,tileTexture,masonryTexture} from './textures';
 /** Everything outside the train. The train stays at the origin and the world moves past it. */
 /** The rail head sits this far above the track datum; the train is modelled from there. */
-const RAIL=.32;
+export const RAIL=.32;
 /** Surfaces are drawn from positions within this distance, because 32-bit shaders lose fine detail far from zero. A whole number of street blocks. */
 const WRAP=192000;
 export function createWorld(scene:Scene,low:boolean,heights?:Heights){
@@ -26,7 +26,7 @@ export function createWorld(scene:Scene,low:boolean,heights?:Heights){
  const plants=createPlants(scene,root,land,{leaf:look(scene,air,'leaves and bark','leaf',{map:leafTexture(scene),alphaTest:true,doubleSided:true}),frond:look(scene,air,'palm fronds','leaf',{map:frondTexture(scene),alphaTest:true,doubleSided:true}),grass:look(scene,air,'grass','grass',{map:grassTexture(scene),alphaTest:true,doubleSided:true}),stone:look(scene,air,'basalt','stone',{map:stones})},low);
  const track=createTrack(scene,root,{sleeper:look(scene,air,'sleepers','tie',{map:sleeperTexture(scene)}),ballast:look(scene,air,'ballast','ballast',{map:stones}),rail:look(scene,air,'rail steel','rail',{color:'#7d746c',spec:.45}),concrete,pole,wire:look(scene,air,'copper wire','solid',{color:'#3c342e'}),lamp},low);
  const masonry=masonryTexture(scene),tunnelLamp=look(scene,air,'tunnel lamp','solid',{color:'#ffffff'});tunnelLamp.emissiveColor=new Color3(1.0,.62,.28);
- const works=createWorks(scene,root,{lining:look(scene,air,'tunnel lining','solid',{map:masonry}),stone:look(scene,air,'masonry','solid',{map:masonry}),trim:look(scene,air,'dressed stone','solid',{color:'#9c9282'}),steel:look(scene,air,'bridge steel','paint',{color:'#5d6a6c',spec:.12}),water:look(scene,air,'creek','pane',{color:'#33433c',spec:.5}),lamp:tunnelLamp},low);
+ const works=createWorks(scene,root,{lining:look(scene,air,'tunnel lining','solid',{map:masonry}),stone:look(scene,air,'masonry','solid',{map:masonry}),trim:look(scene,air,'dressed stone','solid',{color:'#9c9282'}),steel:look(scene,air,'bridge steel','paint',{color:'#5d6a6c',spec:.12}),water:look(scene,air,'creek','water',{color:'#2b3b34',spec:.5}),lamp:tunnelLamp},low);
  const lens=(name:string)=>look(scene,air,`signal ${name}`,'solid',{color:'#101010'}),trackside=createTrackside(scene,root,land,{solid:look(scene,air,'trackside paint','solid',{color:'#ffffff'}),road:look(scene,air,'crossing road','solid',{color:'#55534f'}),wire:look(scene,air,'power line','solid',{color:'#33383a',doubleSided:true}),lens:{green:lens('green'),yellow:lens('yellow'),red:lens('red')},print:t=>look(scene,air,'trackside print','solid',{map:t,alphaTest:true})},low);
  const city=createCity(scene,root,land,{solid:look(scene,air,'city paint','solid',{color:'#ffffff'}),home:look(scene,air,'city homes','home',{color:'#ffffff'}),light:look(scene,air,'city lights','solid',{color:'#3b3d3c'})},low);
  const beams=look(scene,air,'overpass lights','solid',{color:'#8a8a86'}),overpasses=createOverpasses(scene,root,land,{solid:look(scene,air,'overpass concrete','solid',{color:'#ffffff'}),paint:look(scene,air,'overpass steel','solid',{color:'#ffffff'}),road:look(scene,air,'overpass road','solid',{color:'#ffffff'}),light:beams},low);
