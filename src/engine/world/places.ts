@@ -27,8 +27,25 @@ const slab=(w:number,d:number,y:number)=>({p:[[-w/2,y,-d/2],[-w/2,y,d/2],[w/2,y,
 export function createPlaces(scene:Scene,root:TransformNode,land:Land,mats:{facade:Material;tiles:Material;sheet:Material;concrete:Material;pole:Material;paving:Material;lamp:StandardMaterial;sign:(t:BaseTexture)=>Material;furniture:FurnitureMats},low:boolean){
  // Six sizes of building, each of walls, a roof, and the small things that are drawn only close by: balconies, tanks, awnings.
  const roof=(w:number,d:number,h:number)=>[...walls(w+.5,d+.5,h+.9,18,1,h-.1),slab(w+.5,d+.5,h+.35)];
+ const detailed=!low&&new URLSearchParams(location.search).get('ultra')!=='0';
+ function cottage(){
+  const c=kit(),stone:RGB=[.45,.39,.33],wood:RGB=[.33,.19,.11],cream:RGB=[.94,.86,.68],glass:RGB=[.15,.23,.25];
+  // Keep the front open, with two low compound walls and a shaded verandah.
+  c.box(0,.04,0,9.32,.42,7.23,stone).box(0,.16,4.27,8.9,.32,1.53,stone)
+   .box(0,.09,5.22,2.15,.18,.47,stone).box(0,2.75,4.3,9.42,.14,1.98,[.56,.25,.14],.12)
+   .box(0,1.26,3.56,1.28,2.24,.13,wood).box(0,2.44,3.62,1.52,.16,.18,cream);
+  for(const x of [-4.25,-1.48,1.48,4.25])c.box(x,1.43,4.94,.14,2.57,.14,cream).box(x,.42,4.94,.26,.48,.26,stone);
+  for(const side of [-1,1]){
+   const x=side*3;
+   c.box(x,1.64,3.58,1.66,1.52,.15,cream).box(x,1.64,3.68,1.46,1.31,.07,glass)
+    .box(x,1.64,3.74,.07,1.36,.06,wood).box(x,.86,3.67,1.94,.13,.33,stone)
+    .box(side*5.35,.29,1.3,.19,1.12,8.8,stone).box(side*5.35,.89,1.3,.25,.11,8.85,cream)
+    .box(side*5.35,.57,5.68,.36,1.57,.36,cream).box(0,3.10,side*4.24,10.45,.17,.17,wood);
+  }
+  const m=c.mesh('verandah and compound',scene);m.setEnabled(false);m.material=mats.furniture.paint;return m;
+ }
  const kinds=[
-  {body:solid(scene,'house walls',walls(9,7,3.4,3,3.4)),top:solid(scene,'house roof',[{p:[[-5.2,3.1,-4.3],[-5.2,5.3,0],[5.2,5.3,0],[5.2,3.1,-4.3]],uv:[[0,0],[0,2.4],[5,2.4],[5,0]]},{p:[[5.2,3.1,4.3],[5.2,5.3,0],[-5.2,5.3,0],[-5.2,3.1,4.3]],uv:[[0,0],[0,2.4],[5,2.4],[5,0]]},{p:[[-4.5,3.4,-3.5],[-4.5,3.4,3.5],[-4.5,5.15,0]],uv:[[0,0],[1,0],[.5,.5]]},{p:[[4.5,3.4,3.5],[4.5,3.4,-3.5],[4.5,5.15,0]],uv:[[0,0],[1,0],[.5,.5]]}]),trim:undefined as Mesh|undefined},
+  {body:solid(scene,'house walls',walls(9,7,3.4,3,3.4)),top:solid(scene,'house roof',[{p:[[-5.2,3.1,-4.3],[-5.2,5.3,0],[5.2,5.3,0],[5.2,3.1,-4.3]],uv:[[0,0],[0,2.4],[5,2.4],[5,0]]},{p:[[5.2,3.1,4.3],[5.2,5.3,0],[-5.2,5.3,0],[-5.2,3.1,4.3]],uv:[[0,0],[0,2.4],[5,2.4],[5,0]]},{p:[[-4.5,3.4,-3.5],[-4.5,3.4,3.5],[-4.5,5.15,0]],uv:[[0,0],[1,0],[.5,.5]]},{p:[[4.5,3.4,3.5],[4.5,3.4,-3.5],[4.5,5.15,0]],uv:[[0,0],[1,0],[.5,.5]]}]),trim:detailed?cottage():undefined},
   ...SIZES.slice(1).map(([w,d,h],i)=>({body:solid(scene,`building ${i+1} walls`,walls(w,d,h,3.2,3.1)),top:solid(scene,`building ${i+1} roof`,[...roof(w,d,h),...(i?[...walls(5,4.4,h+3.2,18,2.7,h+.3),slab(5,4.4,h+3.2)]:[])]),trim:trim(w,d,h,i+1)}))];
  function trim(w:number,d:number,h:number,k:number){
   const c=kit(),floors=Math.round(h/3.1),pale:RGB=[.86,.84,.79],grey:RGB=[.55,.56,.56],black:RGB=[.08,.08,.09],tin:[RGB,RGB,RGB]=[[.16,.34,.60],[.62,.30,.20],[.42,.46,.47]];
@@ -69,7 +86,7 @@ export function createPlaces(scene:Scene,root:TransformNode,land:Land,mats:{faca
    put(k,full?x:x+(r()-.5)*6,full?z:z+(r()-.5)*6,(turn?Math.PI/2:0)+(full?0:(r()-.5)*.5),Math.min(w,1.22),d,y,a*7919+b);
   }
   for(const f of rows.get(i+','+j)??[]){if(!fits(f))continue;put(f.kind,f.x,f.z,f.a,1.02,1,land.height(f.x,f.z),f.seed);}
-  yield;const cell:Cell={x:cx,z:cz,meshes:[],trim:[]};for(const [k,l] of lists.entries()){if(!l.length)continue;yield;const {body:B,top:T,trim:S}=kinds[k],body=clone(B),top=clone(T);fill(body,l);fill(top,l.map((s,n)=>{const c=k?felt[(n*7+Math.round(Math.abs(s.a)*9)+k)%felt.length]:[.9,.9,.9];return {...s,r:c[0],g:c[1],b:c[2]};}));for(const m of [body,top]){place(m,cx,cz);cell.meshes.push(m);}
+  yield;const cell:Cell={x:cx,z:cz,meshes:[],trim:[]};for(const [k,l] of lists.entries()){if(!l.length)continue;yield;const {body:B,top:T,trim:S}=kinds[k],body=clone(B),top=clone(T);fill(body,l);fill(top,l.map((s,n)=>{const c=k?felt[(n*7+Math.round(Math.abs(s.a)*9)+k)%felt.length]:detailed?[[.98,.85,.72],[.79,.59,.49],[.68,.67,.65],[.95,.72,.55]][Math.floor(Math.abs(s.x*3+s.z*7))%4]:[.9,.9,.9];return {...s,r:c[0],g:c[1],b:c[2]};}));for(const m of [body,top]){place(m,cx,cz);cell.meshes.push(m);}
    if(S){const m=clone(S);fill(m,l.map(s=>({...s,r:.55+.45*s.r!,g:.55+.45*s.g!,b:.55+.45*s.b!})));place(m,cx,cz);m.setEnabled(false);cell.trim.push(m);}}return cell;
  }
  function fits(f:Front){let ok=known.get(f);if(ok===undefined)known.set(f,ok=suits(f));return ok;}
