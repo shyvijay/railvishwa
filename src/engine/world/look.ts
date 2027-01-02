@@ -8,13 +8,13 @@ export type Kind='solid'|'gloss'|'ground'|'leaf'|'grass'|'stone'|'facade'|'paint
 const KINDS:Kind[]=['solid','gloss','ground','leaf','grass','stone','facade','paint','steel','pane','cloth','rail','ballast','home','tie','water'];
 /** How many waterfalls at a time have their hollow cut out of the ground. */
 export const HOLLOWS=12;
-export type Air={/** Hollows in the hillside: place and way in, then half width and depth. */hollows:Float32Array;/** How far away shadows end, in metres. */shade:number;noise:BaseTexture;/** What lies above the nearest water, seen from below it, and the height of that water; no mirror when it is far. */mirror?:BaseTexture;mirrorY:number;sky:RawTexture;x:number;y:number;z:number;cos:number;sin:number;sunX:number;sunZ:number;sunR:number;sunG:number;sunB:number;time:number;emit:number;mist:number;lamps:number;beam:number;nose:number;/** The headlight's place (and how far back its beam meets) and its heading: see Headlamp in fog.ts. */lamp:number[];way:number[];/** Where snow begins to lie and where it covers everything, in metres above the sea; none where it never snows. */snow:[number,number];/** Up to two tunnels near the viewer, as portal planes: x, z and the way in. */bores:number[][];/** Track height at each of those portals. */sills:number[];wave:number;/** Metres the train moved in the last frame. */motion:number;/** How far right the tracks reach, and how built-up it is, 0 to 1. */tracks:number;town:number;/** Where the train ends, and how bright its windows are. */tail:number;windows:number;/** Where the first lit window is. */front:number;/** The track's own course under the train: how far it has bent sideways and risen, at 16 places from BEND_FROM on, BEND_STEP metres apart. */bend:Matrix;rise:Matrix;/** Climb per metre behind and ahead of the engine, so that dirt follows the train and not the horizon. */grade:[number,number];/** Fog per metre, 0 when clear. */fog:number;fogColour:number[];/** 1 while the viewer sits inside the train, whose rooms stay clear. */inside:number;/** How visible the headlight's beam is in the air. */shaft:number;/** Metres from the camera to the nearest portal while it is inside a tunnel. */deep:number;config:ImageProcessingConfiguration};
+export type Air={ghat:number;/** Hollows in the hillside: place and way in, then half width and depth. */hollows:Float32Array;/** How far away shadows end, in metres. */shade:number;noise:BaseTexture;/** What lies above the nearest water, seen from below it, and the height of that water; no mirror when it is far. */mirror?:BaseTexture;mirrorY:number;sky:RawTexture;x:number;y:number;z:number;cos:number;sin:number;sunX:number;sunZ:number;sunR:number;sunG:number;sunB:number;time:number;emit:number;mist:number;lamps:number;beam:number;nose:number;/** The headlight's place (and how far back its beam meets) and its heading: see Headlamp in fog.ts. */lamp:number[];way:number[];/** Where snow begins to lie and where it covers everything, in metres above the sea; none where it never snows. */snow:[number,number];/** Up to two tunnels near the viewer, as portal planes: x, z and the way in. */bores:number[][];/** Track height at each of those portals. */sills:number[];wave:number;/** Metres the train moved in the last frame. */motion:number;/** How far right the tracks reach, and how built-up it is, 0 to 1. */tracks:number;town:number;/** Where the train ends, and how bright its windows are. */tail:number;windows:number;/** Where the first lit window is. */front:number;/** The track's own course under the train: how far it has bent sideways and risen, at 16 places from BEND_FROM on, BEND_STEP metres apart. */bend:Matrix;rise:Matrix;/** Climb per metre behind and ahead of the engine, so that dirt follows the train and not the horizon. */grade:[number,number];/** Fog per metre, 0 when clear. */fog:number;fogColour:number[];/** 1 while the viewer sits inside the train, whose rooms stay clear. */inside:number;/** How visible the headlight's beam is in the air. */shaft:number;/** Metres from the camera to the nearest portal while it is inside a tunnel. */deep:number;config:ImageProcessingConfiguration};
 /** From behind the longest train to some way ahead of its engine. */
 export const BEND_FROM=-704,BEND_STEP=64;
 export function createAir(scene:Scene,noise:BaseTexture,shade=420):Air{
  const sky=new RawTexture(new Uint16Array(SKY_W*SKY_H*4),SKY_W,SKY_H,Constants.TEXTUREFORMAT_RGBA,scene,false,false,Texture.BILINEAR_SAMPLINGMODE,Constants.TEXTURETYPE_HALF_FLOAT);
  sky.wrapU=sky.wrapV=Constants.TEXTURE_CLAMP_ADDRESSMODE;const config=new ImageProcessingConfiguration();config.isEnabled=false;
- return {shade,noise,sky,mirrorY:-1e5,x:0,y:0,z:0,cos:1,sin:0,sunX:1,sunZ:0,sunR:0,sunG:0,sunB:0,time:0,emit:0,mist:0,lamps:0,beam:0,nose:29.6,lamp:[0,3.73,29.6,0],way:[0,1,0,0],snow:[1e6,1e6+1],bores:[0,1,2,3].map(()=>[0,0,0,0]),sills:[0,0,0,0],hollows:new Float32Array(HOLLOWS*8),wave:0,motion:0,tracks:4.7,town:0,tail:-100,windows:0,front:10,bend:Matrix.Zero(),rise:Matrix.Zero(),grade:[0,0],fog:0,fogColour:[0,0,0,0],inside:1,shaft:0,deep:0,config};
+ return {ghat:0,shade,noise,sky,mirrorY:-1e5,x:0,y:0,z:0,cos:1,sin:0,sunX:1,sunZ:0,sunR:0,sunG:0,sunB:0,time:0,emit:0,mist:0,lamps:0,beam:0,nose:29.6,lamp:[0,3.73,29.6,0],way:[0,1,0,0],snow:[1e6,1e6+1],bores:[0,1,2,3].map(()=>[0,0,0,0]),sills:[0,0,0,0],hollows:new Float32Array(HOLLOWS*8),wave:0,motion:0,tracks:4.7,town:0,tail:-100,windows:0,front:10,bend:Matrix.Zero(),rise:Matrix.Zero(),grade:[0,0],fog:0,fogColour:[0,0,0,0],inside:1,shaft:0,deep:0,config};
 }
 export function uploadSky(air:Air,sky:Sky,floor:number[]){const out=new Uint16Array(sky.data.length);for(let i=0;i<out.length;i++)out[i]=ToHalfFloat(sky.data[i]+(i%4===3?0:floor[i%4]));air.sky.update(out);}
 export const SKY_GLSL=`
@@ -28,7 +28,7 @@ class LookPlugin extends MaterialPluginBase{
  override getClassName(){return 'RailLook';}
  override getSamplers(s:string[]){s.push('uNoiseT','uSkyT');if(this.kind===WATER)s.push('uMirrorT');}
  override getUniforms(){return {ubo:[{name:'uWorld',size:4,type:'vec4'},{name:'uSunA',size:4,type:'vec4'},{name:'uSunC',size:4,type:'vec4'},{name:'uAir',size:4,type:'vec4'},...BORES.map(name=>({name,size:4,type:'vec4'})),{name:'uWave',size:4,type:'vec4'},{name:'uSill',size:4,type:'vec4'},{name:'uFog',size:4,type:'vec4'},{name:'uFogC',size:4,type:'vec4'},{name:'uYard',size:4,type:'vec4'},{name:'uTrain',size:4,type:'vec4'},{name:'uMirror',size:4,type:'vec4'},{name:'uLamp',size:4,type:'vec4'},{name:'uWay',size:4,type:'vec4'},...this.kind===GROUND||this.kind===GRASS?[{name:'uHollow',size:4,type:'vec4',arraySize:HOLLOWS*2}]:[],{name:'uBend',size:16,type:'mat4'},{name:'uRise',size:16,type:'mat4'}],vertex:'uniform vec4 uAir;uniform vec4 uWorld;uniform vec4 uWave;',fragment:'uniform vec4 uWorld;uniform vec4 uSunA;uniform vec4 uSunC;uniform vec4 uAir;uniform vec4 uBoreA;uniform vec4 uBoreB;uniform vec4 uBoreC;uniform vec4 uBoreD;uniform vec4 uWave;uniform vec4 uSill;uniform vec4 uFog;uniform vec4 uFogC;uniform vec4 uYard;uniform vec4 uTrain;uniform vec4 uMirror;uniform vec4 uLamp;uniform vec4 uWay;uniform mat4 uBend;uniform mat4 uRise;'+(this.kind===GROUND||this.kind===GRASS?`uniform vec4 uHollow[${HOLLOWS*2}];`:'')};}
- override bindForSubMesh(u:UniformBuffer,_scene:Scene,e:AbstractEngine){const a=this.air;u.updateFloat4('uWorld',a.x,a.z,a.cos,a.sin);u.updateFloat4('uSunA',a.sunX,a.sunZ,a.y,a.emit);u.updateFloat4('uSunC',a.sunR,a.sunG,a.sunB,a.lamps);u.updateFloat4('uAir',a.time,a.mist,a.beam,a.nose);u.updateMatrix('uBend',a.bend);u.updateMatrix('uRise',a.rise);BORES.forEach((n,i)=>u.updateFloat4(n,a.bores[i][0],a.bores[i][1],a.bores[i][2],a.bores[i][3]));u.updateFloat4('uWave',a.wave,a.grade[0],a.grade[1],a.motion);u.updateFloat4('uSill',a.sills[0],a.sills[1],a.sills[2],a.sills[3]);u.updateFloat4('uFog',a.fog,a.inside,a.shaft,a.deep);u.updateFloat4('uYard',a.town*a.lamps,a.tracks,a.tail,a.windows);u.updateFloat4('uTrain',a.front,a.snow[0],a.snow[1],0);u.updateFloat4('uLamp',a.lamp[0],a.lamp[1],a.lamp[2],a.lamp[3]);u.updateFloat4('uWay',a.way[0],a.way[1],a.way[2],0);u.updateFloat4('uFogC',a.fogColour[0],a.fogColour[1],a.fogColour[2],a.fogColour[3]);u.setTexture('uNoiseT',a.noise);u.setTexture('uSkyT',a.sky);
+ override bindForSubMesh(u:UniformBuffer,_scene:Scene,e:AbstractEngine){const a=this.air;u.updateFloat4('uWorld',a.x,a.z,a.cos,a.sin);u.updateFloat4('uSunA',a.sunX,a.sunZ,a.y,a.emit);u.updateFloat4('uSunC',a.sunR,a.sunG,a.sunB,a.lamps);u.updateFloat4('uAir',a.time,a.mist,a.beam,a.nose);u.updateMatrix('uBend',a.bend);u.updateMatrix('uRise',a.rise);BORES.forEach((n,i)=>u.updateFloat4(n,a.bores[i][0],a.bores[i][1],a.bores[i][2],a.bores[i][3]));u.updateFloat4('uWave',a.wave,a.grade[0],a.grade[1],a.motion);u.updateFloat4('uSill',a.sills[0],a.sills[1],a.sills[2],a.sills[3]);u.updateFloat4('uFog',a.fog,a.inside,a.shaft,a.deep);u.updateFloat4('uYard',a.town*a.lamps,a.tracks,a.tail,a.windows);u.updateFloat4('uTrain',a.front,a.snow[0],a.snow[1],a.ghat);u.updateFloat4('uLamp',a.lamp[0],a.lamp[1],a.lamp[2],a.lamp[3]);u.updateFloat4('uWay',a.way[0],a.way[1],a.way[2],0);u.updateFloat4('uFogC',a.fogColour[0],a.fogColour[1],a.fogColour[2],a.fogColour[3]);u.setTexture('uNoiseT',a.noise);u.setTexture('uSkyT',a.sky);
   if(this.kind===GROUND||this.kind===GRASS)u.updateFloatArray('uHollow',a.hollows);
   if(this.kind===WATER){u.updateFloat4('uMirror',1/e.getRenderWidth(),1/e.getRenderHeight(),a.mirror?a.mirrorY:-1e5,0);u.setTexture('uMirrorT',a.mirror??a.noise);}}
  override getCustomCode(type:string):Record<string,string>|null{
@@ -82,7 +82,10 @@ float snowOn(vec3 n,float hold){if(uTrain.y>9e5)return 0.;vec2 q=toWorld(vPositi
 vec3 snowTone(){vec2 q=toWorld(vPositionW.xz);vec4 c=texture2D(uNoiseT,q/19.),d=texture2D(uNoiseT,q/3.1);return vec3(.60,.645,.70)*(.84+.18*c.a+.10*d.a);}
 float lookGlow=0.,lookGlass=0.,ice=0.;vec3 lookTone=vec3(1.,.62,.28);vec3 lookAdd=vec3(0.);
 // Grass colour at a spot, the same for the ground and for the blades that stand on it.
-vec3 grassTone(vec4 a,vec4 b,vec4 c,vec4 d){float m=a.r*.45+b.r*.35+c.r*.2;vec3 green=mix(vec3(.052,.078,.020),vec3(.105,.120,.036),smoothstep(.34,.66,m));vec3 straw=mix(vec3(.150,.150,.052),vec3(.245,.205,.085),c.r);return mix(green,straw,smoothstep(.48,.74,b.a*.6+a.r*.4))*(.72+.56*d.a);}
+vec3 grassTone(vec4 a,vec4 b,vec4 c,vec4 d){float m=a.r*.45+b.r*.35+c.r*.2;vec3 green=mix(vec3(.052,.078,.020),vec3(.105,.120,.036),smoothstep(.34,.66,m));vec3 straw=mix(vec3(.150,.150,.052),vec3(.245,.205,.085),c.r);vec3 base=mix(green,straw,smoothstep(.48,.74,b.a*.6+a.r*.4));
+ // Match the grass blades to the ground, including during export.
+ vec3 lush=mix(vec3(.028,.067,.016),vec3(.156,.194,.047),smoothstep(.31,.76,m));
+ return mix(base,lush,uTrain.w*.78)*(.72+.56*d.a);}
 // The mouth of a tunnel: x, z and the way in, and the track height there. s is the side of the second track.
 bool mouth(vec4 b,float y,float s){vec2 d=vPositionW.xz-b.xy;float deep=dot(d,b.zw),side=(d.x*b.w-d.y*b.z)*s-2.35;return deep>-1.&&deep<27.&&abs(side)<6.2&&vPositionW.y<y+8.4;}
 #if LOOK==2 || LOOK==4
@@ -123,6 +126,28 @@ vec3 around(vec3 d){vec3 up=skyColor(vec3(d.x,abs(d.y),d.z));vec3 low=skyColor(v
   grass=mix(grass,crop,flat_*.9);
   // steep ground shows layered basalt
   float band=texture2D(uNoiseT,vec2(alt/64.+b.r*.10,.37)).r;vec3 rock=mix(vec3(.052,.046,.042),vec3(.150,.122,.098),band*.75+c.r*.3)*(.62+.75*d.a);
+  // Bhor Ghat: two vertical projections keep joints visible on sheer walls.
+  // The branch is uniform across the draw so mip derivatives remain valid.
+  if(uTrain.w>0.){
+    vec2 axis=abs(vec2(dot(normalW.xz,uWorld.zw),dot(normalW.xz,vec2(-uWorld.w,uWorld.z))));
+    float wall=axis.x/max(.001,axis.x+axis.y);
+    float bed=alt+3.2*(b.r-.5)+.55*(c.r-.5);
+    vec2 scale=vec2(.079,.038);
+    vec4 face=mix(texture2D(uNoiseT,vec2(q.x,bed)*scale),
+                  texture2D(uNoiseT,vec2(q.y,bed)*scale),smoothstep(.22,.78,wall));
+    float seam=abs(fract(bed*.29+.12*face.r)-.5);
+    float joint=(1.-smoothstep(.015,.095,seam))*(1.-smoothstep(.035,.23,fwidth(bed)*.29));
+    float runoff=smoothstep(.50,.76,face.a*.65+c.a*.35);
+    vec3 basalt=mix(vec3(.033,.039,.045),vec3(.145,.128,.106),face.r*.68+band*.32);
+    basalt*= (.72+.52*face.a)*(1.-.38*joint-.24*runoff);
+    float ledge=(1.-smoothstep(.24,.61,steep))*smoothstep(.42,.67,c.a*.55+face.a*.45);
+    basalt=mix(basalt,vec3(.072,.11,.031)*(.55+.8*d.a),ledge);
+    float detail=uTrain.w*(1.-smoothstep(180.,950.,far));
+    rock=mix(rock,basalt,detail);
+    float slope=detail*smoothstep(.14,.46,steep);
+    vec2 grain=toView(face.gb-.5);
+    normalW=normalize(normalW+slope*vec3(grain.x*.32,(face.r-.5)*.35-joint*.17,grain.y*.32));
+  }
   grass=mix(grass,rock,smoothstep(.20,.42,steep+(c.r-.5)*.26));
   // canopy seen from far away, where single trees are no longer drawn
   float canopy=smoothstep(.36,.62,woods+(c.a-.5)*.42)*mix(.35,1.,smoothstep(300.,900.,far))*(1.-smoothstep(.45,.62,steep));vec4 e=texture2D(uNoiseT,q/37.);
