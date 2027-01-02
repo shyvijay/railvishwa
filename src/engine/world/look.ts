@@ -118,6 +118,14 @@ vec3 around(vec3 d){vec3 up=skyColor(vec3(d.x,abs(d.y),d.z));vec3 low=skyColor(v
   vec3 green=mix(vec3(.052,.078,.020),vec3(.105,.120,.036),smoothstep(.34,.66,m));
   vec3 grass=grassTone(a,b,c,d);
   vec3 earth=mix(vec3(.17,.092,.050),vec3(.25,.155,.090),c.r)*(.75+.5*d.a);grass=mix(grass,earth,smoothstep(.60,.74,c.a*.5+b.r*.5)*.75);
+  // Break up the ground beneath the meadow without affecting distant fields.
+  if(uTrain.w>0.){
+    vec4 soil=texture2D(uNoiseT,q/9.+.06*c.gb);
+    float litter=smoothstep(.40,.73,.55*soil.r+.45*b.a);
+    float edgeLight=.76+.40*soil.a;
+    vec3 undergrowth=mix(vec3(.047,.078,.019),vec3(.144,.092,.043),litter);
+    grass=mix(grass,undergrowth*edgeLight,uTrain.w*.54*near*(1.-smoothstep(.12,.31,steep)));
+  }
   // small fields on gentle, open ground
   float flat_=(1.-smoothstep(.006,.03,steep))*(1.-smoothstep(.15,.45,woods))*(1.-smoothstep(.15,.4,town))*smoothstep(.0,.6,track);
   mat2 rot=mat2(.913,.408,-.408,.913);vec2 r0=rot*q,r=rot*(q+(a.gb-.5)*16.);vec2 cell=r/vec2(74.,46.);vec2 id=floor(cell),g=abs(fract(cell)-.5);float kind=h21(id),edge=smoothstep(.465,.485,max(g.x,g.y));
