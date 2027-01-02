@@ -99,7 +99,7 @@ export async function createSimulation(canvas:HTMLCanvasElement,quality:Quality)
  setView('passenger');
  const glow=createGlow(scene,world.root);let foggy=false,fogBase=[0,0,0,0],lastSky:[Sky,number]|undefined;
  let moon=0,evening=0,dark=-1; // dusk outside, and the light in the train, which also comes on in tunnels
- let shown=1e9,work:Generator<void,Sky>|null=null,target=0,gain=1,up=[0,0,0],direct=[0,0,0],first=true,placed=0,catching=false;
+ let shown=1e9,work:Generator<void,Sky>|null=null,target=0,gain=1,up=[0,0,0],direct=[0,0,0],first=true,placed=0,catching=false,life=-1,ticked=0,clocked=-1;
  function apply(sky:Sky,elevation:number){lastSky=[sky,elevation];
   gain=adapt(sky,elevation);const night=1-smooth(-13,-5,elevation),floor=[.010,.0145,.026].map(v=>v*night),k=gain*Math.PI*1.35,blue=1-smooth(-5,-.5,elevation),tint=[mix(1,.50,blue),mix(1,.80,blue),mix(1,1.30,blue),1],scaled={...sky,data:sky.data.map((v,i)=>i%4===3?1:v*k*tint[i%4])};uploadSky(air,scaled,floor);
   up=sky.up.map((v,c)=>(v*2.1+(sky.up[0]+sky.up[1]+sky.up[2])*.28)*tint[c]*gain+floor[c]*4.6);direct=sky.sun.map(v=>v*gain);let down=sky.down.map((v,c)=>v*1.7*tint[c]*gain+floor[c]*2.4);
@@ -119,11 +119,14 @@ export async function createSimulation(canvas:HTMLCanvasElement,quality:Quality)
   if(first||moved>3){apply(computeSky(light.elevation*Math.PI/180),light.elevation);work=null;}
   else if(!work&&moved>(light.elevation>12?.6:.15)){target=light.elevation;work=skySteps(target*Math.PI/180);}
   for(let i=0;work&&i<4;i++){const r=work.next();if(r.done){apply(r.value,target);work=null;}}
-  {const d=Math.abs(km-placed)*1000;if(d<60)air.motion+=(Math.min(d,1.5)-air.motion)*(d?.25:1);}if(Math.abs(km-placed)>1.5)catching=true;placed=km; // after a jump the new place is built quickly
-  world.places.clock(time);for(const m of world.signs)m.emissiveColor=lampColour(.75*evening,1);const w=world.update(km,first?900:catching?60:low?3:5,time);first=false;catching=w.left>0&&catching;train.setAlignment(w.carriage);passing?.update(metersAtKm(km),time);traffic?.update(metersAtKm(km),time,passing?.locals);
+  // People, birds and road traffic live in real seconds, however fast the replay runs, and stop when it is paused.
+  {const now=performance.now()/1000;if(life<0)life=time%86400;else if(time!==clocked)life+=Math.min(.12,now-ticked);ticked=now;clocked=time;}
+  const rush=Math.abs(km-placed)>.012;
+  {const d=Math.abs(km-placed)*1000;if(d<3000)air.motion+=(Math.min(d,1.5)-air.motion)*(d?.25:1);}if(Math.abs(km-placed)>1.5)catching=true;placed=km; // after a jump the new place is built quickly
+  world.places.clock(time);for(const m of world.signs)m.emissiveColor=lampColour(.75*evening,1);const w=world.update(km,first?900:catching?60:rush?12:low?3:5,time,life);first=false;catching=w.left>0&&catching;train.setAlignment(w.carriage);passing?.update(metersAtKm(km),time);traffic?.update(metersAtKm(km),time,passing?.locals);
   const covered=enclosed(metersAtKm(km)+(view==='passenger'?6:head),25,10),lit=Math.max(evening,covered,foggy?.4:0);if(Math.abs(lit-dark)>.02||lit!==dark&&(lit===0||lit===1)){dark=lit;model?.light(lit);traffic?.light(lit);passing?.light(lit);}air.beam=Math.max(evening*1.6,covered*1.3,foggy?.8:0);
   air.fog=foggy?fogAt(metersAtKm(km)):0;if(foggy){const lamps=evening*cityAt(metersAtKm(km));air.fogColour=[fogBase[0]+.030*lamps,fogBase[1]+.021*lamps,fogBase[2]+.012*lamps,fogBase[3]];}air.inside=view==='aerial'?0:1;{const at=metersAtKm(km)+camera.position.z,t=tunnelAt(at);air.deep=t?Math.max(.01,Math.min(at-t.from,t.to-at)):0;}air.shaft=mix(.35,3.2,Math.min(1,air.fog/.005))*mix(.55,1,evening);
-  people?.update(metersAtKm(km),view==='passenger'?6:telephoto&&view==='aerial'?0:head+6,view==='aerial'?camera.position.y-3:0,time%86400,world.place);birds.update(metersAtKm(km),time%86400,evening);if(view==='locomotive')model?.desk(speed,next);
+  people?.update(metersAtKm(km),view==='passenger'?6:telephoto&&view==='aerial'?0:head+6,view==='aerial'?camera.position.y-3:0,life,world.place);birds.update(metersAtKm(km),life,evening);if(view==='locomotive')model?.desk(speed,next);
   if(view==='locomotive'){const p=w.carriage(head),c=Math.cos(p.yaw),s=Math.sin(p.yaw);camera.position.set(p.x+driver.x*c+driver.z*s,p.y+driver.y+(Math.sin(elapsed*7.1)+.6*Math.sin(elapsed*11.7))*.005*Math.min(1.3,speed/100),p.z-driver.x*s+driver.z*c);camera.setTarget(new Vector3(camera.position.x+65*s,camera.position.y-driver.look,camera.position.z+65*c));}
   const bridge=view==='aerial'?watched(metersAtKm(km)+head):undefined;
   if(bridge){ // from beside the bridge, turning to follow the train across

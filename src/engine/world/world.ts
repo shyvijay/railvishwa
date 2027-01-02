@@ -35,10 +35,10 @@ export function createWorld(scene:Scene,low:boolean,heights?:Heights){
  // Positions are kept relative to a nearby anchor: 32-bit floats lose centimetres at 60 km.
  let ax=0,ay=0,az=0,set=false;const placed=new Map<TransformNode,[number,number,number]>();
  const place=(m:TransformNode,x:number,z:number,y=0)=>{if(!placed.has(m))m.onDisposeObservable.addOnce(()=>placed.delete(m));placed.set(m,[x,y,z]);m.position.set(x-ax,y-ay,z-az);};
- return {root,place,overpasses,beams,works,trackside,city,air,land,terrain,plants,places,track,lamp,paving,paint,flood,signs,update(km:number,budgetMs=5,time=0){
+ return {root,place,overpasses,beams,works,trackside,city,air,land,terrain,plants,places,track,lamp,paving,paint,flood,signs,update(km:number,budgetMs=5,time=0,life=time){
   const meters=metersAtKm(km),o=poseAtMeters(meters);
   if(!set||Math.hypot(o.x-ax,o.z-az)>3000){set=true;ax=Math.round(o.x);ay=Math.round(o.y);az=Math.round(o.z);for(const [m,[x,y,z]] of placed)m.position.set(x-ax,y-ay,z-az);}
-  const left=terrain.update(o.x,o.z,budgetMs,place)+(track.update(meters,place),works.update(meters,place),trackside.update(meters,meters+30,place),city.update(o.x,o.z,o.y,meters,place),places.update(o.x,o.z,meters,place)+overpasses.update(meters,time,place))+plants.update(o.x,o.z,budgetMs,place);
+  const left=terrain.update(o.x,o.z,budgetMs,place)+(track.update(meters,place),works.update(meters,place),trackside.update(meters,meters+30,place),city.update(o.x,o.z,o.y,meters,place),places.update(o.x,o.z,meters,place)+overpasses.update(meters,life,place))+plants.update(o.x,o.z,budgetMs,place);
   const c=Math.cos(o.heading),s=Math.sin(o.heading),dx=ax-o.x,dz=az-o.z;root.position.set(dx*c-dz*s,ay-o.y-RAIL,dx*s+dz*c);root.rotation.y=-o.heading;
   air.x=o.x-WRAP*Math.round(o.x/WRAP);air.y=o.y;air.z=o.z-WRAP*Math.round(o.z/WRAP);air.cos=c;air.sin=s;
  // Where daylight ends, for the two nearest tunnels.

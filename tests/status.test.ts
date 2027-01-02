@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {trackAtKm} from '../src/engine/railway/geography';
 import {statusAt,timeAtKm} from '../src/engine/status/status';
 import {stops,START,END,istSeconds,istMidnight,clockText,durationText} from '../src/engine/status/timetable';
-import {readClock,replay} from '../src/engine/status/clock';
+import {readClock,replay,BASE_RATE,RATES} from '../src/engine/status/clock';
 import {sunPosition} from '../src/engine/status/daylight';
 import {route} from '../src/engine/railway/route';
 const at=(h:number,m:number,s=0)=>h*3600+m*60+s;
@@ -42,6 +42,7 @@ test('delay is unknown without a fresh report, and shifts everything with one',(
 });
 test('replay clock plays, pauses and stops at the ends',()=>{
  assert.equal(readClock(replay(START,1000,10),2000),START+10);
+ assert.deepEqual(RATES.map(r=>r*BASE_RATE),[5,10,25,50]);assert.equal(readClock(replay(START,1000,BASE_RATE),3000),START+10);
  assert.equal(readClock(replay(START,1000,10,false),9000),START);
  assert.equal(readClock(replay(END-1,0,10),60000),END);
 });

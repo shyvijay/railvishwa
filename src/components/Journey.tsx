@@ -7,7 +7,7 @@ import Picker from './Picker';
 import {geographyStatus} from '../engine/railway/geography';
 import {statusAt,timeAtKm} from '../engine/status/status';
 import {stops,START,END,clockText,durationText,service,istMidnight} from '../engine/status/timetable';
-import {readClock,replay,type Clock} from '../engine/status/clock';
+import {BASE_RATE,RATES,readClock,replay,type Clock} from '../engine/status/clock';
 import {sunPosition,PRESET,type Lighting,type Sun} from '../engine/status/daylight';
 import RouteMap from './RouteMap';
 import Hud,{delayText,headline} from './Hud';
@@ -62,7 +62,7 @@ export default function Journey(){
  useEffect(()=>{const box=list.current,k=route.points.findIndex(p=>p.name===upcoming),item=box?.children[Math.max(0,k<0?route.points.length-1:k-1)] as HTMLElement|undefined;if(box&&item)box.scrollTop+=item.getBoundingClientRect().top-box.getBoundingClientRect().top;},[upcoming]);
  const now=clock.mode==='now',t=time??START,run=service(Date.now()),status=present(clock,t,Date.now()),{km}=status,geo=geographyStatus(km);
  const day=now&&!run.runs?`${DAYS[run.day]} `:''; // the train does not leave today
- const rate=now?1:clock.rate,playing=!now&&clock.playing&&t<END;
+ const rate=now?BASE_RATE:clock.rate,playing=!now&&clock.playing&&t<END;
  const ride=(from:number,r=rate,play=true)=>setClock(replay(from,Date.now(),r,play));
  const parked=now&&(status.phase==='waiting'||status.phase==='arrived');
  return <main className="shell">
@@ -82,7 +82,7 @@ export default function Journey(){
  </div>
  <div className="controls"><div className="camera-group" role="group" aria-label="View from">{views.map(v=><button key={v.id} aria-pressed={view===v.id} onClick={()=>setView(v.id)} className={view===v.id?'active':''}><span aria-hidden>{v.symbol}</span> {v.label}</button>)}</div><div className="settings"><button aria-pressed={audible} className={audible?'active':''} onClick={()=>setAudible(!audible)}>{audible?'Sound on':'Sound off'}</button>{audible&&view==='locomotive'&&<button onClick={()=>sound.current?.horn()}>Horn</button>}<label className="quality">Light <select value={light} onChange={e=>setLight(e.target.value as Light)}><option value="auto">Time of day</option><option value="day">Day</option><option value="sunset">Golden hour</option><option value="blue">Blue hour</option><option value="night">Night</option></select></label><button aria-pressed={fog} className={fog?'active':''} onClick={()=>setFog(!fog)} title="A visual effect, not the real weather">Fog</button>{view==='aerial'&&<button aria-pressed={telephoto} className={telephoto?'active':''} onClick={()=>setTelephoto(!telephoto)}>Telephoto</button>}<label className="quality">Graphics <select value={quality} onChange={e=>setQuality(e.target.value as Quality)}><option value="low">Balanced</option><option value="high">Cinematic</option></select></label></div></div>
  </section>
- {!now&&<section className="playback" aria-label="Replay controls"><button className="play" onClick={()=>ride(t>=END?START:t,rate,!playing)} aria-label={playing?'Pause replay':'Play replay'}>{playing?'Ⅱ':'▶'}</button><div className="slider-wrap"><label htmlFor="seek">Replay time <span>{clockText(t)}</span></label><input id="seek" type="range" min={START} max={END} step="10" value={t} aria-valuetext={clockText(t)} onChange={e=>ride(Number(e.target.value),rate,clock.playing)}/></div><div className="rate" role="group" aria-label="Replay speed">{[1,2,5,10].map(r=><button key={r} aria-pressed={rate===r} className={rate===r?'active':''} onClick={()=>ride(t,r,playing)}>{r}×</button>)}</div></section>}
+ {!now&&<section className="playback" aria-label="Replay controls"><button className="play" onClick={()=>ride(t>=END?START:t,rate,!playing)} aria-label={playing?'Pause replay':'Play replay'}>{playing?'Ⅱ':'▶'}</button><div className="slider-wrap"><label htmlFor="seek">Replay time <span>{clockText(t)}</span></label><input id="seek" type="range" min={START} max={END} step="10" value={t} aria-valuetext={clockText(t)} onChange={e=>ride(Number(e.target.value),rate,clock.playing)}/></div><div className="rate" role="group" aria-label="Replay speed" title={`At 1× the timetable runs ${BASE_RATE} times as fast as real time`}>{RATES.map(r=><button key={r} aria-pressed={rate===r*BASE_RATE} className={rate===r*BASE_RATE?'active':''} onClick={()=>ride(t,r*BASE_RATE,playing)}>{r}×</button>)}</div></section>}
  </div>
  <aside className="journey"><div className="stats"><div><small>Next stop</small><strong>{status.next?.name??'None'}</strong></div><div><small>{status.source==='live'?'Expected':'Scheduled'}</small><strong>{status.eta===null?'Arrived':clockText(status.eta)}</strong></div><div><small>Speed</small><strong>{Math.round(status.speed)} <em>km/h</em></strong></div><div><small>Delay</small><strong>{delayText(status)}</strong></div></div>
  <div className="progress"><div style={{width:km/route.distance*100+'%'}}/></div><p className="segment">{km.toFixed(1)} km from {train.from}, {(route.distance-km).toFixed(1)} km to go</p>
