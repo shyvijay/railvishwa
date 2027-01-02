@@ -33,8 +33,9 @@ export function createWorld(scene:Scene,low:boolean,heights?:Heights,shores?:Sho
  const land=createLand(heights,shores),root=new TransformNode('world',scene),air=createAir(scene,noiseTexture(scene),low?170:420),stones=stoneTexture(scene);
  const lamp=look(scene,air,'station lamps','solid',{color:'#e8e4d6'}),concrete=look(scene,air,'concrete','solid',{color:'#a8a39a'}),paving=look(scene,air,'platform paving','solid',{color:'#a59c8c'}),pole=look(scene,air,'galvanised steel','gloss',{color:'#8b918f',spec:.1});
  const terrain=createTerrain(scene,root,land,look(scene,air,'ground','ground'),low);
- const pilot=ultra&&new URLSearchParams(location.search).get('meadow')!=='0'
-  ?{center:crest,material:look(scene,air,'Khandala blades','grass',{color:'#617b35',doubleSided:true})}
+ const compare=ultra&&new URLSearchParams(location.search).get('shot')==='cutting';
+ const pilot=ultra&&(compare||new URLSearchParams(location.search).get('meadow')!=='0')
+  ?{center:compare?metersAtKm(67.9):crest,compare,material:look(scene,air,'Khandala blades','grass',{color:'#617b35',doubleSided:true})}
   :undefined;
  const plants=createPlants(scene,root,land,{leaf:look(scene,air,'leaves and bark','leaf',{map:leafTexture(scene),alphaTest:true,doubleSided:true}),frond:look(scene,air,'palm fronds','leaf',{map:frondTexture(scene),alphaTest:true,doubleSided:true}),grass:look(scene,air,'grass','grass',{map:grassTexture(scene,ultra),alphaTest:true,doubleSided:true}),stone:look(scene,air,'basalt','stone',{map:stones})},low,ultra,pilot);
  const track=createTrack(scene,root,{sleeper:look(scene,air,'sleepers','tie',{map:sleeperTexture(scene)}),ballast:look(scene,air,'ballast','ballast',{map:stones}),rail:look(scene,air,'rail steel','rail',{color:'#7d746c',spec:.45}),concrete,pole,wire:look(scene,air,'copper wire','solid',{color:'#3c342e'}),lamp},low);
