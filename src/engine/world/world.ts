@@ -1,3 +1,5 @@
+import {chosen} from '../railway/active';
+import {smooth} from './noise';
 import {createCity} from './city';
 import {createShores,type Shores} from './shores';
 import {createStreetlife} from './streetlife';
@@ -25,6 +27,9 @@ export const RAIL=.32;
 /** Surfaces are drawn from positions within this distance, because 32-bit shaders lose fine detail far from zero. A whole number of street blocks. */
 const WRAP=192000;
 export function createWorld(scene:Scene,low:boolean,heights?:Heights,shores?:Shores){
+ // Compare with ?ultra=0. Keep the low graphics preset and other routes unchanged.
+ const ultra=!chosen&&!low&&new URLSearchParams(location.search).get('ultra')!=='0';
+ const crest=ultra?metersAtKm(69):0;
  const land=createLand(heights,shores),root=new TransformNode('world',scene),air=createAir(scene,noiseTexture(scene),low?170:420),stones=stoneTexture(scene);
  const lamp=look(scene,air,'station lamps','solid',{color:'#e8e4d6'}),concrete=look(scene,air,'concrete','solid',{color:'#a8a39a'}),paving=look(scene,air,'platform paving','solid',{color:'#a59c8c'}),pole=look(scene,air,'galvanised steel','gloss',{color:'#8b918f',spec:.1});
  const terrain=createTerrain(scene,root,land,look(scene,air,'ground','ground'),low);
@@ -50,6 +55,8 @@ export function createWorld(scene:Scene,low:boolean,heights?:Heights,shores?:Sho
   if(!set||Math.hypot(o.x-ax,o.z-az)>3000){set=true;ax=Math.round(o.x);ay=Math.round(o.y);az=Math.round(o.z);for(const [m,[x,y,z]] of placed)m.position.set(x-ax,y-ay,z-az);}
   const left=terrain.update(o.x,o.z,budgetMs,place)+(track.update(meters,place),works.update(meters,place),rivers.update(o.x,o.z,place),streetlife.update(meters,life,place),trackside.update(meters,meters+30,place),city.update(o.x,o.z,o.y,meters,place),places.update(o.x,o.z,meters,place,budgetMs)+overpasses.update(meters,life,place)+scenery.update(o.x,o.z,meters,life,place,air.hollows,o.heading)+winter.update(meters,place))+plants.update(o.x,o.z,budgetMs,place,()=>fallsNear(land,meters,2200));monkeys.update(meters,life,RAIL);
   const c=Math.cos(o.heading),s=Math.sin(o.heading),dx=ax-o.x,dz=az-o.z;root.position.set(dx*c-dz*s,ay-o.y-RAIL,dx*s+dz*c);root.rotation.y=-o.heading;
+  const offset=meters-crest;
+  air.ghat=ultra?smooth(0,300,offset)*(1-smooth(4700,5000,offset)):0;
   air.x=o.x-WRAP*Math.round(o.x/WRAP);air.y=o.y;air.z=o.z-WRAP*Math.round(o.z/WRAP);air.cos=c;air.sin=s;
  // Where daylight ends, for the two nearest tunnels.
   const close=tunnels.filter(t=>t.from<meters+4000&&t.to>meters-2000).sort((a,b)=>Math.max(a.from-meters,meters-a.to)-Math.max(b.from-meters,meters-b.to));
