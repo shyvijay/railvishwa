@@ -2,10 +2,11 @@ import {Mesh,VertexData,type Scene,type TransformNode,type Material} from '@baby
 import {street,type Land} from './land';
 import {outside} from './corridor';
 import {clamp,mix,noise,random,smooth} from './noise';
-import {crossingAt,onRoad} from './roads';
+import {onRoad} from './roads';
 import {underOverpass} from './overpasses';
 import {inYard} from './yard';
 import {onTerminus} from './stationplan';
+import {DENSE,isPark,lotAt} from './blocks';
 import {tunnelAt,bridgeAt} from '../railway/structures';
 type V=[number,number,number];
 class Shape{
@@ -73,11 +74,14 @@ export function createPlants(scene:Scene,root:TransformNode,land:Land,mats:{leaf
  function plant(i:number,j:number):Cell{
   const r=random(i,j,77),lists:Spot[][]=[[],[],[],[]],stones:Spot[]=[],cx=(i+.5)*SIZE,cz=(j+.5)*SIZE;
   for(let k=0;k<most*2;k++){
-   const x=i*SIZE+r()*SIZE,z=j*SIZE+r()*SIZE,q=r(),kind=r(),size=r(),a=r()*6.283,tint=r(),p=land.nearest(x,z),e=outside(p.side,p.m);if(p.d<200&&e<(q<.4?14.6:21.6)&&!tunnelAt(p.m,-45)||p.d<200&&Math.abs(e-27)<4.6||p.d<200&&inYard(p.m,e,1)||land.wet(p,x,z)||p.d<75&&bridgeAt(p.m,6)||onRoad(x,z,10)||p.d<200&&underOverpass(p.m,e,5)||onTerminus(p.m,p.side,6))continue; // bridges stay in clear view
+   let x=i*SIZE+r()*SIZE,z=j*SIZE+r()*SIZE;const q=r(),kind=r(),size=r(),a=r()*6.283,tint=r();let p=land.nearest(x,z),avenue=false;
+   // In a built-up place trees line the streets, and fill the parks.
+   if(land.town(x,z,p)>DENSE-.02){const l=lotAt(x,z);if(!l||!isPark(l)){const u=(((x-16)%160)+160)%160,v=(((z-16)%192)+192)%192;if(Math.min(u,160-u)<Math.min(v,192-v))x+=u<80?7.6-u:152.4-u;else z+=v<96?7.6-v:184.4-v;avenue=true;if(street(x,z)<7.3)continue;p=land.nearest(x,z);}}
+   const e=outside(p.side,p.m);if(p.d<200&&e<(q<.4?14.6:21.6)&&!tunnelAt(p.m,-45)||p.d<200&&Math.abs(e-27)<4.6||p.d<200&&inYard(p.m,e,1)||land.wet(p,x,z)||p.d<75&&bridgeAt(p.m,6)||onRoad(x,z,10)||p.d<200&&underOverpass(p.m,e,5)||onTerminus(p.m,p.side,6))continue; // bridges stay in clear view
   
-   const h=land.height(x,z),town=land.town(x,z,p),want=mix(land.forest(x,z,h)*.72+.05,p.d<200&&e<34?.40:.19,town);if(q>want||town>.3&&street(x,z)<(q<.1?7.5:9))continue;
+   const h=land.height(x,z),town=land.town(x,z,p),want=mix(land.forest(x,z,h)*.72+.05,p.d<200&&e<34?.40:.19,town);if(!avenue&&(q>want||town>.3&&street(x,z)<(q<.1?7.5:9))||avenue&&q>.55)continue;
    const slope=Math.abs(land.height(x+3,z)-h)+Math.abs(land.height(x,z+3)-h);if(slope>4.2)continue;
-   const coast=h<130?.24+.2*town:town>.2&&h<400?.12:.03,t=kind<coast?3:kind<coast+(1-coast)*.42?0:kind<coast+(1-coast)*.72?1:2,s=(.62+size*.62)*(p.side>14&&p.side<31?.55:1); // low growth where the overhead camera flies
+   const coast=h<130?.24+.2*town:town>.2&&h<400?.12:.03,t=kind<coast?3:kind<coast+(1-coast)*.42?0:kind<coast+(1-coast)*.72?1:2,s=(.62+size*.62)*(p.side>14&&p.side<31?.55:1)*(avenue?.72:1); // low growth where the overhead camera flies
    lists[t].push({x:x-cx,y:h-.15,z:z-cz,s,a,tall:s*(.88+.25*tint),r:.66+.40*tint,g:.84+.22*size,b:.72+.3*(1-tint)});
   }
   for(let k=0;k<(low?14:34);k++){const x=i*SIZE+r()*SIZE,z=j*SIZE+r()*SIZE,s=.25+r()**3*1.9,a=r()*6.283,p=land.nearest(x,z);if(p.d<200&&outside(p.side,p.m)<6.6)continue;const h=land.height(x,z);if(land.town(x,z,p)>.3)continue;stones.push({x:x-cx,y:h+s*.12,z:z-cz,s,a});}

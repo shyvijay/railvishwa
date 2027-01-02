@@ -5,7 +5,7 @@ import {unpackRelief,type Relief} from './relief';
 import {STATION_HALF,outside} from './corridor';
 import {tunnelAt,bridgeAt,gapAt,coverAt} from '../railway/structures';
 import {clamp,mix,smooth,fbm,noise} from './noise';
-import {crossings,street} from './roads';
+import {villages,street} from './roads';
 import {core,yardAt} from './yard';
 import {scenic} from '../railway/scenic';
 import {unpackShores,KNOWN,type Shores} from './shores';
@@ -39,8 +39,8 @@ const settled=():Town[]=>chosen!.file.stations.map(([m,name],i,all)=>{const c=CI
 const towns:Town[]=chosen?settled():[[0,1,9000],[34,.45,1800],[48,.35,900],[61.2,.5,420],[64,.55,1700],[69,.3,600],[92,.5,1500],[119,.6,2600],[138,.9,5000],[158,.95,8000],[170,1,8000],[183,1,8000],[192,1,8000]].map(([km,size,reach])=>({m:metersAtKm(km),size,reach}));
 export type Near={d:number;side:number;m:number;y:number};
 const FAR:Near={d:Infinity,side:0,m:0,y:0};
-// Every level crossing has its village, where the road leads.
-for(const m of crossings)towns.push({m,size:.44,reach:520});
+// Every road over the line out in the country has its village.
+for(const m of villages)towns.push({m,size:.44,reach:520});
 // The list of stations on a mapped line can leave out its two ends, which are towns too.
 if(chosen)for(const [h,m] of [[chosen.info.halts[0],0],[chosen.info.halts.at(-1)!,totalGeometryM]] as const)if(!towns.some(t=>Math.abs(t.m-m)<1500&&t.reach>520)){const c=CITIES.find(c=>c[0].test(h.map));towns.push({m,size:c?.[1]??.5,reach:c?.[2]??1500});}
 const BIN=2000,bins=new Map<number,Town[]>();

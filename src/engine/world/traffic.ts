@@ -17,6 +17,12 @@ const ENDS=line.locals.map(at),END=totalGeometryM;
 const DOORS=[[-6.5,0,6.5],[-6.5,-.4,5.6]];
 /** Metres covered after t seconds of a run of the given length: speed up, cruise, slow down. */
 function covered(length:number,t:number,top:number){const ramp=top/PULL,d=top*ramp/2,total=2*ramp+(length-2*d)/top;if(t<=0)return 0;if(t>=total)return length;if(t<ramp)return PULL*t*t/2;if(t>total-ramp)return length-PULL*(total-t)**2/2;return d+top*(t-ramp);}
+const clockHour=(time:number)=>(((time/3600)%24)+24)%24;
+/** Who stands in one doorway: [place along the train from its middle, distance from the middle of the car]. Three in the rush hours, fewer late at night. */
+export function standing(seed:number,time:number):[number,number][]{
+ const h=clockHour(time),rush=h>=7&&h<11.5||h>=16.5&&h<21.5,late=h<5.5||h>=23,q=(seed*7)%10,n=rush?q<1?2:3:late?q<4?0:1:q<2?1:q<8?2:3;
+ return ([[.34,1.74],[-.14,1.67],[.62,1.67]] as [number,number][]).slice(0,n).map(([a,o],k)=>[a,o+(rush&&k===0?.10:0)]);
+}
 type Leg={start:number;from:number;to:number;turned:boolean};
 type Family={line:Line;top:number;legs:Leg[];cycle:number;count:number;ahead:(m:number)=>number;back:(m:number)=>number;shift:number};
 const SIDES:Record<Line,[(m:number)=>number,(m:number)=>number]>={slow:[m=>localTrack(3,m),m=>localTrack(1,m)],fast:[m=>localTrack(4,m),m=>localTrack(2,m)],western:[m=>pairOffset(2,m),m=>pairOffset(2,m)+SECOND_TRACK]};
@@ -77,8 +83,9 @@ export function createTraffic(scene:Scene,air:Air,parts:Part[],letters:Texture|u
      for(let i=0;i<cars;i++){const q=t.m+(half-i)*PITCH,side=t.side(q),slew=(t.side(q+4)-t.side(q-4))/8,p=relativePose(poseAtMeters(q),o),x=p.x+Math.cos(p.yaw)*side,z=p.z-Math.sin(p.yaw)*side;
       const end=i===0||i===cars-1,yaw=p.yaw+Math.atan(slew)+(i===cars-1?Math.PI:0),leads=(i===0)===t.up,far=Math.hypot(x,z)>(low?110:260); // fine metalwork is too small to see from there
       this.near=Math.max(this.near,(1-smooth(4,60,Math.hypot(x-2,z)))*Math.min(1,t.speed/12));
-      // Someone in most of the doorways that face the viewer's train.
-      if(riders&&Math.hypot(x,z)<(low?34:110))DOORS[end?1:0].forEach((door,k)=>{const seed=id*31+i*7+k*3;if(seed%5<1)return;const flip=i===cars-1?-1:1,out=-1.69,along=(door+.36)*flip,face=yaw+(flip<0?Math.PI:0),rise=along*flip*Math.sin(p.pitch),cc=Math.cos(face),nn=Math.sin(face);riders.add(x+cc*out+nn*along,p.y+1+rise,z-nn*out+cc*along,face-Math.PI/2+((seed%7)-3)*.12,seed);});
+      // People stand in the open doorways on both sides, packed to the edge in the rush hours.
+      if(riders&&Math.hypot(x,z)<(low?120:300))DOORS[end?1:0].forEach((door,k)=>{const flip=i===cars-1?-1:1,face=yaw+(flip<0?Math.PI:0),cc=Math.cos(face),nn=Math.sin(face);
+       for(const e of [-1,1])for(const [spot,out] of standing(id*31+i*7+k*3+(e>0?101:0),time)){const seed=id*131+i*29+k*11+(e>0?17:0)+Math.round(spot*50),along=(door+spot)*flip,o=e*out;riders.add(x+cc*o+nn*along,p.y+1+along*Math.sin(p.pitch),z-nn*o+cc*along,face+e*Math.PI/2+((Math.abs(seed)%7)-3)*.16,Math.abs(seed),Math.hypot(x,z)>(low?30:55));}});
       for(const s of sets){if(s.vehicle==='emupanto'?i%4!==2:(s.vehicle==='emufront')!==end)continue;if(far&&/steel|rubber|copper|red/.test(s.material))continue;if(end&&(s.material==='lamp'&&!leads||s.material==='tail'&&leads))continue;
        setVehicle(s.matrix,s.count++*16,x,p.y,z,yaw,i===cars-1?-p.pitch:p.pitch);}
      }}

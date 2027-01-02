@@ -44,7 +44,7 @@ const dressed=(kind:number,seed:number)=>kind===2?{skin:pick(SKIN,seed,1),top:rg
 export function createPeople(scene:Scene,air:Air,parts:Part[],root:TransformNode,interior:TransformNode|undefined,low:boolean){
  const wardrobe=(name:string)=>Object.fromEntries(GROUPS.map(g=>[g,look(scene,air,`${name} ${g}`,g==='top'||g==='bottom'?'cloth':'solid',{color:'#ffffff',spec:.03})])) as Mats;
  const mats=wardrobe('people'),riders=wardrobe('riders'),make=(n:string,cap:number)=>figure(scene,parts,n,mats,cap,root);
- const near=FIGURES.map(n=>make(n,low?80:170)),far=make('personfar',900),body=make('walkbody',170),leg=make('walkleg',340),arm=make('walkarm',340),all=[...near,far,body,leg,arm],doors=[0,1].map(k=>figure(scene,parts,FIGURES[k],mats,48));
+ const near=FIGURES.map(n=>make(n,low?80:170)),far=make('personfar',900),body=make('walkbody',170),leg=make('walkleg',340),arm=make('walkarm',340),all=[...near,far,body,leg,arm],doors=[0,1,3,2].map(k=>figure(scene,parts,FIGURES[k],mats,low?40:130)),beyond=figure(scene,parts,'personfar',mats,low?300:1300);
  const board=(list:typeof TAKEN)=>{if(!interior)return [];return Array.from({length:RIDERS},(_,k)=>{const own=list.filter(t=>t[2]===k),f=figure(scene,parts,`rider${k}`,riders,own.length,interior);for(const [row,x,,seed] of own)f.add(x,1.02,2.42+row*.98-.07,((seed%7)-3)*.02,.97+(seed%5)*.012,dressed(k,seed));f.done();return f;});};
  board(TAKEN);let behind:ReturnType<typeof board>|undefined;
  let name='',split=1e9,level=0,origin=poseAtMeters(0),crowd:ReturnType<typeof crowdAt>={people:[],walkers:[],crossers:[]},close:typeof spots=[],spots:{p:Person;x:number;y:number;z:number;a:number}[]=[];
@@ -72,6 +72,6 @@ export function createPeople(scene:Scene,air:Air,parts:Part[],root:TransformNode
    for(const f of [body,leg,arm])f.done();
   },
   /** People standing in the open doorways of passing local trains. */
-  doorways:{clear(){for(const f of doors)f.clear();},add(x:number,y:number,z:number,yaw:number,seed:number){doors[seed%2].add(x,y,z,yaw,.96+(seed%5)*.015,wear(seed%2,seed*137));},done(){for(const f of doors)f.done();}}};
+  doorways:{clear(){for(const f of doors)f.clear();beyond.clear();},add(x:number,y:number,z:number,yaw:number,seed:number,far:boolean){const k=[0,1,0,2,0,1,3][seed%7];(far?beyond:doors[k]).add(x,y,z,yaw,.95+(seed%5)*.016,wear(k===3?2:k===2?3:k,seed*137));},done(){for(const f of doors)f.done();beyond.done();}}};
 }
 export type Doorways=ReturnType<typeof createPeople>['doorways'];

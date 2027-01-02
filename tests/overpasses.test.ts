@@ -3,15 +3,14 @@ import assert from 'node:assert/strict';
 import {flyovers,footovers,roadHeight,underOverpass,footoverStairs,ROAD} from '../src/engine/world/overpasses';
 import {flockAt,birdAt,FLOCKS} from '../src/engine/world/birds';
 import {crossAt,crossersOn} from '../src/engine/world/crowd';
-import {crossingAt} from '../src/engine/world/trackside';
 import {stationMeters} from '../src/engine/world/land';
 import {outside,lastTrack} from '../src/engine/world/corridor';
 import {tunnelAt,bridgeAt} from '../src/engine/railway/structures';
 import {totalGeometryM} from '../src/engine/railway/geography';
-test('flyovers and footbridges stand clear of masts, stations, tunnels, bridges and crossings',()=>{
+test('flyovers and footbridges stand clear of masts, stations, tunnels, and bridges',()=>{
  assert.ok(flyovers.length>10&&footovers.length>20);assert.ok(ROAD-.5-.82>7.4,'the girders clear the overhead wire');
  const all=[...flyovers,...footovers].sort((a,b)=>a-b);for(let i=1;i<all.length;i++)assert.ok(all[i]-all[i-1]>=150);
- for(const m of all){assert.equal(Math.min(m%60,60-m%60),30);assert.ok(!tunnelAt(m,20)&&!bridgeAt(m,20)&&!crossingAt(m,60));assert.ok(stationMeters.every(s=>Math.abs(s.m-m)>300));assert.ok(underOverpass(m,5));}
+ for(const m of all){assert.equal(Math.min(m%60,60-m%60),30);assert.ok(!tunnelAt(m,20)&&!bridgeAt(m,20));assert.ok(stationMeters.every(s=>Math.abs(s.m-m)>300));assert.ok(underOverpass(m,5));}
  for(const m of footovers){const [a,b]=footoverStairs(m);assert.ok(a<-10&&b>lastTrack(m)+10);assert.ok(outside(b,m)>10);}
 });
 test('a flyover comes down to the ground smoothly',()=>{
