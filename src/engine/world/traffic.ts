@@ -1,14 +1,15 @@
 import {Color3,Mesh,type Material,type Scene,type StandardMaterial,type Texture} from '@babylonjs/core';
 import type {Beacon} from './fog';
 import {poseAtMeters,metersAtKm,relativePose} from '../railway/geography';
+import {line} from '../railway/active';
 import {meshOf,type Part} from '../train/model';
 import {look,type Air} from './look';
 import {SECOND_TRACK,pairOffset} from './corridor';
 import {smooth} from './noise';
 import type {Doorways} from './people';
 // Suburban trains on the extra tracks. They are scenery: a repeating pattern driven by the clock,
-// not a timetable and not real positions. Each train shuttles between Kalyan and Mumbai CSMT.
-const STOPS=[138,183,192].map(metersAtKm),SPEED=15,PULL=.55,HALT=32,TURN=48,GAP=150,PITCH=21.3;
+// not a timetable and not real positions. Each train shuttles between the two ends of the suburban line.
+const STOPS=line.locals.map(km=>km<0?km*1000:metersAtKm(km)),SPEED=15,PULL=.55,HALT=32,TURN=48,GAP=150,PITCH=21.3;
 /** Doorway positions along a middle car and a driving car. */
 const DOORS=[[-6.5,0,6.5],[-6.5,-.4,5.6]];
 type Leg={start:number;from:number;to:number;time:number};
@@ -16,12 +17,12 @@ type Leg={start:number;from:number;to:number;time:number};
 function covered(length:number,t:number){const ramp=SPEED/PULL,d=SPEED*ramp/2,total=2*ramp+(length-2*d)/SPEED;if(t<=0)return 0;if(t>=total)return length;if(t<ramp)return PULL*t*t/2;if(t>total-ramp)return length-PULL*(total-t)**2/2;return d+SPEED*(t-ramp);}
 const runTime=(length:number)=>length/SPEED+SPEED/PULL;
 const legs:Leg[]=[];let clock=0;
-for(const [a,b,rest] of [[0,1,HALT],[1,2,TURN],[2,1,HALT],[1,0,TURN]] as const){const from=STOPS[a],to=STOPS[b],time=runTime(Math.abs(to-from));legs.push({start:clock,from,to,time});clock+=time+rest;}
+if(STOPS.length)for(const [a,b,rest] of [[0,1,HALT],[1,2,TURN],[2,1,HALT],[1,0,TURN]] as const){const from=STOPS[a],to=STOPS[b],time=runTime(Math.abs(to-from));legs.push({start:clock,from,to,time});clock+=time+rest;}
 const CYCLE=clock;
 /** Trains in the pattern: a multiple of three, because every third one takes the same pair of tracks. */
 export const TRAINS=Math.round(CYCLE/GAP/3)*3;
 export type Local={id:number;m:number;up:boolean;speed:number;side:(m:number)=>number};
-/** Where train `id` is at a clock time in seconds. `up` means towards Mumbai. */
+/** Where train `id` is at a clock time in seconds. `up` means the way this train is going. */
 export function localAt(id:number,time:number):Local{
  const t=(((time+id*CYCLE/TRAINS)%CYCLE)+CYCLE)%CYCLE;let k=legs.length-1;while(k>0&&legs[k].start>t)k--;
  const leg=legs[k],up=leg.to>leg.from,length=Math.abs(leg.to-leg.from),go=(s:number)=>covered(length,s),d=go(t-leg.start),m=leg.from+(up?d:-d),speed=(go(t-leg.start+.25)-go(t-leg.start-.25))*2,pair=id%3;
@@ -42,7 +43,7 @@ export function createTraffic(scene:Scene,air:Air,parts:Part[],letters:Texture|u
   light(dusk:number){pane.emissiveColor=new Color3(1,.86,.62).scale(dusk*.7);lamp.emissiveColor=new Color3(1,.95,.82).scale(.4+2*dusk);tail.emissiveColor=new Color3(1.5,.05,.03).scale(.25+.75*dusk);},
   update(meters:number,time:number,main:Local[]=[]){
    this.near=0;this.running=[];riders?.clear();for(const s of sets)s.count=0;
-   const suburban=meters>STOPS[0]-reach-1500;
+   const suburban=STOPS.length>0&&meters>STOPS[0]-reach-1500&&meters<STOPS[2]+reach+1500;
    if(suburban||main.length){
     const o=poseAtMeters(meters),half=(cars-1)/2;
     for(let k=0;k<main.length+(suburban?TRAINS:0)&&this.running.length<6;k++){const t=k<main.length?main[k]:localAt(k-main.length,time),id=t.id;if(Math.abs(t.m-meters)>reach)continue;this.running.push(t);

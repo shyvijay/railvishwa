@@ -2,8 +2,9 @@ import {kit,type RGB} from './kit';
 import {terminus,forecourt,taxi,buffer,FRONT} from './csmt';
 import {DynamicTexture,Mesh,MeshBuilder,VertexData,type BaseTexture,type Material,type Scene,type TransformNode} from '@babylonjs/core';
 import {stops,clockText} from '../status/timetable';
+import {train} from '../railway/active';
 import {fill,type Spot} from './plants';
-import {CSMT,LINE_END,bays,decks,footbridges,furnish,isStall,BRIDGE_DECK,FLOOR,ROOF_HALF,type Kind} from './stationplan';
+import {CSMT,LINE_END,LINE_START,bays,decks,footbridges,furnish,isStall,BRIDGE_DECK,FLOOR,ROOF_HALF,type Kind} from './stationplan';
 import {STATION_HALF,SECOND_TRACK,extraPairs,pairOffset} from './corridor';
 // What makes a platform a station: stalls, benches, clocks, train boards, footbridges and the
 // station building. Generated scenery; only the train, its times and the clock are real data.
@@ -65,7 +66,7 @@ const SIGNS:Record<string,[string,string,string,string]>={tea:['चहा · ब
 /** Bays with a clock, and those with a train board. No fan hangs in front of either. */
 const HUNG=[3,10],BOARDS=[1,7,12];
 /** What the train board shows: this train's timetabled time here, or nothing where it does not stop. */
-export function boardText(name:string){const s=stops.find(s=>s.name===name);if(!s)return;return {train:'12124 DECCAN QUEEN',to:s.depart===null?'FROM PUNE JN':'TO MUMBAI CSMT',time:s.depart===null?`ARR ${clockText(s.arrive!)}`:`DEP ${clockText(s.depart)}`};}
+export function boardText(name:string){const s=stops.find(s=>s.name===name);if(!s)return;return {train:`${train.number} ${train.name}`.toUpperCase(),to:s.depart===null?`FROM ${train.from==='Pune'?'Pune Jn':train.from}`.toUpperCase():`TO ${train.to}`.toUpperCase(),time:s.depart===null?`ARR ${clockText(s.arrive!)}`:`DEP ${clockText(s.depart)}`};}
 export type FurnitureMats={paint:Material;/** The CSMT building, floodlit after dark. */flood:Material;tiles:Material;print:(t:BaseTexture)=>Material;screen:(t:BaseTexture)=>Material};
 export function createFurniture(scene:Scene,root:TransformNode,mats:FurnitureMats,roofTop:Mesh){
  const cache=new Map<string,Mesh>(),source=(name:string,build:()=>ReturnType<typeof kit>)=>{let m=cache.get(name);if(!m){m=build().mesh(`station ${name}`,scene);m.material=name==='terminus'?mats.flood:mats.paint;m.setEnabled(false);cache.set(name,m);}return m;};
@@ -93,13 +94,13 @@ export function createFurniture(scene:Scene,root:TransformNode,mats:FurnitureMat
    add('clock',frame(1.1,.55,.45),clocks);add('train board',frame(3.1,.80,.35),trains);
    for(const z of zones){const s=all.map(d=>d.back);add(`footbridge ${name} ${z.m.toFixed(0)}`,()=>footbridge(s[0]-1.3,s.at(-1)!+1.3,s,z.down),[at(z.m,0,0)]);}
    // The station building stands behind the left platform; its middle has a second storey.
-   const wing=/Kalyan|Dadar|CSMT|Pune/.test(name)?2:0,hall=(grand?[]:[-2,-1,0,1,2]).map(i=>({i,up:Math.abs(i)<=wing?1:0})),front=all[0].from-.35;
+   const wing=/Kalyan|Dadar|CSMT|Pune|Thane|Nashik|Solapur|Nagpur|Belagavi|Hubballi|Kolhapur|Sambhajinagar|Jalna|Nanded|Ballarshah|Parbhani|Miraj|Manmad|Bhusaval|Akola|Latur/.test(name)?2:0,hall=(grand?[]:[-2,-1,0,1,2]).map(i=>({i,up:Math.abs(i)<=wing?1:0})),front=all[0].from-.35;
    add('house',()=>house(false),hall.map(h=>at(m0+h.i*15,front,FLOOR,-Math.PI/2)));add('house upper',()=>house(true),hall.filter(h=>h.up).map(h=>at(m0+h.i*15,front,FLOOR+3.8,-Math.PI/2)));
    if(hall.length){const cap=roofTop.clone('station roof tiles',root);cap.makeGeometryUnique();cap.isPickable=false;cap.receiveShadows=true;fill(cap,hall.map(h=>at(m0+h.i*15,front-3.6,FLOOR+3.75+h.up*3.8,-Math.PI/2)));meshes.push(cap);}
    if(grand){const y=.98,mid=at(CSMT.m,CSMT.side,y,-Math.PI/2),spot=(x:number,z:number,turn:number)=>at(CSMT.m+x,CSMT.side-z,y-.05,turn);
     add('terminus',terminus,[mid]);add('terminus trees and street',forecourt,[mid]);add('taxi',taxi,[-88,-64,-41,-33,-12,18,26,51,83,104].map(x=>spot(x,-36,0)).concat([-52,-20,-3,37,62,90,128].map(x=>spot(x,-46,Math.PI)),[-9,-4.5,4.5,9,13.5].map(x=>spot(x,-28.2,Math.PI/2+.1))));
-    const pairs=extraPairs(m0,m0+1).map(k=>pairOffset(k,m0));add('buffer',buffer,[0,...pairs].flatMap(p=>[at(LINE_END-1.2,p,.2),at(LINE_END-1.2,p+SECOND_TRACK,.2)]));
-    const from=all[0].from,to=all.at(-1)!.to;add('concourse',()=>kit().box((from+to)/2,.38,0,to-from,1.2,22,[.62,.60,.56]).box((from+to)/2,.985,-10.75,to-from,.02,.35,yellow),[at(LINE_END+11.2,0,0)]);
+    const start=LINE_START>-1e6,stop=start?LINE_START+1.2:LINE_END-1.2,back=start?Math.PI:0,pairs=extraPairs(m0,m0+1).map(k=>pairOffset(k,m0));add('buffer',buffer,[0,...pairs].flatMap(p=>[at(stop,p,.2,back),at(stop,p+SECOND_TRACK,.2,back)]));
+    const from=all[0].from,to=all.at(-1)!.to;const flip=start?-1:1;add('concourse',()=>kit().box(flip*(from+to)/2,.38,0,to-from,1.2,22,[.62,.60,.56]).box(flip*(from+to)/2,.985,-10.75,to-from,.02,.35,yellow),[at(start?LINE_START-11.2:LINE_END+11.2,0,0,back)]);
     if(canvas){if(!dial){dial=new DynamicTexture('terminus clock',{width:256,height:256},scene,true);dial.anisotropicFilteringLevel=8;dialFace=mats.print(dial);hands(dial,time);}const f=MeshBuilder.CreateDisc('terminus clock',{radius:FRONT.clockR,tessellation:28},scene);f.position.set(0,FRONT.clockY,FRONT.clockZ);f.bakeCurrentTransformIntoVertices();f.parent=root;f.material=dialFace!;f.isPickable=false;fill(f,[mid]);flat.push(f);}}
    if(canvas){
     const quads=(mesh:string,mat:Material,list:{s:Spot;x:number;y:number;z:number;w:number;h:number;v0:number;v1:number}[])=>{const pos:number[]=[],uv:number[]=[],idx:number[]=[],nor:number[]=[];for(const {s,x,y,z,w,h,v0,v1} of list){const c=Math.cos(s.a),n=Math.sin(s.a),q=pos.length/3;for(const [u,v] of [[0,0],[0,1],[1,1],[1,0]]){const px=x+(u-.5)*w;pos.push(s.x+c*px+n*z,s.y+y+(v-.5)*h,s.z-n*px+c*z);uv.push(u,v0+(v1-v0)*v);nor.push(-n,0,-c);}idx.push(q,q+2,q+1,q,q+3,q+2);}

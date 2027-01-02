@@ -73,7 +73,7 @@ export function createPlants(scene:Scene,root:TransformNode,land:Land,mats:{leaf
   for(let k=0;k<most*2;k++){
    const x=i*SIZE+r()*SIZE,z=j*SIZE+r()*SIZE,q=r(),kind=r(),size=r(),a=r()*6.283,tint=r(),p=land.nearest(x,z),e=outside(p.side,p.m);if(p.d<200&&e<(q<.4?14.6:21.6)&&!tunnelAt(p.m,-45)||land.wet(p)||p.d<75&&bridgeAt(p.m,6)||p.d<78&&crossingAt(p.m,9)||onTerminus(p.m,p.side,6))continue; // bridges stay in clear view
   
-   const h=land.height(x,z),town=land.town(x,z,p),want=mix(land.forest(x,z,h)*.72+.05,.19,town);if(q>want||town>.3&&street(x,z)<(q<.1?7.5:9))continue;
+   const h=land.height(x,z),town=land.town(x,z,p),want=mix(land.forest(x,z,h)*.72+.05,p.d<200&&e<34?.40:.19,town);if(q>want||town>.3&&street(x,z)<(q<.1?7.5:9))continue;
    const slope=Math.abs(land.height(x+3,z)-h)+Math.abs(land.height(x,z+3)-h);if(slope>4.2)continue;
    const coast=h<130?.24+.2*town:town>.2&&h<400?.12:.03,t=kind<coast?3:kind<coast+(1-coast)*.42?0:kind<coast+(1-coast)*.72?1:2,s=(.62+size*.62)*(p.side>14&&p.side<31?.55:1); // low growth where the overhead camera flies
    lists[t].push({x:x-cx,y:h-.15,z:z-cz,s,a,tall:s*(.88+.25*tint),r:.66+.40*tint,g:.84+.22*size,b:.72+.3*(1-tint)});

@@ -1,6 +1,7 @@
+import {createCity} from './city';
 import {type StandardMaterial,Color3,TransformNode,type BaseTexture,type Scene} from '@babylonjs/core';
 import {poseAtMeters,metersAtKm,relativePose} from '../railway/geography';
-import {createLand} from './land';
+import {createLand,type Heights} from './land';
 import {createTerrain} from './terrain';
 import {createPlants} from './plants';
 import {createTrack} from './track';
@@ -13,7 +14,9 @@ import {noiseTexture,sheetTexture,sleeperTexture,leafTexture,frondTexture,grassT
 /** Everything outside the train. The train stays at the origin and the world moves past it. */
 /** The rail head sits this far above the track datum; the train is modelled from there. */
 const RAIL=.32;
-export function createWorld(scene:Scene,low:boolean,heights?:Float32Array){
+/** Surfaces are drawn from positions within this distance, because 32-bit shaders lose fine detail far from zero. A whole number of street blocks. */
+const WRAP=192000;
+export function createWorld(scene:Scene,low:boolean,heights?:Heights){
  const land=createLand(heights),root=new TransformNode('world',scene),air=createAir(scene,noiseTexture(scene)),stones=stoneTexture(scene);
  const lamp=look(scene,air,'station lamps','solid',{color:'#e8e4d6'}),concrete=look(scene,air,'concrete','solid',{color:'#a8a39a'}),paving=look(scene,air,'platform paving','solid',{color:'#a59c8c'}),pole=look(scene,air,'galvanised steel','gloss',{color:'#8b918f',spec:.1});
  const terrain=createTerrain(scene,root,land,look(scene,air,'ground','ground'),low);
@@ -22,17 +25,18 @@ export function createWorld(scene:Scene,low:boolean,heights?:Float32Array){
  const masonry=masonryTexture(scene),tunnelLamp=look(scene,air,'tunnel lamp','solid',{color:'#ffffff'});tunnelLamp.emissiveColor=new Color3(1.0,.62,.28);
  const works=createWorks(scene,root,{lining:look(scene,air,'tunnel lining','solid',{map:masonry}),stone:look(scene,air,'masonry','solid',{map:masonry}),trim:look(scene,air,'dressed stone','solid',{color:'#9c9282'}),steel:look(scene,air,'bridge steel','paint',{color:'#5d6a6c',spec:.12}),water:look(scene,air,'creek','pane',{color:'#33433c',spec:.5}),lamp:tunnelLamp},low);
  const lens=(name:string)=>look(scene,air,`signal ${name}`,'solid',{color:'#101010'}),trackside=createTrackside(scene,root,land,{solid:look(scene,air,'trackside paint','solid',{color:'#ffffff'}),road:look(scene,air,'crossing road','solid',{color:'#55534f'}),wire:look(scene,air,'power line','solid',{color:'#33383a',doubleSided:true}),lens:{green:lens('green'),yellow:lens('yellow'),red:lens('red')},print:t=>look(scene,air,'trackside print','solid',{map:t,alphaTest:true})},low);
+ const city=createCity(scene,root,land,{solid:look(scene,air,'city paint','solid',{color:'#ffffff'}),home:look(scene,air,'city homes','home',{color:'#ffffff'}),light:look(scene,air,'city lights','solid',{color:'#3b3d3c'})},low);
  let yellow:ReturnType<typeof look>|undefined;
  const signs:StandardMaterial[]=[],flood=look(scene,air,'terminus stone','solid',{color:'#ffffff'}),paint=look(scene,air,'station paint','solid',{color:'#ffffff'}),places=createPlaces(scene,root,land,{facade:look(scene,air,'facade','facade',{map:facadeTexture(scene)}),tiles:look(scene,air,'clay tiles','solid',{map:tileTexture(scene),doubleSided:true}),sheet:look(scene,air,'roof sheet','solid',{map:sheetTexture(scene),doubleSided:true}),concrete,pole,paving,lamp,sign:(t:BaseTexture)=>t?look(scene,air,'station sign','solid',{map:t}):yellow??=look(scene,air,'platform edge','solid',{color:'#e0b92c'}),furniture:{paint,flood,tiles:look(scene,air,'station tiles','solid',{map:tileTexture(scene),doubleSided:true}),print:t=>{const m=look(scene,air,'station lettering','solid',{map:t});signs.push(m);return m;},screen:t=>{const m=look(scene,air,'station screen','solid',{map:t});m.emissiveColor=new Color3(1.3,1.3,1.3);return m;}}},low);
  // Positions are kept relative to a nearby anchor: 32-bit floats lose centimetres at 60 km.
  let ax=0,ay=0,az=0,set=false;const placed=new Map<TransformNode,[number,number,number]>();
  const place=(m:TransformNode,x:number,z:number,y=0)=>{if(!placed.has(m))m.onDisposeObservable.addOnce(()=>placed.delete(m));placed.set(m,[x,y,z]);m.position.set(x-ax,y-ay,z-az);};
- return {root,place,works,trackside,air,land,terrain,plants,places,track,lamp,paving,paint,flood,signs,update(km:number,budgetMs=5){
+ return {root,place,works,trackside,city,air,land,terrain,plants,places,track,lamp,paving,paint,flood,signs,update(km:number,budgetMs=5){
   const meters=metersAtKm(km),o=poseAtMeters(meters);
   if(!set||Math.hypot(o.x-ax,o.z-az)>3000){set=true;ax=Math.round(o.x);ay=Math.round(o.y);az=Math.round(o.z);for(const [m,[x,y,z]] of placed)m.position.set(x-ax,y-ay,z-az);}
-  const left=terrain.update(o.x,o.z,budgetMs,place)+(track.update(meters,place),works.update(meters,place),trackside.update(meters,meters+30,place),places.update(o.x,o.z,meters,place))+plants.update(o.x,o.z,budgetMs,place);
+  const left=terrain.update(o.x,o.z,budgetMs,place)+(track.update(meters,place),works.update(meters,place),trackside.update(meters,meters+30,place),city.update(o.x,o.z,o.y,meters,place),places.update(o.x,o.z,meters,place))+plants.update(o.x,o.z,budgetMs,place);
   const c=Math.cos(o.heading),s=Math.sin(o.heading),dx=ax-o.x,dz=az-o.z;root.position.set(dx*c-dz*s,ay-o.y-RAIL,dx*s+dz*c);root.rotation.y=-o.heading;
-  air.x=o.x;air.y=o.y;air.z=o.z;air.cos=c;air.sin=s;
+  air.x=o.x-WRAP*Math.round(o.x/WRAP);air.y=o.y;air.z=o.z-WRAP*Math.round(o.z/WRAP);air.cos=c;air.sin=s;
  // Where daylight ends, for the two nearest tunnels.
   const close=tunnels.filter(t=>t.from<meters+4000&&t.to>meters-2000).sort((a,b)=>Math.max(a.from-meters,meters-a.to)-Math.max(b.from-meters,meters-b.to));
   for(let k=0;k<2;k++){const t=close[k],planes=[air.bores[k*2],air.bores[k*2+1]];if(!t){planes.forEach(b=>{b[0]=0;b[1]=1e5;b[2]=0;b[3]=1;});continue;}

@@ -1,16 +1,17 @@
 import {Constants,Effect,Mesh,ShaderMaterial,VertexBuffer,VertexData,type Scene,type TransformNode} from '@babylonjs/core';
 import {metersAtKm} from '../railway/geography';
-import {stationMeters} from './land';
+import {stationGap} from './stations';
+import {line,chosen} from '../railway/active';
 import {smooth,mix} from './noise';
 // Fog that can be switched on, the engine's headlight beam and the glow around lamps.
 // It is a visual effect, never a report of the real weather.
 /** Height over which the layer thins to a third, in metres. */
 export const LAYER=42;
-const GHATS=[58,66,98,108].map(metersAtKm),CITY=metersAtKm(132);
+const GHATS=(chosen?line.ghats.map(([a,b])=>[a-3,a+3,b-1,b+5]):[[58,66,98,108]]).map(g=>g.map(metersAtKm)),CITY=metersAtKm(132);
 /** How far into the city, whose lamps tint the fog after dark. */
-export const cityAt=(m:number)=>smooth(CITY,CITY+4000,m);
+export const cityAt=(m:number)=>chosen?line.city.reduce((v,[a,b])=>Math.max(v,smooth(a*1000-2000,a*1000+2000,m)*(1-smooth(b*1000-2000,b*1000+2000,m))),0):smooth(CITY,CITY+4000,m);
 /** Thickness beside the track per metre: thickest in the ghats, thinner in town so that stations can be seen. */
-export function fogAt(m:number){const ghats=smooth(GHATS[0],GHATS[1],m)*(1-smooth(GHATS[2],GHATS[3],m)),city=cityAt(m);let near=1e9;for(const s of stationMeters)near=Math.min(near,Math.abs(s.m-m));
+export function fogAt(m:number){const ghats=GHATS.reduce((v,g)=>Math.max(v,smooth(g[0],g[1],m)*(1-smooth(g[2],g[3],m))),0),city=cityAt(m);const near=stationGap(m);
  return mix(mix(mix(.0044,.0066,ghats),.0050,city),mix(.0036,.0050,city),1-smooth(150,700,near));}
 /** Share of light that gets through from one point to another, `y` above the train's track. The shaders use the same sum. */
 export function clearness(density:number,eyeY:number,y:number,distance:number){const h=(v:number)=>Math.min(1.6,Math.exp(-(v-6)/LAYER));return Math.exp(-density*distance*(h(eyeY)+4*h((eyeY+y)/2)+h(y))/6);}
@@ -44,8 +45,8 @@ void main(){vUv=uv;vC=color.rgb;vec4 c=view*vec4(position,1.);float l=length(c.x
 Effect.ShadersStore.railGlowFragmentShader=`precision highp float;varying vec2 vUv;varying vec3 vC;void main(){float d=dot(vUv,vUv);if(d>1.)discard;float g=(.10*exp(-d*4.5)+.9/(1.+260.*d))*(1.-d)*(1.-d);gl_FragColor=vec4(vC*g,1.);}`;
 type Lamp={x:number;y:number;z:number;/** Way it faces. A station lamp has none: it shines down. */fx:number;fz:number;kind:number};
 /** Colour, strength and radius of the glow, by kind. */
-const KINDS:{c:[number,number,number];power:number;size:number}[]=[{c:[1,.90,.68],power:2.6,size:3.0},{c:[1,.86,.60],power:.75,size:2.2},{c:[.12,1,.48],power:1.5,size:1.5},{c:[1,.62,.08],power:1.5,size:1.5},{c:[1,.07,.04],power:1.5,size:1.5},{c:[1,.93,.78],power:.8,size:3.4}];
-export const HEADLIGHT=0,STATION=1,GREEN=2,YELLOW=3,RED=4,CLOCK=5;
+const KINDS:{c:[number,number,number];power:number;size:number}[]=[{c:[1,.90,.68],power:2.6,size:3.0},{c:[1,.86,.60],power:.75,size:2.2},{c:[.12,1,.48],power:1.5,size:1.5},{c:[1,.62,.08],power:1.5,size:1.5},{c:[1,.07,.04],power:1.5,size:1.5},{c:[1,.93,.78],power:.8,size:3.4},{c:[1,.72,.38],power:.62,size:2.1}];
+export const HEADLIGHT=0,STATION=1,GREEN=2,YELLOW=3,RED=4,CLOCK=5,STREET=6;
 /** The middle of a small mesh, for every instance of it, with the way its front points. `front` is +1 or -1 along local z, or 0. */
 export function lampsOf(mesh:Mesh,kind:number,front:number):Lamp[]{
  const p=mesh.getVerticesData(VertexBuffer.PositionKind),store=(mesh as unknown as {_thinInstanceDataStorage?:{matrixData:Float32Array|null}})._thinInstanceDataStorage?.matrixData;if(!p||!store||!mesh.isEnabled())return [];
@@ -56,7 +57,7 @@ function place(m:Float32Array,i:number,x:number,y:number,z:number,kind:number,fr
 /** Headlights of other trains, already in the viewer's own space. */
 export type Beacon={matrix:Float32Array;count:number;at:[number,number,number][]};
 export function createGlow(scene:Scene,root:TransformNode){
- const CAP=260,mesh=new Mesh('lamp glow',scene),pos=new Float32Array(CAP*12),col=new Float32Array(CAP*16),uv=new Float32Array(CAP*8),idx:number[]=[];
+ const CAP=420,mesh=new Mesh('lamp glow',scene),pos=new Float32Array(CAP*12),col=new Float32Array(CAP*16),uv=new Float32Array(CAP*8),idx:number[]=[];
  for(let i=0;i<CAP;i++){[-1,-1,-1,1,1,1,1,-1].forEach((v,j)=>uv[i*8+j]=v);idx.push(i*4,i*4+1,i*4+2,i*4,i*4+2,i*4+3);}
  const d=new VertexData();d.positions=pos;d.uvs=uv;d.colors=col;d.indices=idx;d.applyToMesh(mesh,true);mesh.isPickable=false;mesh.alwaysSelectAsActiveMesh=true;mesh.hasVertexAlpha=true;
  const m=new ShaderMaterial('lamp glow',scene,'railGlow',{attributes:['position','uv','color'],uniforms:['view','projection'],needAlphaBlending:true});m.alphaMode=Constants.ALPHA_ADD;m.backFaceCulling=false;m.disableDepthWrite=true;mesh.material=m;
@@ -65,9 +66,10 @@ export function createGlow(scene:Scene,root:TransformNode){
   /** `density` is the fog, `dusk` how dark it is, `lens` the signal and station lamps under the world root. */
   update(eye:{x:number;y:number;z:number},density:number,dusk:number,lens:()=>[Mesh,number,number][],beacons:Beacon[],own?:Lamp[]){
    if(density<=0&&dusk<.05){mesh.setEnabled(false);this.count=0;return;}
-   if(--wait<0){wait=20;fixed=lens().flatMap(([mesh,kind,front])=>lampsOf(mesh,kind,front));}
-   const c=Math.cos(root.rotation.y),s=Math.sin(root.rotation.y),haze=Math.min(1,density/.003),strength=mix(.16,1,haze)*mix(.42,1,dusk);let n=0;
-   const put=(l:Lamp)=>{const dx=eye.x-l.x,dy=eye.y-l.y,dz=eye.z-l.z,r=Math.hypot(dx,dy,dz);if(n>=CAP||r>1500||r<1.5)return;const k=KINDS[l.kind],face=l.kind===STATION?1-smooth(.02,.16,dy/r):smooth(-.05,.55,(dx*l.fx+dz*l.fz)/r); // station lamps hang under roofs, so not from above
+   const c=Math.cos(root.rotation.y),s=Math.sin(root.rotation.y);
+   if(--wait<0){wait=20;fixed=lens().flatMap(([mesh,kind,front])=>lampsOf(mesh,kind,front)).filter(l=>l.kind!==STREET||Math.hypot(l.x*c+l.z*s+root.position.x-eye.x,-l.x*s+l.z*c+root.position.z-eye.z)<520);}
+   const haze=Math.min(1,density/.003),strength=mix(.16,1,haze)*mix(.42,1,dusk);let n=0;
+   const put=(l:Lamp)=>{const dx=eye.x-l.x,dy=eye.y-l.y,dz=eye.z-l.z,r=Math.hypot(dx,dy,dz);if(n>=CAP||r>1500||r<1.5)return;const k=KINDS[l.kind],face=l.kind===STATION?1-smooth(.02,.16,dy/r):l.kind===STREET?1:smooth(-.05,.55,(dx*l.fx+dz*l.fz)/r); // station lamps hang under roofs, so not from above
     // Scattered light carries further than the lamp's own outline does.
     const through=Math.exp(-density*r*.62),a=k.power*strength*face*through*mix(.45,1,smooth(15,90,r));if(a<.004)return;const size=k.size*mix(.45,1,haze)*(1+r*.0085);
     for(let j=0;j<4;j++){pos.set([l.x,l.y,l.z],(n*4+j)*3);col.set([k.c[0]*a,k.c[1]*a,k.c[2]*a,size],(n*4+j)*4);}n++;};

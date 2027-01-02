@@ -9,13 +9,15 @@ import {watched,stand,standAt,type Stand} from './world/sideshot';
 import {createPassing} from './world/passing';
 import {enclosed,tunnelAt,bridgeAt,type Span} from './railway/structures';
 import {createWorld,lampColour} from './world/world';
-import {loadHeights,stationMeters} from './world/land';
+import {loadHeights} from './world/land';
+import {stationGap} from './world/stations';
+import {line,train as service} from './railway/active';
 import {lastTrack} from './world/corridor';
 import {metersAtKm} from './railway/geography';
 import {dress,uploadSky,SKY_GLSL} from './world/look';
 import {skySteps,computeSky,type Sky} from './world/sky';
 import {smooth,mix} from './world/noise';
-import {FOG_GLSL,LAMP_Y,HEADLIGHT,STATION,GREEN,YELLOW,RED,CLOCK,fogAt,cityAt,soften,createGlow} from './world/fog';
+import {FOG_GLSL,LAMP_Y,HEADLIGHT,STATION,GREEN,YELLOW,RED,CLOCK,STREET,fogAt,cityAt,soften,createGlow} from './world/fog';
 import type {Sun} from './status/daylight';
 /** Where the camera stands for the arrival at CSMT, and what it looks at, in metres from the building's middle. */
 const ARRIVE={along:80,side:158,high:40,aim:14,aside:36,up:16};
@@ -86,14 +88,14 @@ export async function createSimulation(canvas:HTMLCanvasElement,quality:Quality)
  setView('passenger');
  const glow=createGlow(scene,world.root);let foggy=false,fogBase=[0,0,0,0],lastSky:[Sky,number]|undefined;
  let evening=0,dark=-1; // dusk outside, and the light in the train, which also comes on in tunnels
- let shown=1e9,work:Generator<void,Sky>|null=null,target=0,gain=1,up=[0,0,0],direct=[0,0,0],first=true;
+ let shown=1e9,work:Generator<void,Sky>|null=null,target=0,gain=1,up=[0,0,0],direct=[0,0,0],first=true,placed=0,catching=false;
  function apply(sky:Sky,elevation:number){lastSky=[sky,elevation];
   gain=adapt(sky,elevation);const night=1-smooth(-13,-5,elevation),floor=[.010,.0145,.026].map(v=>v*night),k=gain*Math.PI*1.35,blue=1-smooth(-5,-.5,elevation),tint=[mix(1,.50,blue),mix(1,.80,blue),mix(1,1.30,blue),1],scaled={...sky,data:sky.data.map((v,i)=>i%4===3?1:v*k*tint[i%4])};uploadSky(air,scaled,floor);
   up=sky.up.map((v,c)=>(v*2.1+(sky.up[0]+sky.up[1]+sky.up[2])*.28)*tint[c]*gain+floor[c]*3.2);direct=sky.sun.map(v=>v*gain);let down=sky.down.map((v,c)=>v*1.7*tint[c]*gain+floor[c]*1.5);
   if(foggy){const s=soften(up,direct,down,elevation);up=s.up;direct=s.direct;down=s.down;fogBase=[...s.colour,s.toward];}
   ambient.diffuse=new Color3(up[0],up[1],up[2]);ambient.groundColor=new Color3(down[0],down[1],down[2]);sun.diffuse=new Color3(direct[0],direct[1],direct[2]);sun.specular=sun.diffuse;
   const dusk=1-smooth(-3,5,elevation);air.sunR=direct[0];air.sunG=direct[1];air.sunB=direct[2];air.lamps=dusk;evening=dusk;dark=-1;air.emit=mix(.35,1.25,night);air.mist=mix(.00005,.00013,1-smooth(4,30,elevation));
-  const lampsOn=foggy?Math.max(dusk,.45):dusk;world.lamp.emissiveColor=lampColour(1.7*lampsOn,1);world.paving.emissiveColor=lampColour(.16*dusk,1);world.paint.emissiveColor=lampColour(.13*dusk,1);world.flood.emissiveColor=lampColour(.42*dusk,1);people?.light(dusk);world.trackside.light(dusk);for(const m of lamps)m.emissiveColor=lampColour(mix(.9,2.6,lampsOn),1);
+  const lampsOn=foggy?Math.max(dusk,.45):dusk;world.lamp.emissiveColor=lampColour(1.7*lampsOn,1);world.paving.emissiveColor=lampColour(.16*dusk,1);world.paint.emissiveColor=lampColour(.13*dusk,1);world.flood.emissiveColor=lampColour(.42*dusk,1);people?.light(dusk);world.trackside.light(dusk);world.city.light(lampsOn);for(const m of lamps)m.emissiveColor=lampColour(mix(.9,2.6,lampsOn),1);
   // The coach's own warm lights take over as daylight fades.
   for(const {m,c} of inside){const g=mix(.11,.17,dusk),w=[1,mix(.98,.80,dusk),mix(.94,.55,dusk)],d=m.diffuseTexture?new Color3(w[0],w[1],w[2]):new Color3(c.r,c.g*w[1],c.b*w[2]);m.emissiveColor=d.scale(g);}
   skyMat.setVector4('uCloud',{x:up[0],y:up[1],z:up[2],w:Math.cos(elevation*Math.PI/180)} as never);skyMat.setFloat('uStars',night);shown=elevation;
@@ -106,7 +108,8 @@ export async function createSimulation(canvas:HTMLCanvasElement,quality:Quality)
   if(first||moved>3){apply(computeSky(light.elevation*Math.PI/180),light.elevation);work=null;}
   else if(!work&&moved>(light.elevation>12?.6:.15)){target=light.elevation;work=skySteps(target*Math.PI/180);}
   for(let i=0;work&&i<4;i++){const r=work.next();if(r.done){apply(r.value,target);work=null;}}
-  world.places.clock(time);for(const m of world.signs)m.emissiveColor=lampColour(.75*evening,1);const w=world.update(km,first?900:low?3:5);first=false;train.setAlignment(w.carriage);passing?.update(metersAtKm(km),time);traffic?.update(metersAtKm(km),time,passing?.locals);
+  if(Math.abs(km-placed)>1.5)catching=true;placed=km; // after a jump the new place is built quickly
+  world.places.clock(time);for(const m of world.signs)m.emissiveColor=lampColour(.75*evening,1);const w=world.update(km,first?900:catching?60:low?3:5);first=false;catching=w.left>0&&catching;train.setAlignment(w.carriage);passing?.update(metersAtKm(km),time);traffic?.update(metersAtKm(km),time,passing?.locals);
   const covered=enclosed(metersAtKm(km)+(view==='passenger'?6:head),25,10),lit=Math.max(evening,covered,foggy?.4:0);if(Math.abs(lit-dark)>.02||lit!==dark&&(lit===0||lit===1)){dark=lit;model?.light(lit);traffic?.light(lit);passing?.light(lit);}air.beam=Math.max(evening*1.6,covered*1.3,foggy?.8:0);
   air.fog=foggy?fogAt(metersAtKm(km)):0;if(foggy){const lamps=evening*cityAt(metersAtKm(km));air.fogColour=[fogBase[0]+.030*lamps,fogBase[1]+.021*lamps,fogBase[2]+.012*lamps,fogBase[3]];}air.inside=view==='aerial'?0:1;{const at=metersAtKm(km)+camera.position.z,t=tunnelAt(at);air.deep=t?Math.max(.01,Math.min(at-t.from,t.to-at)):0;}air.shaft=mix(.35,3.2,Math.min(1,air.fog/.005))*mix(.55,1,evening);
   people?.update(metersAtKm(km),view==='passenger'?6:telephoto&&view==='aerial'?0:head+6,view==='aerial'?camera.position.y-3:0,elapsed,world.place);if(view==='locomotive')model?.desk(speed,next);
@@ -116,27 +119,27 @@ export async function createSimulation(canvas:HTMLCanvasElement,quality:Quality)
    const m=metersAtKm(km);let s=stands.get(bridge);if(!s)stands.set(bridge,s=stand(bridge,world.land));
    const at=standAt(bridge,m+head),p=w.carriage(at-m),x=s.side<0?-s.out:lastTrack(at)+s.out,aim=w.carriage(Math.max(bridge.from-8,Math.min(bridge.to+4,m+head-24))-m);
    camera.fov=.86;camera.position.set(p.x+Math.cos(p.yaw)*x,p.y+s.y,p.z-Math.sin(p.yaw)*x);camera.setTarget(new Vector3(aim.x,aim.y+(bridge.water?1:-1.5),aim.z));
-  }else if(view==='aerial'&&!telephoto&&metersAtKm(km)>CSMT.m-30){ // arriving at CSMT, seen from the street corner with the building in front
+  }else if(view==='aerial'&&!telephoto&&(line.terminus==='start'?metersAtKm(km)<30:metersAtKm(km)>CSMT.m-30)){ // arriving at CSMT, seen from the street corner with the building in front
    const p=w.carriage(CSMT.m+ARRIVE.along-metersAtKm(km)),q=w.carriage(CSMT.m+ARRIVE.aim-metersAtKm(km));camera.fov=.86;camera.position.set(p.x+Math.cos(p.yaw)*ARRIVE.side,p.y+ARRIVE.high,p.z-Math.sin(p.yaw)*ARRIVE.side);camera.setTarget(new Vector3(q.x+Math.cos(q.yaw)*ARRIVE.aside,q.y+ARRIVE.up,q.z-Math.sin(q.yaw)*ARRIVE.aside));
   }else if(view==='aerial'&&!telephoto){camera.fov=.86; // clear of the masts, and higher still over platform roofs
-   const m=metersAtKm(km),k=1-smooth(110,320,Math.min(...stationMeters.map(s=>Math.abs(s.m-m)))),wide=smooth(6,40,lastTrack(m));   camera.position.set(mix(10.5,8.5,k)+wide*9,mix(8.2,13,k)+wide*11,head+21+wide*6);camera.setTarget(new Vector3(wide*9,1.9,head-1.5-wide*8));
+   const m=metersAtKm(km),k=1-smooth(110,320,stationGap(m)),wide=smooth(6,40,lastTrack(m));   camera.position.set(mix(10.5,8.5,k)+wide*9,mix(8.2,13,k)+wide*11,head+21+wide*6);camera.setTarget(new Vector3(wide*9,1.9,head-1.5-wide*8));
    // At a tunnel the camera drops in front of the engine and leads it through.
    const go=enclosed(m+head+24,70,70);if(go>0)lead(w.carriage(head+24),go);
   }
   else if(view==='aerial'&&telephoto){
    const m=metersAtKm(km);if(tunnelAt(m+head)&&tunnelAt(m-60)){camera.fov=.86;lead(w.carriage(head+24),1);}
-   else if(m>CSMT.m-150){camera.fov=.40;camera.position.set(-17,24,134);camera.setTarget(new Vector3(13,9.5,8));} // from ahead, with the CSMT building beyond
+   else if(line.terminus==='end'&&m>CSMT.m-150){camera.fov=.40;camera.position.set(-17,24,134);camera.setTarget(new Vector3(13,9.5,8));} // from ahead, with the CSMT building beyond
    else{const x=74,z=-88,o=w.origin,c=Math.cos(o.heading),s=Math.sin(o.heading);camera.fov=.40;camera.position.set(x,Math.max(30,world.land.height(o.x+x*c+z*s,o.z-x*s+z*c)-o.y+9),z);camera.setTarget(new Vector3(0,3,2));}
   }
   curtain.update(elapsed);if(view==='passenger')camera.position.y=2.40+Math.sin(elapsed*5.2)*.009;
   // Sun direction, turned into the train's own frame.
   const a=light.azimuth*Math.PI/180,e=light.elevation*Math.PI/180,sx=Math.sin(a)*air.cos-Math.cos(a)*air.sin,sz=Math.sin(a)*air.sin+Math.cos(a)*air.cos,low_=Math.max(e,.02);
   air.sunX=sx;air.sunZ=sz;air.time=performance.now()/1000;sun.direction.set(-sx*Math.cos(low_),-Math.sin(low_),-sz*Math.cos(low_));sun.setEnabled(light.elevation>-1);
-  skyMat.setVector3('eye',camera.position);skyMat.setVector4('uSunA',{x:sx,y:sz,z:air.y,w:Math.sin(e)} as never);skyMat.setVector4('uSunC',{x:air.sunR,y:air.sunG,z:air.sunB,w:0} as never);skyMat.setVector4('uTurn',{x:air.cos,y:air.sin,z:air.x*.0004,w:air.z*.0004} as never);skyMat.setFloat('uTime',air.time);
+  skyMat.setVector3('eye',camera.position);skyMat.setVector4('uSunA',{x:sx,y:sz,z:air.y,w:Math.sin(e)} as never);skyMat.setVector4('uSunC',{x:air.sunR,y:air.sunG,z:air.sunB,w:0} as never);skyMat.setVector4('uTurn',{x:air.cos,y:air.sin,z:w.origin.x*.0004,w:w.origin.z*.0004} as never);skyMat.setFloat('uTime',air.time);
   // Glow around lamps, wherever fog or darkness shows it.
-  const p=w.carriage(head),pc=Math.cos(p.yaw),ps=Math.sin(p.yaw),own=view==='aerial'?[[0,LAMP_Y,9.6],[-.92,1.74,10.2],[.92,1.74,10.2]].map(([x,y,z])=>({x:p.x+x*pc+z*ps,y:p.y+y,z:p.z-x*ps+z*pc,fx:ps,fz:pc,kind:HEADLIGHT})):undefined;
-  glow.update(camera.position,air.fog,evening,()=>[...[...world.places.stations.values()].flat().filter(m=>m.name==='station lamp'||m.name==='terminus clock').map(m=>(m.name==='station lamp'?[m,STATION,0]:[m,CLOCK,-1]) as [Mesh,number,number]),...world.trackside.lens.map(({c,m})=>[m,c==='green'?GREEN:c==='yellow'?YELLOW:RED,-1] as [Mesh,number,number])],[...(passing?.beacons??[]),...(traffic?.beacons??[])],own);
+  const p=w.carriage(head),pc=Math.cos(p.yaw),ps=Math.sin(p.yaw),own=view==='aerial'?(service.rake==='vande'?[[-1.1,1.22,9.95],[1.1,1.22,9.95]]:[[0,LAMP_Y,9.6],[-.92,1.74,10.2],[.92,1.74,10.2]]).map(([x,y,z])=>({x:p.x+x*pc+z*ps,y:p.y+y,z:p.z-x*ps+z*pc,fx:ps,fz:pc,kind:HEADLIGHT})):undefined;
+  glow.update(camera.position,air.fog,evening,()=>[...[...world.places.stations.values()].flat().filter(m=>m.name==='station lamp'||m.name==='terminus clock').map(m=>(m.name==='station lamp'?[m,STATION,0]:[m,CLOCK,-1]) as [Mesh,number,number]),...world.trackside.lens.map(({c,m})=>[m,c==='green'?GREEN:c==='yellow'?YELLOW:RED,-1] as [Mesh,number,number]),[world.city.lamps,STREET,0]],[...(passing?.beacons??[]),...(traffic?.beacons??[])],own);
   skyMat.setVector4('uAir',{x:air.time,y:air.mist,z:air.beam,w:air.nose} as never);skyMat.setVector4('uFog',{x:air.fog,y:air.inside,z:air.shaft,w:air.deep} as never);skyMat.setVector4('uFogC',{x:air.fogColour[0],y:air.fogColour[1],z:air.fogColour[2],w:air.fogColour[3]} as never);
-  list.renderList=[...fixed,...world.plants.shadow,...world.places.shadow,...world.works.shadow,...world.trackside.shadow,...(passing?.shadow??[]),...(traffic?.shadow??[]),...(people?.shadow??[])].filter(m=>m.isEnabled());
+  list.renderList=[...fixed,...world.plants.shadow,...world.places.shadow,...world.works.shadow,...world.trackside.shadow,...world.city.shadow,...(passing?.shadow??[]),...(traffic?.shadow??[]),...(people?.shadow??[])].filter(m=>m.isEnabled());
  },dispose(){scene.dispose();engine.dispose();}};
 }

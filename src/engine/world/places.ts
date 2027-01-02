@@ -6,6 +6,7 @@ import {fill,type Spot} from './plants';
 import {sweep} from './track';
 import {createFurniture,type FurnitureMats} from './furniture';
 import {footbridges,stairZone,onTerminus} from './stationplan';
+import {chosen} from '../railway/active';
 import {random} from './noise';
 type Place=(m:TransformNode,x:number,z:number,y?:number)=>void;
 type V=[number,number,number];
@@ -18,7 +19,7 @@ function solid(scene:Scene,name:string,faces:{p:V[];uv:[number,number][]}[]){
 /** Walls carry one facade repeat per window bay and storey. */
 function walls(w:number,d:number,h:number,bay:number,storey:number,y0=0){const x=w/2,z=d/2,c:[number,number][]=[[-x,-z],[x,-z],[x,z],[-x,z]];return c.map((a,i)=>{const b=c[(i+1)%4],n=Math.max(1,Math.round(Math.hypot(b[0]-a[0],b[1]-a[1])/bay)),f=Math.round((h-y0)/storey);return {p:[[a[0],y0,a[1]],[a[0],h,a[1]],[b[0],h,b[1]],[b[0],y0,b[1]]] as V[],uv:[[i*7,0],[i*7,f],[i*7+n,f],[i*7+n,0]] as [number,number][]};});}
 const slab=(w:number,d:number,y:number)=>({p:[[-w/2,y,-d/2],[-w/2,y,d/2],[w/2,y,d/2],[w/2,y,-d/2]] as V[],uv:[[0,0],[0,d/2],[w/2,d/2],[w/2,0]] as [number,number][]});
-const HINDI:Record<string,[string,string,string]>={'Pune Junction':['पुणे जंक्शन','पुणे जंक्शन','PUNE JN.'],Lonavala:['लोणावळा','लोनावला','LONAVLA'],Khandala:['खंडाळा','खंडाला','KHANDALA'],Karjat:['कर्जत','कर्जत','KARJAT'],Kalyan:['कल्याण','कल्याण','KALYAN'],Dadar:['दादर','दादर','DADAR'],'Mumbai CSMT':['मुंबई छ.शि.म.ट.','मुंबई छ.शि.म.ट.','MUMBAI CSMT']};
+const HINDI:Record<string,[string,string,string]>={...Object.fromEntries((chosen?.info.halts??[]).map(h=>[h.name,[h.mr,h.hi,h.name.toUpperCase()]])),...Object.fromEntries((chosen?.file.stations??[]).filter(s=>s[2]||s[3]).map(s=>[s[1],[s[2]||s[3],s[3]||s[2],s[1].toUpperCase()]])),'Pune Junction':['पुणे जंक्शन','पुणे जंक्शन','PUNE JN.'],Lonavala:['लोणावळा','लोनावला','LONAVLA'],Khandala:['खंडाळा','खंडाला','KHANDALA'],Karjat:['कर्जत','कर्जत','KARJAT'],Kalyan:['कल्याण','कल्याण','KALYAN'],Dadar:['दादर','दादर','DADAR'],'Mumbai CSMT':['मुंबई छ.शि.म.ट.','मुंबई छ.शि.म.ट.','MUMBAI CSMT']};
 export function createPlaces(scene:Scene,root:TransformNode,land:Land,mats:{facade:Material;tiles:Material;sheet:Material;concrete:Material;pole:Material;paving:Material;lamp:StandardMaterial;sign:(t:BaseTexture)=>Material;furniture:FurnitureMats},low:boolean){
  const kinds=[
   {body:solid(scene,'house walls',walls(9,7,3.4,3,3.4)),top:solid(scene,'house roof',[{p:[[-5.2,3.1,-4.3],[-5.2,5.3,0],[5.2,5.3,0],[5.2,3.1,-4.3]],uv:[[0,0],[0,2.4],[5,2.4],[5,0]]},{p:[[5.2,3.1,4.3],[5.2,5.3,0],[-5.2,5.3,0],[-5.2,3.1,4.3]],uv:[[0,0],[0,2.4],[5,2.4],[5,0]]},{p:[[-4.5,3.4,-3.5],[-4.5,3.4,3.5],[-4.5,5.15,0]],uv:[[0,0],[1,0],[.5,.5]]},{p:[[4.5,3.4,3.5],[4.5,3.4,-3.5],[4.5,5.15,0]],uv:[[0,0],[1,0],[.5,.5]]}]),roof:'tiles'},
@@ -47,7 +48,7 @@ export function createPlaces(scene:Scene,root:TransformNode,land:Land,mats:{faca
   if(typeof document==='undefined')return mats.lamp;
   const t=new DynamicTexture('board '+name,{width:1024,height:420},scene,true),c=t.getContext() as unknown as CanvasRenderingContext2D,[a,b,e]=HINDI[name]??[name,name,name.toUpperCase()];
   c.fillStyle='#f5c518';c.fillRect(0,0,1024,420);c.strokeStyle='#111';c.lineWidth=10;c.strokeRect(14,14,996,392);c.fillStyle='#111';c.textAlign='center';c.textBaseline='middle';const font=(px:number)=>{c.font=`700 ${px}px "Noto Sans Devanagari","Mukta","Kohinoor Devanagari","Nirmala UI",Arial,sans-serif`;};
-  if(a===b){font(120);c.fillText(a,512,140,940);font(118);c.fillText(e,512,295,940);}else{font(92);c.fillText(a,512,88,940);c.fillText(b,512,208,940);font(104);c.fillText(e,512,330,940);}t.update();return mats.sign(t);
+  if(a===name){font(170);c.fillText(e,512,215,930);}else if(a===b){font(120);c.fillText(a,512,140,940);font(118);c.fillText(e,512,295,940);}else{font(92);c.fillText(a,512,88,940);c.fillText(b,512,208,940);font(104);c.fillText(e,512,330,940);}t.update();return mats.sign(t);
  }
  function station(name:string,m0:number,place:Place){
   const o=poseAtMeters(m0),from=m0-STATION_HALF,to=m0+STATION_HALF,out:Mesh[]=[],part=(n:string,d:VertexData,m:Material)=>{const x=new Mesh(n,scene);x.parent=root;d.applyToMesh(x);x.material=m;x.receiveShadows=true;x.isPickable=false;out.push(x);shadow.add(x);return x;};

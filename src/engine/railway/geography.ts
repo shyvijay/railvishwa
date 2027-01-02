@@ -1,11 +1,15 @@
 import corridor from './data/corridor.json';
 import dem from './data/elevation.json';
 
+import {chosen} from './active';
+import {route} from './route';
+
 export type GeoPoint={lat:number;lon:number;node?:number;way?:number;feature?:string};
 type Segment={from:string;to:string;startKm:number;endKm:number;source:string;points:GeoPoint[];lengthM:number};
 export const geoData=corridor;
+const file=chosen?.file;
 export const elevationData=dem;
-const {lat0,lon0,metersLat,metersLon}=corridor.projection;
+const {lat0,lon0,metersLat,metersLon}=file?{lat0:file.lat0,lon0:file.lon0,metersLat:111195,metersLon:file.metersLon}:corridor.projection;
 const clamp=(x:number,a:number,b:number)=>Math.min(b,Math.max(a,x));
 export function project(lat:number,lon:number){return {x:(lon-lon0)*metersLon,z:(lat-lat0)*metersLat};}
 export function unproject(x:number,z:number){return {lat:lat0+z/metersLat,lon:lon0+x/metersLon};}
@@ -21,7 +25,14 @@ export function withoutSpurs<T extends Vec>(input:T[]):T[]{
  return points;
 }
 let cumulative=0;
-export const geoSegments=(corridor.segments as Segment[]).map((seg,index)=>{
+/** The chosen line as one mapped piece. */
+function mapped(f:NonNullable<typeof file>):Segment[]{
+ const points:GeoPoint[]=[];let x=0,z=0,run=0,t=0,b=0;
+ for(let i=0;i<f.points.length;i+=2){const dx=f.points[i]/10,dz=f.points[i+1]/10;x+=dx;z+=dz;const step=i?Math.hypot(dx,dz):0,mid=run+step/2;run+=step;while(t<f.tunnels.length&&f.tunnels[t][1]<mid)t++;while(b<f.bridges.length&&f.bridges[b][1]<mid)b++;
+  points.push({...unproject(x,z),feature:f.tunnels[t]?.[0]<mid?'tunnel':f.bridges[b]?.[0]<mid?'bridge':'rail'});}
+ return [{from:route.points[0].name,to:route.points.at(-1)!.name,startKm:0,endKm:route.distance,source:'osm',points,lengthM:run}];
+}
+export const geoSegments=(file?mapped(file):corridor.segments as Segment[]).map((seg,index)=>{
  const points=withoutSpurs(seg.points.map(p=>({...p,...project(p.lat,p.lon)})));const distances=[0];
  for(let i=1;i<points.length;i++)distances.push(distances[i-1]+Math.hypot(points[i].x-points[i-1].x,points[i].z-points[i-1].z));
  const length=distances.at(-1)!;const startM=cumulative;cumulative+=length;
@@ -30,7 +41,7 @@ export const geoSegments=(corridor.segments as Segment[]).map((seg,index)=>{
 export const totalGeometryM=cumulative;
 export const mappedGeometryM=geoSegments.filter(s=>s.source==='osm').reduce((sum,s)=>sum+s.length,0);
 export function segmentAtKm(km:number){return geoSegments.find(s=>km<s.endKm)??geoSegments.at(-1)!;}
-export function metersAtKm(km:number){const s=segmentAtKm(clamp(km,0,192));return s.startM+s.length*clamp((km-s.startKm)/(s.endKm-s.startKm),0,1);}
+export function metersAtKm(km:number){const s=segmentAtKm(clamp(km,0,route.distance));return s.startM+s.length*clamp((km-s.startKm)/(s.endKm-s.startKm),0,1);}
 export function kmAtMeters(m:number){const s=geoSegments.find(s=>m<s.endM)??geoSegments.at(-1)!;return lerp(s.startKm,s.endKm,clamp((m-s.startM)/s.length,0,1));}
 function position(m:number){
  const s=geoSegments.find(s=>m<s.endM)??geoSegments.at(-1)!;const local=clamp(m-s.startM,0,s.length);
@@ -41,15 +52,15 @@ function position(m:number){
 type Sample={x:number;z:number;y:number};
 const cells=new Map<string,Sample[]>(),cellSize=400;
 const key=(x:number,z:number)=>`${Math.floor(x/cellSize)},${Math.floor(z/cellSize)}`;
-const centerRows=dem.rows.filter(r=>typeof r.samples[3]?.[2]==='number').map(r=>({km:r.km,m:metersAtKm(r.km),y:r.samples[3][2] as number,segment:r.segment}));
-for(const row of dem.rows)for(const [lat,lon,y] of row.samples){if(typeof y!=='number'||!Number.isFinite(y))continue;const p=project(lat!,lon!),k=key(p.x,p.z),bucket=cells.get(k)??[];bucket.push({...p,y});cells.set(k,bucket);}
+const centerRows=file?file.profile.map((y,i)=>({km:i/10,m:i*100,y:y/10,segment:0})):dem.rows.filter(r=>typeof r.samples[3]?.[2]==='number').map(r=>({km:r.km,m:metersAtKm(r.km),y:r.samples[3][2] as number,segment:r.segment}));
+if(!file)for(const row of dem.rows)for(const [lat,lon,y] of row.samples){if(typeof y!=='number'||!Number.isFinite(y))continue;const p=project(lat!,lon!),k=key(p.x,p.z),bucket=cells.get(k)??[];bucket.push({...p,y});cells.set(k,bucket);}
 export const demSampleCount=[...cells.values()].reduce((n,c)=>n+c.length,0);
 // One continuous centre line, sampled every ten metres. The map's vertices are tens of metres
 // apart, so the line is smoothed; approximate connectors get wide curves at their corners.
 const STEP=10,count=Math.floor(totalGeometryM/STEP)+1;
 export const line={step:STEP,count,x:new Float64Array(count),y:new Float64Array(count),z:new Float64Array(count)};
 {
- const known=[...centerRows.map(r=>({m:r.m,y:r.y})),...([[0,560],[34,600],[92,55],[119,25],[192,8]] as const).map(([km,y])=>({m:metersAtKm(km),y}))].sort((a,b)=>a.m-b.m);
+ const known=[...centerRows.map(r=>({m:r.m,y:r.y})),...(file?[]:[[0,560],[34,600],[92,55],[119,25],[192,8]] as [number,number][]).map(([km,y])=>({m:metersAtKm(km),y}))].sort((a,b)=>a.m-b.m);
  let k=0;const x=new Float64Array(count),y=new Float64Array(count),z=new Float64Array(count),wide=new Float64Array(count);
  for(let i=0;i<count;i++){
   const m=Math.min(totalGeometryM-.001,i*STEP),p=position(m),s=p.segment;x[i]=p.x;z[i]=p.z;

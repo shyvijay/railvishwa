@@ -21,6 +21,7 @@
 - **engine/world/stationplan.ts** and **furniture.ts**: what stands on a platform. The plan is pure numbers, tested so nothing blocks the walkways, benches, name boards or masts; `furniture.ts` builds the meshes. Platform clocks show the simulation time and train boards show the timetabled time, only at timetabled stops.
 - **engine/world/kit.ts** and **csmt.ts**: a small shape builder, and the CSMT terminus built with it. Sizes are read off photographs. Its clock keeps the simulation time, the line ends at buffers there, and Overhead cuts to the street corner for the arrival.
 - **Weathering** is painted in `look.ts`, not modelled: grass blades take the colour of the ground beneath them (`grassTone`), the stone bed carries rust and oil (its vertex alpha marks each track's centre line), trains carry dust and soot, and each facade bay gets its own curtains, balcony, air conditioner or shop. Town streets follow the plot rows that `places.ts` leaves empty; `street` in `land.ts` and the ground shader use the same grid.
+- **engine/world/city.ts**: the wall and small homes beside the line in towns (`edgesBetween`), and street lamps and parked vehicles on the street grid (`onStreets`). Both are pure functions of position. They are worked out in small pieces over several frames and drawn as one instanced mesh per kind. The pools of light on the road are painted by the ground shader on the same 32 m spacing.
 - **engine/world/fog.ts**: the optional fog, the headlight beam and the glow around lamps. `fogAt` gives the thickness along the line; `FOG_GLSL` is shared by every surface and the sky, so both fade to the same colour. The beam is summed along each line of sight, with no extra geometry, and all glows are one additive mesh. Tunnel stretches and the rooms of the viewer's own train do not count as foggy air.
 - **engine/world/trackside.ts**: signals, kilometre posts, boards, huts, level crossings, power lines, cattle and haystacks. `itemsBetween` lists them as a pure function of position, which tests walk along the whole route; each kind is one instanced mesh. Signals react to the train.
 - **engine/world/corridor.ts**: how many tracks run beside the train and where; terrain, plants, towns, track and stations all follow it.
@@ -48,3 +49,13 @@ Mapped track for the remaining sections, bridges and tunnels, verified live trai
 - `train/coach.ts`: per-coach relative position and yaw; cab camera follows the locomotive. No measured suspension, track superelevation or certified rolling stock.
 - `components/RouteMap.tsx`: solid mapped lines and dashed approximate connectors, with simulated train marker.
 - `scripts/geo-processing/`: offline data preparation, no public service calls during playback. See data provenance for partial coverage.
+
+## Several trains
+
+- `src/engine/railway/trains.ts` lists the trains with their halts. `choice.ts` fetches the chosen line from `public/routes/<number>.json` before anything else loads (`components/Boot.tsx`); `active.ts` then tells every module which train and line it is. Choosing another train loads the page again. Without a choice, everything reads the built-in Deccan Queen line.
+- `world/relief.ts` reads the packed heights in `public/routes/<number>.bin`; `world/stations.ts` decides which stations get platforms.
+- A train the other way (`back`) uses the same file: `turned()` in `choice.ts` reverses the line, and `active.ts` works out the city, ghats and terminus from the line's own start and then mirrors them. Every train names its `pair`.
+- `railway/search.ts` orders and searches the list for `components/Picker.tsx`.
+- Times past midnight keep counting beyond 24 h. `service()` in `status/timetable.ts` picks the run to show: yesterday's if it is still on its way, today's, or the next one.
+- To add a train: add it to `trains.ts` and to the list in `scripts/geo-processing/build_lines.py`, fetch the map with `fetch_overture.py`, build the line, then run the tests. `tests/line-check.ts` checks any one line: grades, curves, ground under the track, station order, speeds and running days.
+- The Vande Bharat trainset is built by `build_train.py vande` into its own file, so the other trains do not download it.

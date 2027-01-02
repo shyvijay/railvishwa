@@ -1,5 +1,6 @@
 import {Color3,type Material,type Mesh,type Scene} from '@babylonjs/core';
 import {poseAtMeters,metersAtKm,relativePose,totalGeometryM} from '../railway/geography';
+import {line} from '../railway/active';
 import {meshOf,type Part} from '../train/model';
 import {look,type Air} from './look';
 import {OVERRUN} from './land';
@@ -10,13 +11,13 @@ import type {Local} from './traffic';
 // Trains coming the other way on the second track, all along the route. Like the locals they are
 // scenery driven by the clock: not a timetable, and not real positions.
 export const ONCOMING=16; // metres per second
-const SPACING=4200,FROM=metersAtKm(189),RUN=FROM+OVERRUN+700,LOOP=Math.ceil(RUN/SPACING)*SPACING;
+const SPACING=4200,FROM=metersAtKm(line.far),RUN=FROM+OVERRUN+700,LOOP=Math.ceil(RUN/SPACING)*SPACING;
 export const SERVICES=LOOP/SPACING;
 /** Where the front of service `id` is, and how long ago it set out, in seconds. */
 export function oncomingAt(id:number,time:number){const d=(((time*ONCOMING+id*SPACING)%LOOP)+LOOP)%LOOP;return {m:FROM-d,age:d/ONCOMING,trip:Math.floor((time*ONCOMING+id*SPACING)/LOOP)};}
 export type Kind='express'|'goods'|'local';
 /** Between Karjat and Kalyan most trains are locals; the ghat sees expresses and coal trains. */
-export function kindFor(id:number,trip:number,m:number):Kind{const q=(((id*7+trip*3)%5)+5)%5;return m>metersAtKm(94)&&m<metersAtKm(137)&&q!==1&&q!==3?'local':q===1||q===4?'goods':'express';}
+export function kindFor(id:number,trip:number,m:number):Kind{const q=(((id*7+trip*3)%5)+5)%5;return line.shared&&m>metersAtKm(line.shared[0])&&m<metersAtKm(line.shared[1])&&q!==1&&q!==3?'local':q===1||q===4?'goods':'express';}
 type Car={vehicle:string;back:number};
 export function consist(kind:Kind,low:boolean):Car[]{
  const goods=kind==='goods',n=goods?low?24:40:low?11:16,pitch=goods?10.75:21.75,first=goods?16.4:21.8;
@@ -36,7 +37,7 @@ export function createPassing(scene:Scene,air:Air,parts:Part[],low:boolean){
    this.near=0;this.locals=[];for(const s of sets)s.count=0;const o=poseAtMeters(meters);
    for(let id=0;id<SERVICES;id++){const t=oncomingAt(id,time);if(t.m>meters+reach||t.m<meters-reach-600){seen.delete(id);continue;}
     // The kind is settled out of sight; a train that sets out within view stays out of the picture.
-    let kind=seen.get(id);if(!kind)seen.set(id,kind=t.age<3?'hidden':kindFor(id,t.trip,t.m));if(kind==='hidden')continue;
+    let kind=seen.get(id);if(!kind)seen.set(id,kind=t.age<3||line.terminus==='start'&&meters<reach+1200?'hidden':kindFor(id,t.trip,t.m));if(kind==='hidden')continue;
     if(kind==='local'){this.locals.push({id:1000+id,m:t.m+127,up:false,speed:ONCOMING,side:()=>SECOND_TRACK});continue;}
     for(const car of cars[kind]){const q=t.m+car.back;if(Math.abs(q-meters)>reach||q<-OVERRUN+12||q>totalGeometryM)continue;
      const p=relativePose(poseAtMeters(q),o),x=p.x+Math.cos(p.yaw)*SECOND_TRACK,z=p.z-Math.sin(p.yaw)*SECOND_TRACK,yaw=p.yaw+Math.PI,c=Math.cos(yaw),n=Math.sin(yaw),far=Math.hypot(x,z)>(low?110:240);

@@ -1,2 +1,2 @@
-import Journey from '../components/Journey';
-export default function Page(){return <Journey/>;}
+import Boot from '../components/Boot';
+export default function Page(){return <Boot/>;}

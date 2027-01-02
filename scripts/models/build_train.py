@@ -1,4 +1,4 @@
-"""Builds the locomotive and coach: python scripts/models/build_train.py [preview]   (needs: pip install bpy)
+"""Builds the locomotive and coach: python scripts/models/build_train.py [vande] [preview]   (needs: pip install bpy)
 
 Blender axes: x across, y forward, z up, metres; the rail head is at z = RAIL.
 Writes public/models/train.glb.gz with one mesh per vehicle and material. Colours and reflections
@@ -614,11 +614,79 @@ def boxn():
         for i in range(nx): c.faces.new((a[i], a[i + 1], b[i + 1], b[i]))
     p.add(c, None, 'black'); return p
 
+# ---- Vande Bharat trainset: written to its own file, vande.glb.gz ----
+VSEC = [(1.46, .62, 'grey'), (1.60, .82, 'grey'), (1.625, 1.02, 'blue'), (1.63, 1.26, 'cream'), (1.63, 1.60, 'cream'), (1.63, 1.94, 'blue'), (1.63, 2.45, 'blue'), (1.62, 2.98, 'cream'), (1.59, 3.20, 'cream'), (1.49, 3.42, 'cream'), (1.30, 3.60, 'roof'), (1.00, 3.73, 'roof'), (.66, 3.81, 'roof'), (.33, 3.845, 'roof'), (0, 3.855, 'roof')]
+def vbody():
+    prof = [(-x, z) for x, z, _ in VSEC] + [(x, z) for x, z, _ in VSEC[-2::-1]]; left = [m for *_, m in VSEC[:-1]]; return prof, left + left[::-1]
+def vbside(p, y0, y1, doors, panes, coach):
+    """Doors, sealed windows and skirts between two points along the car."""
+    for s in (-1, 1):
+        for y in panes: p.window(1.62, .82, side(s, 1.632, y, 2.45), .10, .035, ring='rubber')
+        for y in doors:
+            p.box('grey', (.02, 1.02, 2.08), (s * 1.628, y, 2.02), .006); p.window(.52, .92, side(s, 1.642, y, 2.40), .08, .03)
+            for a in (-.54, .54): p.box('rubber', (.03, .03, 2.12), (s * 1.63, y + a, 2.02))
+            p.box('rubber', (.03, 1.10, .03), (s * 1.63, y, 3.08)); p.box('steel', (.14, .9, .04), (s * 1.62, y, .93), .01); p.box('amber', (.015, .5, .07), (s * 1.642, y, 3.20))
+        for a, b in coach: p.box('grey', (.05, b - a, .50), (s * 1.52, (a + b) / 2, .42), .02); [p.box('rubber', (.012, .9, .02), (s * 1.548, a + (k + .7) * (b - a) / 3, .36 + q * .06)) for k in range(3) for q in range(3)]
+def vbroof(p, ys):
+    for y in ys:
+        p.box('grey', (2.1, 3.1, .20), (0, y, 3.86), .08, seg=2)
+        for d in (-.8, .8): p.lathe('rubber', [(.34, 0), (.34, .02), (.30, .03)], (0, y + d, 3.955), 'Z', 16); [p.box('steel', (.64, .02, .012), (0, y + d, 3.99), rot=Matrix.Rotation(a, 3, 'Z')) for a in (0, 1.047, 2.094)]
+def vbcoach():
+    p = Part(); H = 11.62; prof, bands = vbody(); sweep_body(p, prof, bands, 0, [-H + 2 * H * k / 22 for k in range(23)], 'grey')
+    vbside(p, -H, H, (-9.9, 9.9), [(k - 3.5) * 2.12 for k in range(8)], [(-5.3, -1.8), (-1.6, 1.6), (1.8, 5.3)]); vbroof(p, (-7.6, 0, 7.6)); p.box('under', (2.5, 2 * H - .8, .34), (0, 0, .62), .03)
+    for s in (-1, 1): p.decal(3.0, .257, side(s, 1.636, 0, 1.62), 0, .75, .75, 1); p.decal(1.2, .30, side(s, 1.636, 8.0, 1.60), .5, .5, .75, .75)
+    for e in (-1, 1):
+        bogie(p, e * 7.45, (-1.28, 1.28), .92, .36); p.box('rubber', (2.6, .20, 2.7), (0, e * (H + .06), 2.12), .06)
+        for x in (-1.05, 1.05): p.lathe('tail', [(.07, 0), (.07, .03), (.04, .045)] if e > 0 else [(.04, -.045), (.07, -.03), (.07, 0)], (x, e * H, 3.30), 'Y', 10)
+    return p
+def vbfront():
+    p = Part(); prof, bands = vbody(); B, N = -10.35, 10.55; sm = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(min(1, max(0, (x - a) / (b - a))))
+    top = lambda y: 3.855 - 2.02 * max(0, (y - 5.4) / (N - 5.4)) ** 1.75 if y > 5.4 else 3.855
+    wide = lambda y, u: 1 - .50 * max(0, (y - 6.4) / (N - 6.4)) ** 2.6 - .10 * sm(6.4, N, y) * u
+    low = lambda y: .62 - .22 * sm(6.5, 9.5, y)
+    def at(y, x, z):
+        u = (z - .62) / 3.235; e = math.sqrt(max(0, 1 - max(0, (y - 9.55) / (N - 9.55)) ** 2.3)); e = .10 + .90 * e   # the tip closes in a rounded nose
+        return (x * wide(y, u) * e, y, 1.02 + (low(y) + u * (top(y) - low(y)) - 1.02) * e)
+    def skin(s, y, z):
+        """Point and outward direction on the side of the nose, for a height on the straight body."""
+        x = next(a[0] + (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]) for a, b in zip(VSEC, VSEC[1:]) if a[1] <= z <= b[1]); o, dy, dz = (Vector(at(*q)) for q in ((y, s * x, z), (y + .05, s * x, z), (y, s * x, z + .05)))
+        n = (dy - o).cross(dz - o).normalized(); return o, n if n.x * s > 0 else -n
+    ys = [B + (5.4 - B) * k / 14 for k in range(15)] + [5.4 + (N - 5.4) * (1 - (1 - k / 40) ** 1.6) for k in range(1, 41)]
+    fine = []; tag = []                                       # more points round the section, so that the nose is smooth
+    for k in range(len(prof) - 1):
+        n = 2
+        for q in range(n): t = q / n; fine.append((prof[k][0] + (prof[k + 1][0] - prof[k][0]) * t, prof[k][1] + (prof[k + 1][1] - prof[k][1]) * t)); tag.append(bands[k])
+    fine.append(prof[-1]); c = bmesh.new(); grid = [[c.verts.new(at(y, x, z)) for x, z in fine] for y in ys]
+    for i, (a, b) in enumerate(zip(grid, grid[1:])):
+        y = (ys[i] + ys[i + 1]) / 2
+        for k in range(len(fine) - 1):
+            z = (fine[k][1] + fine[k + 1][1]) / 2; m = tag[k]
+            if y > 5.7 and m == 'roof': m = 'cream'
+            if 6.55 < y < 9.25 and z > 3.18: m = 'glass'
+            elif 6.25 < y < 9.55 and z > 2.96: m = 'rubber'
+            elif y > 6.0 and m == 'blue' and z > 1.5: m = 'blue' if z < 2.45 or y < 7.6 else 'cream'
+            c.faces.new((a[k], a[k + 1], b[k + 1], b[k])).material_index = MATS.index(m)
+    c.faces.new(grid[0]).material_index = MATS.index('grey'); c.faces.new(grid[-1]).material_index = MATS.index('blue')
+    c.faces.new([v for g in ([r[0] for r in grid], [r[-1] for r in grid[::-1]]) for v in g]).material_index = MATS.index('under'); bmesh.ops.recalc_face_normals(c, faces=c.faces); p.add(c)
+    vbside(p, B, 5, (-8.6, 5.2), [-6.4 + k * 2.12 for k in range(5)], [(-4.4, -1.4), (-1.2, 2.2)]); vbroof(p, (-7.4, 1.2)); p.box('under', (2.5, 16.6, .34), (0, -1.6, .62), .03)
+    for s in (-1, 1):
+        p.window(.95, .62, side(s, 1.634, 6.45, 2.50), .10, .035); p.decal(3.0, .257, side(s, 1.636, -1.4, 1.62), 0, .75, .75, 1); p.decal(1.2, .30, side(s, 1.636, 3.6, 1.60), .5, .5, .75, .75)
+        o, n = skin(s, 9.72, 1.95); q = frame_at(o + n * .015, n)                          # twin lamps in a dark housing on the nose
+        p.window(.60, .25, q, .11, .03, 'black')
+        for d in (-.135, .135): w = q @ Vector((d, 0, .02)); c = bmesh.new(); f = c.faces.new([c.verts.new((.085 * math.cos(t * math.pi / 8), .085 * math.sin(t * math.pi / 8), 0)) for t in range(16)]); p.add(c, q @ Matrix.Translation((d, 0, .02)), 'lamp')
+        o, n = skin(s, 9.72, 1.48); p.window(.52, .09, frame_at(o + n * .012, n), .04, .012, 'tail')
+    for x in (-.5, .45): p.rod('rubber', (x * .9, 9.32, top(9.32) + .03), (x * .9 - .42, 8.35, top(8.35) - .02), .015, 5)
+    p.box('under', (1.9, .16, .32), (0, 9.35, .36), .05)
+    for y in (-6.4, 5.4): bogie(p, y, (-1.28, 1.28), .92, .36)
+    p.box('rubber', (2.6, .20, 2.7), (0, B - .08, 2.12), .06)
+    def insulator(x, y, z, h): p.lathe('red', [(.05, 0), (.09, h * .3), (.05, h * .5), (.09, h * .8), (.05, h)], (x, y, z), 'Z', 8)
+    panto(p, -3.1, 3.84, True, insulator, 1); return p
+
 def finish(p, name):
     bmesh.ops.triangulate(p.bm, faces=[f for f in p.bm.faces if len(f.verts) > 4]); me = bpy.data.meshes.new(name); p.bm.to_mesh(me); p.bm.free()
     for m in MATS: me.materials.append(bpy.data.materials.get(m) or bpy.data.materials.new(m))
     for f in me.polygons: f.use_smooth = True
-    me.set_sharp_from_angle(angle=math.radians(32)); o = bpy.data.objects.new(name, me); bpy.context.collection.objects.link(o); return o
+    me.set_sharp_from_angle(angle=math.radians(52 if name.startswith('vb') else 32)); o = bpy.data.objects.new(name, me); bpy.context.collection.objects.link(o); return o
 def shade(o, room=False):
     """Ambient shade per vertex: how much sky and surroundings each corner can see, ground included."""
     me = o.data; vs = [v.co.copy() for v in me.vertices]; tree = BVHTree.FromPolygons(vs, [list(f.vertices) for f in me.polygons if MATS[f.material_index] != 'clear']); layer = me.color_attributes.new('Col', 'BYTE_COLOR', 'CORNER'); dirs = []
@@ -645,12 +713,12 @@ def shade(o, room=False):
     layer.data.foreach_set('color_srgb', out)
 
 def main():
-    bpy.ops.wm.read_factory_settings(use_empty=True); objs = []
-    for name, make in (('coach', coach), ('loco', loco), ('saloon', saloon), ('seat', seat), ('cab', cab), ('emu', emu), ('emufront', lambda: emu(True)), ('emupanto', emupanto), ('passloco', light(loco)), ('passcoach', light(icf)), ('passwagon', light(boxn)),
+    bpy.ops.wm.read_factory_settings(use_empty=True); objs = []; vande = 'vande' in sys.argv
+    for name, make in (('vbcoach', vbcoach), ('vbfront', vbfront)) if vande else (('coach', coach), ('loco', loco), ('saloon', saloon), ('seat', seat), ('cab', cab), ('emu', emu), ('emufront', lambda: emu(True)), ('emupanto', emupanto), ('passloco', light(loco)), ('passcoach', light(icf)), ('passwagon', light(boxn)),
                        ('personman', man), ('personstudent', student), ('personsaree', saree), ('personkurta', kurta), ('personsitting', sitting), ('personsittingwoman', lambda: sitting(True)), ('personfar', distant), ('walkbody', walkbody), ('walkleg', walkleg), ('walkarm', walkarm)): o = finish(make(), name); shade(o, name in ('saloon', 'cab')); objs.append(o); print(name, sum(len(f.vertices) - 2 for f in o.data.polygons), 'triangles')
     if 'saloon' in sys.argv or 'cab' in sys.argv: return inside(objs, sys.argv[-1])
     if 'preview' in sys.argv: return preview(objs)
-    path = os.path.join(ROOT, 'public/models/train.glb'); bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', export_yup=True, export_materials='EXPORT', export_vertex_color='ACTIVE', export_all_vertex_colors=False, export_animations=False)
+    path = os.path.join(ROOT, 'public/models/vande.glb' if vande else 'public/models/train.glb'); bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', export_yup=True, export_materials='EXPORT', export_vertex_color='ACTIVE', export_all_vertex_colors=False, export_animations=False)
     raw = open(path, 'rb').read(); open(path + '.gz', 'wb').write(gzip.compress(raw, 9, mtime=0)); os.remove(path); print(len(raw), '->', os.path.getsize(path + '.gz'))
 def preview(objs):
     col = dict(livery=(.62, .045, .02), sand=(.80, .52, .20), grey=(.42, .44, .45), louvre=(.30, .025, .015), blue=(.03, .11, .30), cream=(.75, .72, .62), roof=(.32, .34, .35), rubber=(.015,) * 3, glass=(.02, .03, .035), steel=(.35, .36, .37), under=(.05, .05, .052), lamp=(1, .95, .8), tail=(.5, .01, .01), copper=(.45, .2, .09), decal=(.9, .8, .3), red=(.35, .05, .03), skin=(.36, .19, .11), hair=(.02, .016, .014), top=(.55, .30, .08), bottom=(.10, .16, .33), black=(.03, .03, .03), bag=(.25, .06, .05))
@@ -659,7 +727,7 @@ def preview(objs):
         if b is None: m.use_nodes = True; b = m.node_tree.nodes.get('Principled BSDF')
         b.inputs['Base Color'].default_value = (*c, 1); b.inputs['Roughness'].default_value = .1 if k == 'glass' else .35; b.inputs['Metallic'].default_value = 1 if k in ('steel', 'copper') else 0
     by = {o.name: o for o in objs}
-    for o in objs: o.hide_render = o.name not in ('coach', 'loco')
+    for o in objs: o.hide_render = o.name not in ('coach', 'loco', 'vbcoach', 'vbfront')
     if 'emu' in sys.argv:
         by['emufront'].location.y = -.6; by['emu'].location.y = by['emupanto'].location.y = -21.9
         for o in objs: o.hide_render = not o.name.startswith('emu')

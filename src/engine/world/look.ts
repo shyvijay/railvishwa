@@ -4,8 +4,8 @@ import {FOG_GLSL} from './fog';
 // Shared look for every surface: linear colour, sky-coloured haze with distance, valley mist,
 // and the procedural ground. It plugs into Babylon's standard material, so lights and
 // shadows stay the engine's own.
-export type Kind='solid'|'gloss'|'ground'|'leaf'|'grass'|'stone'|'facade'|'paint'|'steel'|'pane'|'cloth'|'rail'|'ballast';
-const KINDS:Kind[]=['solid','gloss','ground','leaf','grass','stone','facade','paint','steel','pane','cloth','rail','ballast'];
+export type Kind='solid'|'gloss'|'ground'|'leaf'|'grass'|'stone'|'facade'|'paint'|'steel'|'pane'|'cloth'|'rail'|'ballast'|'home';
+const KINDS:Kind[]=['solid','gloss','ground','leaf','grass','stone','facade','paint','steel','pane','cloth','rail','ballast','home'];
 export type Air={noise:BaseTexture;sky:RawTexture;x:number;y:number;z:number;cos:number;sin:number;sunX:number;sunZ:number;sunR:number;sunG:number;sunB:number;time:number;emit:number;mist:number;lamps:number;beam:number;nose:number;/** Up to two tunnels near the viewer, as portal planes: x, z and the way in. */bores:number[][];/** Track height at each of those portals. */sills:number[];wave:number;/** Climb per metre behind and ahead of the engine, so that dirt follows the train and not the horizon. */grade:[number,number];/** Fog per metre, 0 when clear. */fog:number;fogColour:number[];/** 1 while the viewer sits inside the train, whose rooms stay clear. */inside:number;/** How visible the headlight's beam is in the air. */shaft:number;/** Metres from the camera to the nearest portal while it is inside a tunnel. */deep:number;config:ImageProcessingConfiguration};
 export function createAir(scene:Scene,noise:BaseTexture):Air{
  const sky=new RawTexture(new Uint16Array(SKY_W*SKY_H*4),SKY_W,SKY_H,Constants.TEXTUREFORMAT_RGBA,scene,false,false,Texture.BILINEAR_SAMPLINGMODE,Constants.TEXTURETYPE_HALF_FLOAT);
@@ -39,7 +39,7 @@ vec2 toWorld(vec2 p){return uWorld.xy+vec2(p.x*uWorld.z+p.y*uWorld.w,-p.x*uWorld
 vec2 toView(vec2 p){return vec2(p.x*uWorld.z-p.y*uWorld.w,p.x*uWorld.w+p.y*uWorld.z);}
 float h21(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 vec3 linear(vec3 c){return pow(max(c,0.),vec3(2.2));}
-float lookGlow=0.;
+float lookGlow=0.,lookGlass=0.;vec3 lookAdd=vec3(0.);
 // Grass colour at a spot, the same for the ground and for the blades that stand on it.
 vec3 grassTone(vec4 a,vec4 b,vec4 c,vec4 d){float m=a.r*.45+b.r*.35+c.r*.2;vec3 green=mix(vec3(.052,.078,.020),vec3(.105,.120,.036),smoothstep(.34,.66,m));vec3 straw=mix(vec3(.150,.150,.052),vec3(.245,.205,.085),c.r);return mix(green,straw,smoothstep(.48,.74,b.a*.6+a.r*.4))*(.72+.56*d.a);}
 // The mouth of a tunnel: x, z and the way in, and the track height there. s is the side of the second track.
@@ -85,7 +85,9 @@ vec3 around(vec3 d){vec3 up=skyColor(vec3(d.x,abs(d.y),d.z));vec3 low=skyColor(v
    vec3 tar=vec3(.050,.049,.048)*(.75+.5*c.a)*(.85+.3*d.r);tar=mix(tar,vec3(.13,.115,.095),smoothstep(.55,.7,b.a)*.5);
    tar=mix(tar,vec3(.42),(1.-smoothstep(.07,.07+w,lane))*step(.5,fract(along/9.))*step(7.,max(s.x,s.y))*(1.-smoothstep(150.,500.,far)));
    float path=smoothstep(5.-w,5.+w,lane)*(1.-smoothstep(7.-w,7.+w,lane));vec3 slab=vec3(.23,.215,.19)*(.8+.4*d.a);
-   grass=mix(grass,slab,path*open*.85);grass=mix(grass,tar,(1.-smoothstep(5.-w,5.+w,lane))*open);}
+   grass=mix(grass,slab,path*open*.85);grass=mix(grass,tar,(1.-smoothstep(5.-w,5.+w,lane))*open);
+   // After dark each street lamp lights a pool; the lamps stand every 32 m, on alternate sides (see onStreets in city.ts).
+   if(uSunC.w>0.&&open>0.){float d=abs(mod(along,32.)-16.);lookAdd=grass*vec3(1.,.70,.38)*uSunC.w*open*(1.5*exp(-(d*d+lane*lane*1.3)/70.)+.10*exp(-lane*lane/90.));}}
   grass=mix(mix(vec3(.135,.108,.082),vec3(.21,.165,.115),d.a),grass,smoothstep(.02,.24,track+(c.r-.5)*.22));
   baseColor.rgb=grass;}
 #endif
@@ -100,6 +102,12 @@ vec3 around(vec3 d){vec3 up=skyColor(vec3(d.x,abs(d.y),d.z));vec3 low=skyColor(v
  // Trains polish the top of a rail; its sides rust.
  baseColor.rgb=mix(vec3(.105,.048,.026)*(.7+.6*texture2D(uNoiseT,toWorld(vPositionW.xz)/3.).r),vec3(.36,.35,.34),smoothstep(.75,.95,normalW.y));
 #endif
+#if LOOK==13
+ // Small homes: patched, damp plaster under corrugated tin that rusts sheet by sheet. Blue plastic sheets stay blue.
+ {vec2 q=toWorld(vPositionW.xz);vec4 a=texture2D(uNoiseT,vec2(dot(q,vec2(.7,.7)),vPositionW.y*.6)/7.),b=texture2D(uNoiseT,q/23.);float up=smoothstep(.75,.9,normalW.y)*step(baseColor.b,baseColor.r*2.4);
+  float near=1.-smoothstep(.04,.16,length(fwidth(q)));vec3 tin=mix(vec3(.21,.22,.225),vec3(.20,.085,.040),smoothstep(.42,.66,texture2D(uNoiseT,floor(q/vec2(.9,2.4))/37.).r*.5+b.a*.5))*(1.+.30*sin(q.x*28.)*near)*(.8+.4*a.a);
+  baseColor.rgb=mix(baseColor.rgb*(1.-.45*smoothstep(.44,.68,a.r)-.25*smoothstep(.45,.7,a.a)),tin,up);}
+#endif
 #if LOOK==12
  // vColor.a rises to 1 on the centre line of each track. Rust falls by the rails, oil between them, dust everywhere.
  {vec2 q=toWorld(vPositionW.xz);vec4 a=texture2D(uNoiseT,q/57.),b=texture2D(uNoiseT,q/6.3);float off=(1.-vColor.a)*1.5,rust=exp(-pow((off-.838)/.24,2.))*step(.001,vColor.a),oil=1.-smoothstep(.15,.62,off);
@@ -113,21 +121,26 @@ vec3 around(vec3 d){vec3 up=skyColor(vec3(d.x,abs(d.y),d.z));vec3 low=skyColor(v
   baseColor.rgb*=1.-(1.-up)*own*.22*smoothstep(.5,.72,s.a);baseColor.rgb=mix(baseColor.rgb,vec3(.085,.075,.066),up*(.24+.55*smoothstep(.34,.64,grime)));}
 #endif
 #if LOOK==6
- {float glass=step(.5,baseColor.a);vec2 w=floor(vDiffuseUV+.001);
+ {vec2 w=floor(vDiffuseUV+.001);bool shop=false;
+  // The glass is worked out, not read from the picture, so that its edges stay straight at any distance.
+  vec2 e=fwidth(vDiffuseUV)*.7+.002,g0=fract(vDiffuseUV+.001),g1=smoothstep(vec2(.26,.34)-e,vec2(.26,.34)+e,g0)*(1.-smoothstep(vec2(.74,.76)-e,vec2(.74,.76)+e,g0));float glass=g1.x*g1.y*smoothstep(.018-e.x*.3,.018+e.x,abs(g0.x-.5)+e.x*.4);
   // Each bay differs: curtains, air conditioners, balcony rails, shops along the street; rain leaves streaks below.
   vec2 f=fract(vDiffuseUV+.001),one=w+floor(vColor.rg*83.);float k=h21(one+3.),fine=1.-smoothstep(.12,.5,length(fwidth(vDiffuseUV)));
   vec4 a=texture2D(uNoiseT,vDiffuseUV*vec2(.11,.012)+vColor.rg*3.),b=texture2D(uNoiseT,vDiffuseUV*.017+vColor.gb*5.);
   float g=dot(baseColor.rgb,vec3(.3,.59,.11));baseColor.rgb=mix(baseColor.rgb,vec3(g)*vec3(1.04,1.,.93),.28*(1.-glass));
   baseColor.rgb*=1.-(1.-glass)*(.20*smoothstep(.35,.80,a.r)+.20*smoothstep(.3,.8,b.r));
   if(w.y>.5){
-   if(glass>.5&&k<.55)baseColor.rgb=mix(baseColor.rgb,k<.2?vec3(.26,.24,.20):k<.38?vec3(.16,.09,.07):vec3(.09,.13,.15),fine*.55*step(f.y,.80)*step(k<.3?.26:.52,f.x));
+   baseColor.rgb=mix(baseColor.rgb,vec3(.20,.24,.275)*vec3(.8+.5*f.y),glass);
+   if(k<.55)baseColor.rgb=mix(baseColor.rgb,k<.2?vec3(.26,.24,.20):k<.38?vec3(.16,.09,.07):vec3(.09,.13,.15),glass*fine*.55*step(f.y,.80)*step(k<.3?.26:.52,f.x));
    if(k>.70&&f.x>.60&&f.x<.86&&f.y>.10&&f.y<.27)baseColor.rgb=mix(baseColor.rgb,vec3(.50,.49,.46)*(f.y<.13?.4:1.)*(length((f-vec2(.70,.19))*vec2(1.,.95))<.05?.45:1.),fine);
    else if(k<.34&&f.x>.08&&f.x<.92&&f.y>.10&&f.y<.44){float bar=step(.5,fract(f.x*13.)),top=step(.41,f.y);baseColor.rgb=mix(baseColor.rgb,mix(vec3(.16,.15,.14),k<.12?vec3(.20,.34,.38):vec3(.42,.38,.33),max(top,bar)),fine*.9);}
   }else if(h21(floor(vColor.rg*83.)+vec2(9.,1.))<.6){
-   glass=0.;vec3 board=k<.25?vec3(.55,.12,.10):k<.5?vec3(.10,.24,.45):k<.75?vec3(.62,.46,.10):vec3(.12,.34,.20);float shut=step(.45,fract(k*7.));
+   shop=true;glass=0.;vec3 board=k<.25?vec3(.55,.12,.10):k<.5?vec3(.10,.24,.45):k<.75?vec3(.62,.46,.10):vec3(.12,.34,.20);float shut=step(.45,fract(k*7.));
    baseColor.rgb=f.y>.74&&f.y<.95?board:f.x>.07&&f.x<.93&&f.y<.74?mix(vec3(.10,.09,.085),vec3(.34,.36,.37)*(.75+.35*step(.5,fract(f.y*17.))),shut):baseColor.rgb;glass=(1.-shut)*step(.07,f.x)*step(f.x,.93)*step(f.y,.74);
   }
-  float on=step(h21(w+floor(vColor.rg*61.)),.46*uSunC.w);baseColor.rgb=linear(baseColor.rgb);lookGlow=glass*on*(.6+.8*h21(w+7.));baseColor.a=1.;}
+  float on=step(h21(w+floor(vColor.rg*61.)),.46*uSunC.w);baseColor.rgb=linear(baseColor.rgb);lookGlow=glass*on*(.6+.8*h21(w+7.));
+  // Shops stay open into the evening, under lit boards.
+  if(w.y<.5&&shop){lookGlow=glass*uSunC.w*1.1;if(f.y>.74&&f.y<.95)lookAdd=baseColor.rgb*vec3(1.,.9,.75)*uSunC.w*.55;}baseColor.a=1.;lookGlass=glass;}
 #endif
 `,
   CUSTOM_FRAGMENT_BEFORE_FRAGCOLOR:`
@@ -156,7 +169,10 @@ vec3 around(vec3 d){vec3 up=skyColor(vec3(d.x,abs(d.y),d.z));vec3 low=skyColor(v
   color.rgb+=baseColor.rgb*pow(1.-clamp(abs(dot(dir,normalize(normalW))),0.,1.),3.)*.12*skyColor(vec3(0.,1.,0.));
 #endif
 #if LOOK==6
-  vec3 mir=reflect(dir,normalW);color.rgb+=skyColor(vec3(mir.x,abs(mir.y),mir.z))*step(.5,1.-step(.2,dot(baseColor.rgb,vec3(1.))))*.24;color.rgb+=vec3(1.,.62,.28)*lookGlow*uSunA.w;
+  vec3 mir=reflect(dir,normalW);color.rgb+=skyColor(vec3(mir.x,abs(mir.y),mir.z))*lookGlass*.24;color.rgb+=vec3(1.,.62,.28)*lookGlow*uSunA.w;
+#endif
+#if LOOK==2 || LOOK==6
+  color.rgb+=lookAdd;
 #endif
   // Inside a tunnel daylight fades within a few metres, and small wall lamps take over.
   float day=1.,bored=0.;
