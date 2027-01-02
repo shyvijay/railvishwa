@@ -69,7 +69,7 @@ export async function createSimulation(canvas:HTMLCanvasElement,quality:Quality,
  const ambient=new HemisphericLight('sky light',Vector3.Up(),scene);ambient.specular=Color3.Black();
  const sun=new DirectionalLight('sun',new Vector3(0,-1,0),scene);
  const world=createWorld(scene,low,heights),air=world.air,train=createTrain(scene),curtain=createCurtain(scene,train.interior,!low);
- const model=parts&&fitModel(scene,air,train,parts,service.coaches-(service.rake==='vande'?2:0)),head=model?HEAD:20;air.nose=head+9.7;air.tail=1-TAIL;
+ const model=parts&&fitModel(scene,air,train,parts,service.coaches-(service.rake==='vande'?2:0)),head=model?HEAD:20;air.nose=head+9.7;air.tail=1-TAIL;air.front=service.rake==='vande'?head+5:head-10.5;
  const people=parts&&createPeople(scene,air,parts,world.root,model?.furnished?train.interior:undefined,low);
  const traffic=parts&&createTraffic(scene,air,parts,model?.letters,low,people?.doorways);
  const passing=parts&&createPassing(scene,air,parts,low);
