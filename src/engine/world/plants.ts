@@ -117,7 +117,7 @@ export function fill(mesh:Mesh,list:Spot[]){
  mesh.setEnabled(list.length>0);if(!list.length)return;mesh.thinInstanceSetBuffer('matrix',matrices(list),16,true);
  mesh.thinInstanceSetBuffer('color',Float32Array.from(list.flatMap(p=>[p.r??1,p.g??1,p.b??1,1])),4,true);mesh.thinInstanceRefreshBoundingInfo();
 }
-export function createPlants(scene:Scene,root:TransformNode,land:Land,mats:{leaf:Material;frond:Material;grass:Material;stone:Material},low:boolean,ultra=false,pilot?:{center:number;material:Material}){
+export function createPlants(scene:Scene,root:TransformNode,land:Land,mats:{leaf:Material;frond:Material;grass:Material;stone:Material},low:boolean,ultra=false,pilot?:{center:number;material:Material;compare?:boolean}){
  const cold=region==='kashmir';
  const near=[[broadleaf(scene,1,9.5,4.6,low?64:120,1.30,ultra)],[broadleaf(scene,2,7,4.4,low?56:105,1.18,ultra)],[cold?conifer(scene,3,15,4.1,low?12:17,low?8:10):broadleaf(scene,3,13,4.0,low?64:120,1.35,ultra)],palmParts(scene,true)];
  const far=[[broadleaf(scene,1,9.5,4.6,18,2.5,ultra)],[broadleaf(scene,2,7,4.4,16,2.3,ultra)],[cold?conifer(scene,3,15,4.1,9,5):broadleaf(scene,3,13,4.0,18,2.5,ultra)],palmParts(scene,false)];
@@ -154,9 +154,13 @@ export function createPlants(scene:Scene,root:TransformNode,land:Land,mats:{leaf
  // Grass lives only around the camera, in small cells reused as the train moves.
  const prototype=pilot?meadow(scene):null;
  if(prototype&&pilot)prototype.material=pilot.material;
- const G=26,ring=3,count=low?900:1700,lawn=Array.from({length:(2*ring+1)**2},()=>({id:'',mesh:clone(blade),ribbons:null as Mesh|null}));lawn.forEach(l=>l.mesh.receiveShadows=true);
+ const G=26,ring=3,count=low?900:1700,lawn=Array.from({length:(2*ring+1)**2},()=>({id:'',mesh:clone(blade),reference:null as Mesh|null,ribbons:null as Mesh|null}));lawn.forEach(l=>l.mesh.receiveShadows=true);
  let pending:[number,number][]=[],lastCell='',lastLawn='';
- return {shadow,cells,update(x:number,z:number,budgetMs:number,place:(m:TransformNode,x:number,z:number)=>void,/** The waterfalls around, which trees leave in view. */falls:()=>Fall[]=()=>[]){
+ let show3D=true;
+ return {shadow,cells,setMeadow(on:boolean){
+  show3D=on;
+  for(const l of lawn){if(l.ribbons)l.ribbons.isVisible=on;if(l.reference)l.reference.isVisible=!on;}
+ },update(x:number,z:number,budgetMs:number,place:(m:TransformNode,x:number,z:number)=>void,/** The waterfalls around, which trees leave in view. */falls:()=>Fall[]=()=>[]){
   const ci=Math.floor(x/SIZE),cj=Math.floor(z/SIZE),id=ci+','+cj,end=performance.now()+budgetMs;
   if(id!==lastCell){lastCell=id;const R=Math.ceil(reach/SIZE);pending=[];for(let i=-R;i<=R;i++)for(let j=-R;j<=R;j++)if(Math.hypot(i,j)*SIZE<=reach&&!cells.has((ci+i)+','+(cj+j)))pending.push([ci+i,cj+j]);pending.sort((a,b)=>Math.hypot(a[0]-ci,a[1]-cj)-Math.hypot(b[0]-ci,b[1]-cj));
    for(const [k,c] of cells)if(Math.hypot(c.x-x,c.z-z)>reach+SIZE*1.5){for(const m of [...c.near,...c.far,c.rocks]){shadow.delete(m);m.dispose();}cells.delete(k);}}
@@ -170,9 +174,14 @@ export function createPlants(scene:Scene,root:TransformNode,land:Land,mats:{leaf
     const solid:Spot[]=[];
     for(let k=0;k<count;k++){const px=i*G+r()*G,pz=j*G+r()*G,size=r(),s=ultra?.34+.58*size:.24+.62*size*size,a=r()*(ultra?6.283:3.14),t=r(),thick=noise(px/9,pz/9,37)*.6+noise(px/31,pz/31,38)*.4;if(r()>(ultra?.22+.68*smooth(-.23,.23,thick):.28+1.5*Math.max(0,thick+.12)))continue;const p=land.nearest(px,pz);if(outside(p.side,p.m)<3.7+t*1.6||land.wet(p,px,pz)||inYard(p.m,outside(p.side,p.m),0)||onRoad(px,pz,5)||Math.abs(outside(p.side,p.m)-27)<(land.town(px,pz,p)>.25?5:1.5)||onTerminus(p.m,p.side))continue;if(cold&&t<snowAt(p.y)*.93)continue;if(land.town(px,pz,p)>.35&&(t<.5||street(px,pz)<7.4))continue;const useBlades=pilot&&Math.abs(p.m-pilot.center)<=250;
      (useBlades?solid:list).push({x:px-(i+.5)*G,y:land.height(px,pz)-.06,z:pz-(j+.5)*G,s,a,tall:s*(ultra?.54+.66*t*t:.55+.95*t*t),r:.82+.35*t,g:.92+.12*s,b:.8});}
+    // The comparison uses identical transforms, with only one mesh visible.
+    if(pilot?.compare&&solid.length){
+     const ref=l.reference??=clone(blade);
+     ref.isVisible=!show3D;ref.receiveShadows=true;fill(ref,solid);place(ref,(i+.5)*G,(j+.5)*G);
+    }else l.reference?.setEnabled(false);
     if(prototype&&solid.length){
      const patch=l.ribbons??=clone(prototype);
-     patch.receiveShadows=true;fill(patch,solid);place(patch,(i+.5)*G,(j+.5)*G);
+     patch.isVisible=show3D;patch.receiveShadows=true;fill(patch,solid);place(patch,(i+.5)*G,(j+.5)*G);
     }else l.ribbons?.setEnabled(false);
     fill(l.mesh,list);place(l.mesh,(i+.5)*G,(j+.5)*G);if(performance.now()>end+6)break;}
    if(need.every(n=>lawn.some(l=>l.id===n)))lastLawn=g;
