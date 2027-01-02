@@ -1,5 +1,5 @@
 import {tunnels,bridges,focusOf,type Span} from '../railway/structures';
-import {TAIL} from '../railway/active';
+import {chosen,TAIL} from '../railway/active';
 import {flyovers,footovers} from './overpasses';
 import {stationGap,stationMeters} from './stations';
 import {footbridges} from './stationplan';
@@ -50,31 +50,37 @@ const overAt=(m:number)=>narrow.reduce((v,n)=>!n.over||m<n.from-300||m>n.to+300?
 /** 0 to 1: how far the drone has moved into the gap between the tracks at `m`. Fully there 30 m before the opening. In an orbit it comes closer to a tunnel before it gives way. */
 export const slotAt=(m:number,high=0,orbit=0,calm=false)=>{const before=mix(330,NEAR_IN,orbit),after=mix(190,NEAR_OUT,orbit);return narrow.reduce((v,n)=>n.cables&&!calm||m<n.from-before||m>n.to+after?v:Math.max(v,(n.over?1-high:1)*Math.min(smooth(n.from-before,n.from-30,m),1-smooth(n.to+20,n.to+after,m))),0);};
 const anji=bridges.find(b=>b.known==='anji');
-/** Height of the cables at Anji Khad above the rails at `m`, highest at the pylon; 0 elsewhere. */
-export const cablesAt=(m:number)=>anji?Math.max(0,156*(1-Math.abs(m-focusOf(anji))/292)):0;
+/** Height of the cables at Anji Khad above the rails at `m`, highest at the pylon; below zero past their ends. They reach further on one side. */
+export const cablesAt=(m:number)=>{if(!anji)return -Infinity;const d=m-focusOf(anji);return 156*(1-Math.abs(d)/(d>0!==!!chosen?.info.back?182:292));};
+/** 0 to 1: how far it must keep to the side of those cables at height `y`. */
+const aside=(m:number,y:number,orbit:number)=>{const c=cablesAt(m);return smooth(mix(-45,-16,orbit),4,c-y)*smooth(4,20,c);};
 const NEAR_IN=70,NEAR_OUT=50;
 /** An orbit round the train over one bridge: how far it reaches along the line and to the sides, its heights, how long a lap takes, and the stretch its middle may use. */
 export type Orbit={b:Span;along:number;side:number;low:number;high:number;lap:number;first:number;last:number;/** A tunnel follows closely, so the circle tightens as the last coach leaves. */tight:boolean};
+/** The share of the train that has left the bridge when the drone goes on with it. */
+export const PASSED=.8;
 /** Shorter bridges are over before the eye settles. */
 const ORBIT_MIN=45;
 function orbitOf(b:Span):Orbit|undefined{
- const long=b.to-b.from,size=b.known==='chenab'?{along:72,side:95,low:14,high:46,lap:17}:b.known==='anji'?{along:100,side:85,low:48,high:110,lap:20}:long>=300||b.depth>=20?{along:50,side:48,low:14,high:30,lap:14}:{along:38,side:32,low:13.5,high:22,lap:12};
+ const long=b.to-b.from,size=b.known==='chenab'?{along:72,side:95,low:14,high:46,lap:17}:b.known==='anji'?{along:long/2-20,side:85,low:34,high:46,lap:24}:long>=300||b.depth>=20?{along:50,side:48,low:14,high:30,lap:14}:{along:38,side:32,low:13.5,high:22,lap:12};
  let from=-Infinity,to=Infinity;for(const t of tunnels){if(t.to<=b.from+5)from=Math.max(from,t.to+NEAR_OUT);else if(t.from>=b.to-5)to=Math.min(to,t.from-NEAR_IN);else return undefined;}
  const along=Math.min(size.along,(to-from)/2),tight=b.known!=='anji'&&tunnels.some(t=>t.from>=b.to-5&&t.from<b.to+600);if(along<18)return undefined; // squeezed between two tunnels
- const clamp=(m:number)=>Math.max(from+along,Math.min(to-along,m)),last=clamp(b.to-15);if(b.known==='anji'){const c=clamp(focusOf(b));return {b,...size,along,first:c,last:c,tight};}
+ const clamp=(m:number)=>Math.max(from+along,Math.min(to-along,m)),last=clamp(b.to-15);if(b.known==='anji'){const c=(b.from+b.to)/2;return {b,...size,first:c,last:c,tight};}
  return {b,...size,along,first:from===-Infinity?from:Math.min(last,from+along),last,tight};
 }
-/** The bridges over which the drone keeps circling the train, for as long as any coach is on them. */
+/** The bridges over which the drone keeps circling the train, until most of the train has passed. */
 export const orbits=bridges.filter(b=>b.to-b.from>=ORBIT_MIN).flatMap(b=>orbitOf(b)??[]);
 /** Goes with the engine, then waits over the bridge while the rest of the train passes, without a jerk. It leaves with the last coach. */
 const middle=(o:Orbit,nose:number)=>{const m=nose-20;if(o.first===o.last)return o.last;const w=Math.min(120,(o.last-o.first)/2),soft=(x:number)=>x<-w?0:x>w?x:(x+w)**2/(4*w),v=o.last-soft(o.last-m);return o.first===-Infinity?v:Math.min(o.last,o.first+soft(v-o.first));};
 /** Round and round, always above the wires, looking at the part of the train that is on the bridge. */
-function orbitPlace(o:Orbit,t:number,nose:number){
- const a=-2*Math.PI*t/o.lap,wait=middle(o,nose)-nose,tail=o.last-o.b.to-L+10,c=wait-tail>60?wait:wait-tail<-60?tail:tail+(wait-tail+60)**2/240,x=Math.cos(a),wide=o.tight?o.side*mix(1,Math.min(1,15/o.side),smooth(o.b.to-260,o.b.to-20,nose-L)):o.side,at:Spot=[c+o.along*x,wide*Math.sin(a),o.b.known==='anji'?mix(o.low,o.high,x*x):mix(o.low,o.high,.5-.5*Math.cos(a*.37))],aim:Spot=[Math.max(-L+12,Math.min(-9,c)),0,2.2]; // at Anji Khad high across the cables and lower beside them
+function orbitPlace(o:Orbit,t:number,nose:number,laps:number){
+ // At Anji Khad it goes round the whole bridge, past the ends of the cables, and is at the far end when the train leaves.
+ const way=o.b.known==='anji',a=way?Math.PI-2*Math.PI*laps*Math.max(0,Math.min(1,(nose-o.b.from+200)/(o.b.to-o.b.from+L*PASSED+200))):-2*Math.PI*t/o.lap,wait=middle(o,nose)-nose,tail=o.last-o.b.to-L+10,c=wait-tail>60?wait:wait-tail<-60?tail:tail+(wait-tail+60)**2/240,x=Math.cos(a),k=o.tight?smooth(o.b.to-L*.95,o.b.to-L*.25,nose-L):0,wide=mix(o.side,Math.min(o.side,13),k),at:Spot=[c+o.along*x,wide*Math.sin(a),way?mix(o.high,o.low,x**4):mix(mix(o.low,o.high,.5-.5*Math.cos(a*.37)),13.5,k)],aim:Spot=[Math.max(-L+12,Math.min(-9,way?c+o.along*x*.5:c)),0,2.2];
  return {at,aim,yaw:Math.atan2(aim[1]-at[1],aim[0]-at[0]),pitch:Math.atan2(aim[2]-at[2],Math.hypot(aim[1]-at[1],aim[0]-at[0]))};
 }
-export function orbitPose(o:Orbit,t:number,nose:number):Pose{
- const p=orbitPlace(o,t,nose),a=orbitPlace(o,t-.4,nose),b=orbitPlace(o,t+.4,nose),turn=Math.atan2(Math.sin(b.yaw-a.yaw),Math.cos(b.yaw-a.yaw));
+/** `laps`: how often it goes round Anji Khad. */
+export function orbitPose(o:Orbit,t:number,nose:number,laps=.5):Pose{
+ const p=orbitPlace(o,t,nose,laps),a=orbitPlace(o,t-.4,nose,laps),b=orbitPlace(o,t+.4,nose,laps),turn=Math.atan2(Math.sin(b.yaw-a.yaw),Math.cos(b.yaw-a.yaw));
  return {along:p.at[0],side:p.at[1],y:p.at[2],yaw:p.yaw,pitch:p.pitch,roll:Math.max(-.3,Math.min(.3,turn/.8*.5)),aim:p.aim,held:1,above:1,orbit:1};
 }
 const near=(a:number,to:number)=>a+Math.atan2(Math.sin(to-a),Math.cos(to-a)),RAD=Math.PI/180;
@@ -103,8 +109,8 @@ export function pose(f:Figure,t:number):Pose{
 }
 /** One pose turning into another. */
 function between(a:Pose,b:Pose,k:number):Pose{const m=(x:number,y:number)=>mix(x,y,k),held=m(a.held,b.held),p=a.aim??b.aim,q=b.aim??a.aim;return {along:m(a.along,b.along),side:m(a.side,b.side),y:m(a.y,b.y),yaw:mix(a.yaw,near(a.yaw,b.yaw),k),pitch:m(a.pitch,b.pitch),roll:m(a.roll,b.roll),aim:p&&q&&[m(p[0],q[0]),m(p[1],q[1]),m(p[2],q[2])],held,above:m(a.above,b.above),orbit:m(a.orbit,b.orbit)};}
-/** Fits a pose to the line, with the engine's nose at `nose` metres: over stations, between the tracks in tunnels. `hold` is the least it stays between the tracks, so that it does not burst out of a tunnel. `ride` is 1 while it belongs to the first coach. */
-export function settle(b:Pose,nose:number,age:number,ride=0,calm=false,hold=0):Flight{
+/** Fits a pose to the line, with the engine's nose at `nose` metres: over stations, between the tracks in tunnels. `hold` is the least it stays between the tracks, so that it does not burst out of a tunnel; `cap` the most, as long as the tunnel is not too close; `lean` the side of the cables it is on, -1 or 1. `ride` is 1 while it belongs to the first coach. */
+export function settle(b:Pose,nose:number,age:number,ride=0,calm=false,hold=0,cap=1,lean=0):Flight{
  let {along,side,y,yaw,pitch,roll}=b;const free=1-ride;
  if(calm)roll=0;else{const s=1-.8*ride;side+=.16*s*Math.sin(age*1.3);y+=.12*s*Math.sin(age*1.9);roll+=.018*Math.sin(age*1.1);}
  // `low`: under the wires, ahead of or behind the train. From there the way up is between the tracks.
@@ -116,9 +122,12 @@ export function settle(b:Pose,nose:number,age:number,ride=0,calm=false,hold=0):F
  // Down in good time before a tunnel.
  const portal=tunnels.reduce((d,t)=>t.to>nose+along?Math.min(d,Math.max(0,t.from-nose-along)):d,Infinity);if(y>18)y=mix(Math.min(y,18+portal*.16),y,b.orbit);
  // Tunnels and overpasses: first up and over the wires, then across, then down between the tracks. Near the engine it falls back to show the train's side.
- const back=mix(mix(-38+(calm?0:24*Math.sin(age*.33)),along,smooth(-70,-130,along)),along,b.orbit),slot=Math.max(slotAt(nose+along,b.above,b.orbit,calm),slotAt(nose+back,b.above,b.orbit,calm),hold)*free,turn=smooth(.1,.6,slot),drop=smooth(.6,.97,slot);
+ const back=mix(mix(-38+(calm?0:24*Math.sin(age*.33)),along,smooth(-60,-200,along)),along,b.orbit),need=(o:number)=>Math.max(slotAt(nose+along,b.above,o,calm),slotAt(nose+back,b.above,o,calm)),out=calm?0:smooth(-25,-5,cablesAt(nose+along)),slot=Math.max(need(1),hold,Math.min(cap,need(smooth(0,.35,b.orbit))*(1-out)))*free,turn=smooth(.1,.6,slot),drop=smooth(.6,.97,slot);
+ y=mix(y,Math.min(y,CROSS),smooth(0,.5,slot)); // down from a great height first
  along=mix(along,back,turn);side=mix(side,SLOT,smooth(.22,.6,slot));y=mix(mix(y,Math.max(y,OVER),smooth(0,.22,slot)*(1-low)),3.25,drop);yaw=mix(yaw,near(yaw,0),turn);pitch=mix(pitch,0,drop);roll*=1-.8*drop;
- if(!calm&&free===1)y=mix(y,Math.max(y,cablesAt(nose+along)),(1-smooth(16,34,Math.abs(side-SLOT)))*(1-drop));
+ if(!calm){const k=aside(nose+along,y,b.orbit)*(1-smooth(.2,.6,slot))*free,way=lean||Math.sign(side)||1;side=mix(side,way*Math.max(34,side*way),k);}
+ // Wherever it had to go, it keeps looking at the train.
+ if(b.aim&&!calm){const [a,z,h]=b.aim,w=b.held*(1-turn)*free*smooth(6,20,Math.hypot(a-along,z-side));yaw=mix(yaw,near(yaw,Math.atan2(z-side,a-along)),w);pitch=mix(pitch,Math.atan2(h-y,Math.hypot(a-along,z-side)),w*(1-station));}
  return {along,side,y,yaw,pitch,roll,slot,ride};
 }
 /** A single figure at one moment, for a look at it alone. */
@@ -129,25 +138,31 @@ const overhead=[...narrow,...stationMeters.flatMap(s=>footbridges(s.m).map(f=>({
 const openSky=(from:number,to:number)=>!overhead.some(n=>n.to>from&&n.from<to);
 /** The programme after the first round, over and over. The ride is not in it: the drone goes inside once, and not again. */
 const ROUND:Figure[]=['circle','front','high','tail','chase','spiral','lap','high','tail','coil'];
+/** The fastest it moves sideways and up or down, in metres a second. */
+const SWERVE=50;
+/** The furthest it falls behind the last coach. The line is not drawn much further back. */
+const FAR=85;
 /** Flies the programme. `line` is the stretch of track it may use. */
 export function createPilot(line:[number,number]=[-Infinity,Infinity]){
- type Leg={f:Figure;t:number;/** Set while it circles over a bridge. */o?:Orbit;/** Seconds since it began, and how many it takes to take over. */mixed:number;over:number};
- let now:Leg={f:'circle',t:0,mixed:1,over:1},next=1,flown=0,been=false,age=0,last=NaN,speed=0,held=0,slot=0;const legs=[now];
+ type Leg={f:Figure;t:number;/** Set while it circles over a bridge. */o?:Orbit;laps?:number;/** Seconds since it began, and how many it takes to take over. */mixed:number;over:number};
+ let now:Leg={f:'circle',t:0,mixed:1,over:1},next=1,flown=0,been=false,age=0,last=NaN,speed=0,held=0,slot=0,behind=0,stuck=0,lean=0,was:Flight|undefined;const legs=[now];
  /** Whether there is room for a figure, from here to where the train will be when it is over. */
  const fits=(f:Figure,nose:number)=>{const ahead=nose+speed*LASTS[f]+400,tail=nose-L;if((f==='high'||f==='tail'||f==='chase'||f==='coil')&&tail-70<line[0])return false;
   if(f==='ride')return nose-120>line[0]&&stationGap(nose-60)>60+speed*DOWN&&openSky(nose-130,nose+speed*(DOWN+2)+340)&&!orbits.some(({b})=>b.to>nose-120&&b.from<nose+speed*RIDE_END+500);
   if(f==='high'||f==='spiral')return !tunnels.some(n=>n.to>tail-60&&n.from<ahead);
   // The low figures are not broken off: none starts shortly before a bridge.
   return ABOVE.has(f)||!orbits.some(({b})=>b.to>nose&&b.from<ahead);};
- const at=(s:Leg,nose:number)=>s.o?orbitPose(s.o,s.t,nose):pose(s.f,s.t),above=()=>!!now.o||ABOVE.has(now.f);
+ const at=(s:Leg,nose:number)=>s.o?orbitPose(s.o,s.t,nose,s.laps):pose(s.f,s.t),above=()=>!!now.o||ABOVE.has(now.f);
  /** Where it is on its way: each leg takes over from the ones before, also while those still blend. */
  const where=(nose:number)=>legs.slice(1).reduce((p,l)=>between(p,at(l,nose),smooth(0,1,l.mixed/l.over)),at(legs[0],nose));
- const begin=(f:Figure,t:number,o:Orbit|undefined,nose:number,cut:boolean)=>{const a=where(nose);now={f,t,o,mixed:0,over:1};const b=at(now,nose);now.over=Math.max(2.5,Math.min(8,Math.hypot(a.along-b.along,a.side-b.side,a.y-b.y)/40));if(cut)legs.length=0;legs.push(now);};
- /** The bridge the train is on or about to reach. Where bridges follow each other, the next one as soon as the engine is there; a well-known one until the whole train is across. */
- const due=(nose:number)=>{const all=orbits.filter(({b})=>nose+Math.max(260,speed*2.8)>b.from&&nose-L<b.to+10);return all.find(o=>o.b.known&&nose>o.b.from-260)??all.findLast(o=>nose>o.b.from)??all[0];};
+ const begin=(f:Figure,t:number,o:Orbit|undefined,nose:number,cut:boolean)=>{const a=where(nose);now={f,t,o,laps:o&&.5+Math.floor(Math.max(0,Math.min(3,(o.b.to-o.b.from+L*PASSED+200)/Math.max(8,speed)/o.lap-.35))),mixed:0,over:1};const b=at(now,nose);now.over=Math.max(2.5,Math.min(o?8:14,Math.hypot(a.along-b.along,a.side-b.side,a.y-b.y)/(o?40:28)));if(cut)legs.length=0;legs.push(now);};
+ /** The bridge the train is on or about to reach, until 80% of the train has passed it. A well-known one comes before any other. */
+ const due=(nose:number)=>{const all=orbits.filter(({b})=>nose+Math.max(260,speed*2.8)>b.from&&nose-L*PASSED<b.to);return all.find(o=>o.b.known&&nose>o.b.from-260)??all.find(o=>o===now.o)??all.find(({b})=>nose<b.to+L*.4);};
  const follow=(nose:number,doors:boolean,cut:boolean)=>{let f:Figure='lap';
   // Going from above the bridges to below them, or back, needs a stretch without any.
   const change=openSky(nose-L-120,nose+speed*10+400),can=(q:Figure)=>(!!now.o||q!==now.f)&&(change||ABOVE.has(q)===above())&&fits(q,nose);f=above()&&!change?'circle':'lap';
+  if(now.o&&nose-L-70>line[0]){ // after a bridge it goes on with the train, over the roofs, from where it is
+   const from=where(nose).along;let t=0;while(t<8&&pose('chase',t).along<from)t+=.25;flown++;held=0;begin('chase',t,undefined,nose,cut);return;}
   if(doors&&!been&&flown>=1&&can('ride')){f='ride';been=true;}else for(let k=0;k<ROUND.length;k++){const q=ROUND[(next+k)%ROUND.length];if(can(q)){f=q;next=(next+k+1)%ROUND.length;break;}}
   flown++;held=0;begin(f,0,undefined,nose,cut);};
  return {/** What it is doing. */figure:()=>now.f,/** The bridge it is circling over. */over:()=>now.o?.b,/** Seconds passed, the nose of the engine in metres, and whether the coach can be entered. */step(dt:number,nose:number,doors:boolean,calm=false):Flight{
@@ -162,6 +177,12 @@ export function createPilot(line:[number,number]=[-Infinity,Infinity]){
   const outside=now.f!=='ride'||now.t<DOWN||now.t>OUT;
   if(now.o?!bridge:now.t>=LASTS[now.f]||seek&&outside&&(now.f==='ride'||!fits(now.f,nose)))follow(nose,doors,jump);
   const done=legs.findLastIndex(l=>l.mixed>=l.over);if(done>0)legs.splice(0,done);
-  const f=settle(where(nose),nose,age,now.f==='ride'&&!now.o&&legs.length<2?aboard(now.t):0,false,jump||now.f==='ride'&&!now.o?0:Math.max(0,slot-dt/1.5));slot=f.slot;return f;
+  const p=where(nose),inside=now.f==='ride'&&!now.o,ride=inside&&legs.length<2?aboard(now.t):0,fresh=jump||inside,ease=dt/(1.8+(Math.abs(p.side)+Math.abs(p.y-OVER))/20*Math.max(p.orbit,smooth(-130,-250,p.along-behind))),leaving=!now.o||nose+speed*Math.max(1,speed/75)>now.o.b.to+L*PASSED,m=nose+(was?.along??0),ahead=was&&cablesAt(m)<12&&(leaving||behind>stuck)?Math.max(slotAt(m+60,1,1),leaving?slotAt(m+60+speed*1.3,1,1):0):0,hold=fresh?0:Math.max(0,slot-ease,Math.min(ahead,slot+ease)),cap=fresh?1:slot+ease;
+  // Leaving a bridge with a tunnel ahead, or kept waiting before one, it comes down in good time.
+  // It hangs back before a tunnel until it has come down between the tracks, and wherever it would have to swerve, and then catches up with the train.
+  const first=fresh?0:Math.max(0,Math.min(Math.max(0,p.along+L+FAR),behind-Math.min(70,behind*.5)*dt)),more=(speed*1.3+120)*dt/12;let f!:Flight,wait=first,least=Infinity;
+  for(let k=0;k<13&&(!k||p.along-first-k*more>-L-FAR);k++){const q=settle({...p,along:p.along-first-k*more},nose,age,ride,false,hold,cap,lean),swerve=fresh||!was||!(dt>0)?0:Math.max(0,Math.hypot(q.side-was.side,q.y-was.y)/dt-SWERVE)+Math.max(0,q.slot-cap)*500+(Math.abs(q.side-SLOT)<20&&cablesAt(nose+q.along)>q.y?200:0);
+   if(swerve<least-.01){least=swerve;f=q;wait=first+k*more;}if(!least)break;}
+  was=f;  stuck=behind;behind=wait;slot=f.slot;if(!lean||fresh||aside(nose+f.along,f.y,p.orbit)===0)lean=Math.sign(f.side)||1;return f;
  }};
 }
