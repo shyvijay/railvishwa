@@ -12,7 +12,7 @@ import {poseAtMeters} from '../src/engine/railway/geography';
 const dir=new URL('../public/routes/',import.meta.url),files=fs.readdirSync(dir).filter(f=>f.endsWith('.scenic.json')),read=(f:string)=>JSON.parse(fs.readFileSync(new URL(f,dir),'utf8')) as ScenicFile;
 test('every line has its places, in order, inside the line, with a name in both languages',()=>{
  assert.equal(files.length,fs.readdirSync(dir).filter(f=>/^\d+\.json$/.test(f)).length);
- for(const f of files){const s=read(f);let last=-1;for(const [kind,m,,,en,mr,a,b] of s.places){assert.match(kind,/^(river|lake|fall|fort|peak|viaduct|tunnel)$/);assert.ok(m>=last,`${f} ${en}`);last=m;assert.ok(en&&/[\u0900-\u097f]/.test(mr),en);if(a!==undefined)assert.ok(a<b!&&m>=a&&m<=b!,en);}
+ for(const f of files){const s=read(f);let last=-1;for(const [kind,m,,,en,mr,a,b] of s.places){assert.match(kind,/^(river|lake|fall|fort|peak|viaduct|tunnel)$/);assert.ok(m>=last,`${f} ${en}`);last=m;assert.ok(en&&(/^26659/.test(f)?/[\u0d00-\u0d7f]/:/[\u0900-\u097f]/).test(mr),en);if(a!==undefined)assert.ok(a<b!&&m>=a&&m<=b!,en);}
   const raw=new URL(f.replace('.scenic.json','.water.bin'),dir),n=s.tiles.length/2;if(!n){assert.ok(!fs.existsSync(raw));continue;}assert.equal(gunzipSync(fs.readFileSync(raw)).length,n*(1024+50),f);}
 });
 test('a return train meets the same places in the other order',()=>{

@@ -18,12 +18,17 @@ RIVERS={'Bhima':('Bhima River','भीमा नदी'),'Sina':('Sina River','�
 'Pravara':('Pravara River','प्रवरा नदी'),'Manyad River':('Manyad River','मन्याड नदी'),'Tittur':('Titur River','तितूर नदी'),'Girna River':('Girna River','गिरणा नदी'),'Bori':('Bori River','बोरी नदी'),'Vaghur River':('Waghur River','वाघूर नदी'),'Nalganga':('Nalganga River','नळगंगा नदी'),'Biswa Ganga River':('Vishwaganga River','विश्वगंगा नदी'),'Dnyanganga River':('Dnyanganga River','ज्ञानगंगा नदी'),'Mun':('Mun River','मन नदी'),'Murna':('Morna River','मोर्णा नदी'),'Katepurna':('Katepurna River','काटेपूर्णा नदी'),'Uma':('Uma River','उमा नदी'),'Dham':('Dham River','धाम नदी'),'Bor River':('Bor River','बोर नदी'),
 'Karha River':('Karha River','कऱ्हा नदी'),'Nira River':('Nira River','नीरा नदी'),'Yerla River':('Yerala River','येरळा नदी'),'Krishna':('Krishna River','कृष्णा नदी'),'Panchganga':('Panchganga River','पंचगंगा नदी'),'Ghataprabha':('Ghataprabha River','घटप्रभा नदी'),'Malaprabha':('Malaprabha River','मलप्रभा नदी'),'Markandeya':('Markandeya River','मार्कंडेय नदी'),'Manjira':('Manjra River','मांजरा नदी'),'Manjira Nadi':('Manjra River','मांजरा नदी'),
 'Kasardi River':('Kasardi River','कासार्डी नदी'),'Kalundre River':('Kalundre River','काळुंद्रे नदी'),'Patalganga':('Patalganga River','पाताळगंगा नदी'),'Balganga':('Balganga River','बाळगंगा नदी'),'Bhogeshwari':('Bhogeshwari River','भोगेश्वरी नदी'),'Amba':('Amba River','अंबा नदी'),'Ashtami River':('Kundalika River at Roha','कुंडलिका नदी, रोहा'),'Kundalika':('Kundalika River','कुंडलिका नदी'),'Kal River':('Kal River','काळ नदी'),'Savitri River':('Savitri River','सावित्री नदी'),'Jagbudi river':('Jagbudi River','जगबुडी नदी'),'Vashishti':('Vashishti River','वाशिष्ठी नदी'),'Gad':('Gad River','गड नदी'),'Kajvi':('Kajali River','काजळी नदी'),'Muchkundi River':('Muchkundi River','मुचकुंदी नदी'),'Vagothan':('Vaghotan River','वाघोटन नदी'),'Karli River':('Karli River','कर्ली नदी')}
+RIVERS|={'Zuari':('Zuari River','जुवारी नदी'),'Sal':('Sal River','साळ नदी'),'Kushavati':('Kushavati River','कुशावती नदी'),
+# Kerala: English and Malayalam.
+'Netravati':('Netravati River','നേത്രാവതി നദി'),'Shiriya (Sire hole)':('Shiriya River','ഷിറിയ പുഴ'),'Mogral River':('Mogral River','മൊഗ്രാൽ പുഴ'),'Chandragiri River':('Chandragiri River','ചന്ദ്രഗിരിപ്പുഴ'),'Kariangode River':('Kariangode River','കാര്യങ്കോട് പുഴ'),'Kuppam':('Kuppam River','കുപ്പം പുഴ'),'Valapattanam':('Valapattanam River','വളപട്ടണം പുഴ'),'Dharmadam River':('Dharmadam River','ധർമ്മടം പുഴ'),'Mayyazhi Puzha':('Mahe River','മയ്യഴിപ്പുഴ'),'Murat River':('Murat River','മൂരാട് പുഴ'),'Kallai River':('Kallai River','കല്ലായിപ്പുഴ'),'Chaliyar River':('Chaliyar River','ചാലിയാർ'),'Kadalundi Puzha':('Kadalundi River','കടലുണ്ടിപ്പുഴ'),'Kunthi':('Kunthi River','കുന്തിപ്പുഴ'),'Bharathapuzha':('Bharathapuzha River','ഭാരതപ്പുഴ'),'Manali River':('Manali River','മണലിപ്പുഴ'),'Kurumali':('Kurumali River','കുറുമാലിപ്പുഴ'),'Chalakudy River':('Chalakudy River','ചാലക്കുടിപ്പുഴ'),'Periyar':('Periyar River','പെരിയാർ'),'Edakochi Kayal':('Vembanad backwaters at Aroor','വേമ്പനാട് കായൽ, അരൂർ'),'Kallada River':('Kallada River','കല്ലടയാർ'),'Vamanapuram River':('Vamanapuram River','വാമനപുരം നദി')}
 LAKES={'Powai Lake':('Powai Lake','पवई तलाव'),'valvan dam':('Valvan Lake','वळवण तलाव'),'Pavana Lake':('Pavana Lake','पवना धरण'),'Tansa Lake':('Tansa Lake','तानसा तलाव'),'Bhatsa Reservoir':('Bhatsa Reservoir','भातसा जलाशय'),'Lake Mukni':('Mukane Lake','मुकणे जलाशय'),'Malhar Sagar':('Malhar Sagar, Nazare Dam','मल्हार सागर, नाझरे धरण'),'Moti Talao':('Moti Talav, Jalna','मोती तलाव, जालना'),'Sindhudurgnagari Lake':('Sindhudurgnagari Lake','सिंधुदुर्गनगरी तलाव'),'Shirura reservoir':('Shirur Reservoir','शिरूर जलाशय'),'Unakal Kere':('Unkal Lake, Hubballi','उणकल तलाव, हुबळी'),'Rankala Lake':('Rankala Lake, Kolhapur','रंकाळा तलाव, कोल्हापूर')}
-FALLS={'Ranpat - Ukshi Waterfall':('Ranpat Waterfall, Ukshi','रानपाट धबधबा, उक्षी'),'Zenith Wateralls':('Zenith Waterfall, Khopoli','झेनिथ धबधबा, खोपोली'),'Kataldhaar Waterfall':('Kataldhar Waterfall','काताळधार धबधबा'),'Gokak Falls':('Gokak Falls','गोकाक धबधबा')}
+LAKES|={'Ashtamudi Lake':('Ashtamudi Lake','അഷ്ടമുടിക്കായൽ'),'Kayamkulam Lake':('Kayamkulam Lake','കായംകുളം കായൽ')}
+FALLS={'Dudhsagar Falls':('Dudhsagar Falls','दूधसागर धबधबा'),'Ranpat - Ukshi Waterfall':('Ranpat Waterfall, Ukshi','रानपाट धबधबा, उक्षी'),'Zenith Wateralls':('Zenith Waterfall, Khopoli','झेनिथ धबधबा, खोपोली'),'Kataldhaar Waterfall':('Kataldhar Waterfall','काताळधार धबधबा'),'Gokak Falls':('Gokak Falls','गोकाक धबधबा')}
 FORTS={'Lohgad':('Lohagad Fort','लोहगड'),'Visapur':('Visapur Fort','विसापूर किल्ला'),'Peb/Vikatgad':('Vikatgad (Peb) Fort','विकटगड, पेब'),'Malhargad':('Malhargad Fort','मल्हारगड'),'Chandangad':('Chandangad Fort','चंदनगड'),'Vandangad':('Vandangad Fort','वंदनगड'),'Avchitgad':('Avchitgad Fort','अवचितगड'),'Mahuli-Bhandargad-Palasgad':('Mahuli Fort','माहुली किल्ला'),'Karnala':('Karnala Fort','कर्नाळा किल्ला'),'Shrivardhan':('Rajmachi Fort, Shrivardhan','राजमाची, श्रीवर्धन'),'Manranjan':('Rajmachi Fort, Manaranjan','राजमाची, मनरंजन'),'Malanggad':('Malanggad Fort','मलंगगड'),'Irshalgad':('Irshalgad','इर्शाळगड'),'Rajahamsagad':('Rajhansgad, Yellur Fort','राजहंसगड, येळ्ळूर'),'Ankai Tankai Jain Caves':('Ankai-Tankai Fort','अंकाई-टंकाई किल्ला')}
 PEAKS={"Duke's Nose":("Duke's Nose",'नागफणी'),'Chanderi':('Chanderi peak','चंदेरी सुळका'),'Ghoradeshwar':('Ghoradeshwar hill','घोराडेश्वर')}
 # Places on the line itself: its bridges and tunnels are mapped, but without these names. Metres along the line.
-ON={'11003':[('viaduct',343109,343560,'Panval Nadi Viaduct','पानवळ नदी पूल'),('tunnel',321841,328361,'Karbude Tunnel, 6.5 km','करबुडे बोगदा, ६.५ किमी')]}
+ON={'18048':[('viaduct',69475,69544,'Dudhsagar viaduct','दूधसागर पूल')],'26659':[('river',567614,567797,'Paravur Lake','പരവൂർ കായൽ'),('river',572403,572603,'Edava Nadayara backwater','ഇടവ നടയറ കായൽ')],
+'11003':[('viaduct',343109,343560,'Panval Nadi Viaduct','पानवळ नदी पूल'),('tunnel',321841,328361,'Karbude Tunnel, 6.5 km','करबुडे बोगदा, ६.५ किमी')]}
 SAME={('Bhima','22225'):('Bhima River, Ujani backwater','भीमा नदी, उजनी बॅकवॉटर'),('Bhima','22143'):('Bhima River, Ujani backwater','भीमा नदी, उजनी बॅकवॉटर')}
 STEP,Q=24,32;SIZE=STEP*Q;FINE=8;NEAR=2600   # shoreline grid, points along a tile, drawing grid, reach from the line
 def geom(b):
@@ -119,7 +124,11 @@ def build(arg):
     for m,_ in cross:
       x=next((x for x in j['bridges'] if x[0]-60<m<x[1]+60),None)
       if x:wide=max(wide,min(46.,(x[1]-x[0])*.27))
-    for c,e in zip(q,q[1:]):cover(np.stack([c,e]),('l',c,e,wide))
+    # A torrent has no level water: where the ground drops more than 1 in 10 along the stream, its bed is left alone.
+    u=np.r_[0,np.cumsum(np.hypot(*np.diff(q,axis=0).T))];g=np.arange(0,u[-1]+30,30.);h=dem(*ll(np.interp(g,u,q[:,0]),np.interp(g,u,q[:,1])));fall=np.abs(np.interp(g+150,g,h)-np.interp(g-150,g,h))/300
+    fall=np.array([fall[max(0,k-17):k+18].max() for k in range(len(fall))]) # nor close above and below, where the heights of its water would be mixed up
+    for c,e,m in zip(q,q[1:],(u[1:]+u[:-1])/2):
+      if np.interp(m,g,fall)<.10:cover(np.stack([c,e]),('l',c,e,wide))
   M=72//FINE+1;N=SIZE//FINE+2*M;tiles=[];blobs=[];lev={}
   for (i,k),items in sorted(cells.items()):
     im=Image.new('1',(N,N));d=ImageDraw.Draw(im);to=lambda q:[((x-i*SIZE)/FINE+M,(z-k*SIZE)/FINE+M) for x,z in q]
@@ -141,7 +150,7 @@ def build(arg):
     tiles.append((i,k));blobs.append(v)
     yy,xx=np.nonzero(w[M:N-M:2,M:N-M:2]) # surface height: a low value of the ground over the water, on a grid of 192 m
     if len(xx):
-      X=i*SIZE+xx*2.*FINE;Z=k*SIZE+yy*2.*FINE;h=dem(*ll(X,Z))
+      X=i*SIZE+xx*2.*FINE;Z=k*SIZE+yy*2.*FINE;h=np.maximum(dem(*ll(X,Z)),.2) # never below the sea
       for key in set(zip((X//192).astype(int).tolist(),(Z//192).astype(int).tolist())):
         s_=(X//192==key[0])&(Z//192==key[1]);lev[key]=(float(np.percentile(h[s_],30)),int(s_.sum()))
   out=[]

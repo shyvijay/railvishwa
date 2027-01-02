@@ -25,9 +25,11 @@ export function landscape(km:number) {
   if(!chosen)return km>=60 && km<100 ? 'Western Ghats' : km>=138 || km<8 ? 'Urban corridor' : 'Deccan countryside';
   if(inCity(km))return 'Urban corridor';
   if(region){const start=chosen.info.back?total-km:km,from=(map:string)=>{const s=stationKm(map);return start>=(chosen!.info.back?total-s:s);};
+    if(region==='kerala')return from('Thiruvananthapuram North')?'Kerala coast':from('Kollam Junction')?'Kollam coast':from('Karunagapalli railway station')?'Ashtamudi backwaters':from('Kumbalam')?'Alappuzha backwaters':from('Shoranur Junction')?'Kerala midlands':from('Tirunnavaya')?'Bharathapuzha valley':'Malabar coast';
     return region==='kashmir'?from('Qazigund')?'Kashmir valley':from('Sangaldan')?'Pir Panjal range':from('Udhampur')?'Chenab hills':'Jammu hills':from('Pamban')?'Rameswaram island':from('Uchippuli')?'Palk Strait coast':'Tamil plains';}
   if(lineId==='11003')return inGhats(km)?'Konkan hills':'Konkan coast';
-  if(inGhats(km))return 'Western Ghats';
+  if(inGhats(km))return lineId==='18048'?'Braganza Ghat':'Western Ghats';
+  if(lineId==='18048'){const m=chosen.info.back?total-km:km;return m<46?'Goa plain':m<62?'Goa foothills':m<150?'Western Ghats':'Dharwad plateau';}
   const past=(map:string)=>chosen!.file.stations.some(s=>s[1]===map&&(chosen!.info.back?km<=s[0]/1000:km>=s[0]/1000)),has=(map:string)=>chosen!.file.stations.some(s=>s[1]===map);
   if(has('Karjat')&&!past('Karjat')||has('Kasara')&&!past('Kasara'))return 'Konkan plain';
   if(lineId==='12135'&&past('Badnera Junction'))return 'Vidarbha';

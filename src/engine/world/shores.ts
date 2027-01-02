@@ -2,6 +2,7 @@ import {Mesh,VertexData,type Material,type Scene,type TransformNode} from '@baby
 import {poseAtMeters} from '../railway/geography';
 import {bridges,surfaceOf} from '../railway/structures';
 import {clamp,mix,smooth} from './noise';
+import {torrent} from './gorge';
 // Rivers, lakes and creeks with their mapped shorelines, from scripts/geo-processing/build_scenic.py. Each tile of
 // 768 m holds the distance to the shore at 32 by 32 points, and the height of the water at 5 by 5.
 const STEP=24,Q=32,SIZE=STEP*Q,N=5,NODE=192;
@@ -19,7 +20,7 @@ export function unpackShores(raw:Uint8Array,tiles:number[]){
  for(let k=0;k<level.length;k++)if(weight[k])level[k]+=fix[k]/Math.max(1,weight[k]);
  function height(x:number,z:number):number|undefined{const i=Math.floor(x/SIZE),j=Math.floor(z/SIZE),k=slot.get(key(i,j));if(k===undefined)return undefined;const u=(x-i*SIZE)/NODE,v=(z-j*SIZE)/NODE,a=Math.min(N-2,Math.floor(u)),b=Math.min(N-2,Math.floor(v)),o=k*N*N+b*N+a;return mix(mix(level[o],level[o+1],u-a),mix(level[o+N],level[o+N+1],u-a),v-b);}
  function point(i:number,j:number){const k=slot.get(key(i>>5,j>>5));return k===undefined?-KNOWN:sd[k*Q*Q+(j&31)*Q+(i&31)];}
- return {tiles,/** Metres from the shore: positive in the water, -60 wherever no water is near. */inside(x:number,z:number){const u=x/STEP,v=z/STEP,i=Math.floor(u),j=Math.floor(v);if(!slot.has(key(i>>5,j>>5)))return -KNOWN;return mix(mix(point(i,j),point(i+1,j),u-i),mix(point(i,j+1),point(i+1,j+1),u-i),v-j);},
+ return {tiles,/** Metres from the shore: positive in the water, -60 wherever no water is near. */inside(x:number,z:number){if(torrent(x,z))return -KNOWN;const u=x/STEP,v=z/STEP,i=Math.floor(u),j=Math.floor(v);if(!slot.has(key(i>>5,j>>5)))return -KNOWN;return mix(mix(point(i,j),point(i+1,j),u-i),mix(point(i,j+1),point(i+1,j+1),u-i),v-j);},
   /** Height of the water surface. */height,
   /** The ground beside and below the water. `free` is 0 where the railway's own bank must stay. */
   bed(h:number,x:number,z:number,s:number,free:number){const top=height(x,z);if(top===undefined)return h;
