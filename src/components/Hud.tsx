@@ -18,10 +18,6 @@ export function StationLabel({at,status:s}:{at:AtStation;status:TrainStatus}){
   const [mr,,en]=NAMES[at.name]??['','',at.name.toUpperCase()];
   return <div className="station-label" role="status"><div>{mr&&<span lang="mr">{mr}</span>}<strong>{en}</strong></div><small>{at.state==='stopped'?s.departs!==null?`Stopped, departs ${clockText(s.departs)}`:'Arrived':BOARD[at.state]}</small></div>;
 }
-/** The fourth quarter of the split view: the status in one place. */
-export function SplitStatus(p:{status:TrainStatus;time:number;day?:string}){
-  return <div className="tile status"><strong>{train.number} {train.name}</strong><span>{headline(p.status,p.time,p.day)}</span><Hud view="locomotive" {...p}/></div>;
-}
 /** The same status, shown as each place on the train would show it. */
 export default function Hud({view,status:s,time,day}:{view:View;status:TrainStatus;time:number;day?:string}){
   const toNext=s.next?Math.max(0,s.next.km-s.km):0;

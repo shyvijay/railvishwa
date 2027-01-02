@@ -47,7 +47,7 @@ export function createSound(emu=false){
   start(){on=true;void ctx.resume();to(out.gain,.9,.3);},
   stop(){on=false;to(out.gain,0,.08);setTimeout(()=>{if(!on&&ctx.state==='running')void ctx.suspend();},500);},
   update(dt:number,s:Scene){if(!on||ctx.state!=='running')return;view=s.view;
-   const v=s.moving?s.speed:0,k=Math.min(1.2,v/100),inside=s.view==='passenger',cab=s.view==='locomotive',open=s.view==='aerial',quiet=1-Math.min(1,k*1.6),now=ctx.currentTime;
+   const v=s.moving?s.speed:0,k=Math.min(1.2,v/100),inside=s.view==='passenger',cab=s.view==='locomotive',open=!inside&&!cab,quiet=1-Math.min(1,k*1.6),now=ctx.currentTime;
    to(wall.frequency,inside?1150:cab?2400:9000);
    // Recorded running sound, louder and a little higher with speed. What it replaces is turned down.
    const aboard=!!runs.coach&&!!runs.outside,made=aboard?.15:1,hush=aboard?.4:1,run=v>.5?Math.min(1.15,k)**.75:0,rate=.68+.34*k;
