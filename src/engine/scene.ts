@@ -164,7 +164,8 @@ export async function createSimulation(canvas:HTMLCanvasElement,quality:Quality)
    else if(line.terminus==='end'&&m>CSMT.m-150){camera.fov=.40;camera.position.set(-17,24,134);camera.setTarget(new Vector3(13,9.5,8));} // from ahead, with the CSMT building beyond
    else{const x=74,z=-88,o=w.origin,c=Math.cos(o.heading),s=Math.sin(o.heading);camera.fov=.40;camera.position.set(x,Math.max(30,world.land.height(o.x+x*c+z*s,o.z-x*s+z*c)-o.y+9),z);camera.setTarget(new Vector3(0,3,2));}
   }
-  curtain.update(elapsed);if(view==='passenger'){const p=w.carriage(0).pitch;camera.rotation.z=-p;camera.position.y=2.40+seat.z*Math.sin(p)+Math.sin(elapsed*5.2)*(.003+.008*Math.min(1.3,speed/100));}else camera.rotation.z=0;
+  curtain.update(elapsed);if(view==='passenger'){const p=w.carriage(0).pitch;camera.upVector.set(0,Math.cos(p),-Math.sin(p)); // level with the coach, not with the land
+  camera.position.y=2.40+seat.z*Math.sin(p)+Math.sin(elapsed*5.2)*(.003+.008*Math.min(1.3,speed/100));}else camera.upVector.set(0,1,0);
   {const at=metersAtKm(km)+camera.position.z,t=tunnelAt(at);air.deep=t?Math.max(.01,Math.min(at-t.from,t.to-at)):0;}
   // Sun direction, turned into the train's own frame.
   const a=light.azimuth*Math.PI/180,e=light.elevation*Math.PI/180,sx=Math.sin(a)*air.cos-Math.cos(a)*air.sin,sz=Math.sin(a)*air.sin+Math.cos(a)*air.cos,low_=Math.max(e,.02);
