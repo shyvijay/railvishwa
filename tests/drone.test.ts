@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {gunzipSync} from 'node:zlib';
-import {fly,pose,slotAt,narrowAt,createPilot,below,FIGURES,LASTS,LENGTH,OVER,DOWN,OUT,RIDE_END,type Flight} from '../src/engine/world/drone';
+import {fly,pose,slotAt,narrowAt,createPilot,orbits,PASSED,FIGURES,LASTS,LENGTH,OVER,DOWN,OUT,RIDE_END,type Flight} from '../src/engine/world/drone';
 import {checkFlight} from './flight';
 import {createLand,unpackHeights} from '../src/engine/world/land';
 import {tunnels} from '../src/engine/railway/structures';
@@ -18,7 +18,7 @@ test('it slips between the tracks before every tunnel and overpass',()=>{
  for(const m of [...tunnels.flatMap(t=>[t.from,t.to]),...flyovers,...footovers])assert.ok(slotAt(m)>.999,String(m));
  for(const t of tunnels)assert.ok(narrowAt((t.from+t.to)/2));
 });
-const clear=(reach:number)=>{let nose=70000;while([0,-90,40,-LENGTH,-LENGTH/2].some(d=>slotAt(nose+d)||stationGap(nose+d)<600)||below.some(b=>nose>b.from-reach&&nose<b.to+reach))nose+=50;return nose;};
+const clear=(reach:number)=>{let nose=70000;while([0,-90,40,-LENGTH,-LENGTH/2].some(d=>slotAt(nose+d)||stationGap(nose+d)<600)||orbits.some(({b})=>nose>b.from-reach&&nose<b.to+reach))nose+=50;return nose;};
 const turn=(a:number,b:number)=>Math.abs(Math.atan2(Math.sin(a-b),Math.cos(a-b))),gap=(a:Flight,b:Flight)=>Math.hypot(a.along-b.along,a.side-b.side,a.y-b.y);
 test('every figure flies smoothly, starts and ends above the wires, and shows the train',()=>{
  const nose=clear(900);
@@ -45,4 +45,19 @@ test('the pilot goes inside once at most, never without open doors or with reduc
 });
 test('near the start of the line it stays with the front of the train',()=>{
  const q=createPilot([30,1e9]);const nose=70;for(let t=0;t<200;t+=.1){q.step(.1,nose,false);assert.ok(!['tail','high','chase','coil'].includes(q.figure()));}
+});
+test('over every bridge it keeps circling the train, without a jump, until 80% of it has passed, and then follows it',()=>{
+ const o=orbits.find(({b})=>b.to-b.from>=120)??orbits[0],speed=90,pilot=createPilot();let turned=0,last:Flight|undefined,n=0;
+ for(let nose=o.b.from-1500;nose<o.b.to+LENGTH*1.2;nose+=speed*.05){const f=pilot.step(.05,nose,false);if(last)assert.ok(gap(f,last)<12,`jump of ${gap(f,last)} at ${nose}`);
+  if(nose>o.b.from+60&&nose<o.b.to+LENGTH*PASSED-10){n++;assert.ok(pilot.over(),`not circling at ${nose-o.b.from}`);assert.ok(f.slot>.3||f.y>OVER,`down to ${f.y}`);turned+=Math.abs(Math.atan2(Math.sin(f.yaw-last!.yaw),Math.cos(f.yaw-last!.yaw)));}
+  if(nose>o.b.to+LENGTH*PASSED+speed*.1)assert.ok(pilot.over()!==o.b,'still at the bridge');last=f;}
+ assert.ok(n>50&&turned>1.5,`turned ${turned}`);
+});
+test('it never swoops: sideways and up or down it stays below 80 m/s at a fast replay',()=>{
+ const pilot=createPilot();let last:Flight|undefined;const from=orbits[0].b.from-3000,to=orbits.at(-1)!.b.to+1000;
+ for(let nose=from;nose<to;nose+=75*.05){const f=pilot.step(.05,nose,false);if(last){const v=Math.hypot(f.side-last.side,f.y-last.y)/.05;assert.ok(v<80,`${v.toFixed(0)} m/s with the nose at ${nose.toFixed(0)}`);}last=f;}
+});
+test('it stays where it is while no time passes',()=>{
+ const pilot=createPilot(),nose=orbits[0].b.from+60;for(let t=0;t<5;t+=.1)pilot.step(.1,nose-90*(5-t),false);
+ const a=pilot.step(0,nose,false),b=pilot.step(0,nose,false);assert.ok(Object.values(b).every(Number.isFinite));assert.ok(gap(a,b)<.01);
 });

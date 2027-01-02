@@ -3,8 +3,10 @@ import {Mesh,MeshBuilder,VertexData,DynamicTexture,TransformNode,type Scene,type
 import {poseAtMeters} from '../railway/geography';
 import {stationMeters,STATION_HALF,type Land} from './land';
 import {underOverpass} from './overpasses';
+import {onRoad,SERVICE} from './roads';
 import {SECOND_TRACK,extraPairs,pairOffset,lastTrack,outside} from './corridor';
 import {fill,type Spot} from './plants';
+import {core,inYard} from './yard';
 import {sweep} from './track';
 import {createFurniture,type FurnitureMats} from './furniture';
 import {footbridges,stairZone,onTerminus,LINE_START} from './stationplan';
@@ -30,11 +32,13 @@ export function createPlaces(scene:Scene,root:TransformNode,land:Land,mats:{faca
  const SIZE=512,reach=low?1600:3200;type Cell={x:number;z:number;meshes:Mesh[]};const cells=new Map<string,Cell>(),shadow=new Set<Mesh>();
  const clone=(m:Mesh)=>{const c=m.clone(m.name,root);c.makeGeometryUnique();c.isPickable=false;c.receiveShadows=true;return c;};
  function build(i:number,j:number,place:Place):Cell{
-  const r=random(i,j,303),lists:Spot[][]=[[],[],[]],cx=(i+.5)*SIZE,cz=(j+.5)*SIZE,LOT=32;
+  const r=random(i,j,303),lists:Spot[][]=[[],[],[]],cx=(i+.5)*SIZE,cz=(j+.5)*SIZE,LOT=32,hubAt=lineAt;
   for(let a=0;a<SIZE/LOT;a++)for(let b=0;b<SIZE/LOT;b++){
-   const q=r(),kind=r(),x=i*SIZE+(a+.35+r()*.3)*LOT,z=j*SIZE+(b+.35+r()*.3)*LOT,tone=plaster[Math.floor(r()*plaster.length)],g=.72+r()*.3,vary=r(),p=land.nearest(x,z);if(p.d<200&&(outside(p.side,p.m)<27.6||land.wet(p,x,z)||underOverpass(p.m,outside(p.side,p.m),16))||onTerminus(p.m,p.side,12))continue;
-   if((a+i*16)%5===0||(b+j*16)%6===0)continue;const t=land.town(x,z,p);if(t<.12||q>t*.95+.08)continue;const h=land.height(x,z);if(Math.abs(land.height(x+9,z)-h)+Math.abs(land.height(x,z+9)-h)>4)continue;
-   const v=t>.72&&kind<.16&&h<60?2:t>.55&&kind<.72?1:0;lists[v].push({x:x-cx,y:h-.3,z:z-cz,s:1,tall:v===0?1:v===1?[.4,.6,.8,1][Math.floor(vary*4)]:.6+.7*vary,w:.85+vary*.3,d:.9+.25*q,a:(Math.floor(vary*8)%2)*Math.PI/2+.3,r:tone[0]*g,g:tone[1]*g,b:tone[2]*g});
+   const q=r(),kind=r(),x=i*SIZE+(a+.35+r()*.3)*LOT,z=j*SIZE+(b+.35+r()*.3)*LOT,tone=plaster[Math.floor(r()*plaster.length)],g=.72+r()*.3,vary=r(),p=land.nearest(x,z);if(p.d<200&&inYard(p.m,outside(p.side,p.m),12)||onRoad(x,z,17)||land.wet(p,x,z)||p.d<200&&(outside(p.side,p.m)<SERVICE+16||land.wet(p,x+14,z+10)||land.wet(p,x-14,z-10)||underOverpass(p.m,outside(p.side,p.m),16))||onTerminus(p.m,p.side,12))continue;
+   if((a+i*16)%5===0||(b+j*16)%6===0)continue;const t=land.town(x,z,p),hub=core(p.d<200?p.m:hubAt)*(t>.4?1:0);if(t<.12||q>t*.95+.08+hub*.5)continue;const h=land.height(x,z);if(Math.abs(land.height(x+9,z)-h)+Math.abs(land.height(x,z+9)-h)>4)continue;
+   const v=t>.72&&kind<(h<60?.16:0)+hub*.10?2:t>.55&&kind<.72+hub*.2||hub>.3&&kind<.6?1:0;lists[v].push({x:x-cx,y:h-.3,z:z-cz,s:1,tall:v===0?1:v===1?[.4,.6,.8,1][Math.floor(vary*4)]:.6+.7*vary,w:.85+vary*.3,d:.9+.25*q,a:(Math.floor(vary*8)%2)*Math.PI/2+.3,r:tone[0]*g,g:tone[1]*g,b:tone[2]*g});
+   // Around the larger stations the plots are built up: a lower house fills the gap beside the first.
+   if(hub>.15&&q<.75&&v<2){const X=(i*SIZE+(a+.84)*LOT),Z=(j*SIZE+(b+.80)*LOT),y=land.height(X,Z),n=land.nearest(X,Z),o=plaster[Math.floor(q*97)%plaster.length];if((a+1+i*16)%5&&(b+1+j*16)%6&&!land.wet(n,X,Z)&&!onRoad(X,Z,14)&&!onTerminus(n.m,n.side,12)&&!(n.d<200&&(outside(n.side,n.m)<SERVICE+15||inYard(n.m,outside(n.side,n.m),12)||underOverpass(n.m,outside(n.side,n.m),12)))&&Math.abs(y-h)<3)lists[1].push({x:X-cx,y:y-.3,z:Z-cz,s:1,tall:[.4,.6,.8][Math.floor(vary*2.99)],w:.56,d:.62+.2*vary,a:lists[v].at(-1)!.a,r:o[0]*g,g:o[1]*g,b:o[2]*g});}
   }
   const cell:Cell={x:cx,z:cz,meshes:[]};lists.forEach((l,k)=>{if(!l.length)return;const body=clone(kinds[k].body),top=clone(kinds[k].top);fill(body,l);fill(top,l.map(s=>({...s,r:.9,g:.9,b:.9})));for(const m of [body,top]){place(m,cx,cz);cell.meshes.push(m);}});return cell;
  }
@@ -76,8 +80,8 @@ export function createPlaces(scene:Scene,root:TransformNode,land:Land,mats:{faca
 out.push(...f.flat);
   out.forEach(m=>place(m,o.x,o.z,o.y));return out;
  }
- let last='',pending:[number,number][]=[];
- return {shadow,stations,/** Sets the platform clocks. */clock(seconds:number){time=seconds;furniture.tell(seconds);},update(x:number,z:number,meters:number,place:Place){
+ let last='',pending:[number,number][]=[],lineAt=0;
+ return {shadow,stations,/** Sets the platform clocks. */clock(seconds:number){time=seconds;furniture.tell(seconds);},update(x:number,z:number,meters:number,place:Place){lineAt=meters;
   for(const s of stationMeters){const d=Math.abs(s.m-meters),have=stations.get(s.name);if(d<1700&&!have)stations.set(s.name,station(s.name,s.m,s.back,place));else if(d>2200&&have){have.forEach(m=>{shadow.delete(m);m.dispose();});stations.delete(s.name);}}
   const ci=Math.floor(x/SIZE),cj=Math.floor(z/SIZE),id=ci+','+cj;if(id!==last){last=id;const R=Math.ceil(reach/SIZE);pending=[];for(let i=-R;i<=R;i++)for(let j=-R;j<=R;j++)if(Math.hypot(i,j)*SIZE<reach&&!cells.has((ci+i)+','+(cj+j)))pending.push([ci+i,cj+j]);pending.sort((a,b)=>Math.hypot(a[0]-ci,a[1]-cj)-Math.hypot(b[0]-ci,b[1]-cj));
    for(const [k,c] of cells)if(Math.hypot(c.x-x,c.z-z)>reach+SIZE*1.5){c.meshes.forEach(m=>{shadow.delete(m);m.dispose();});cells.delete(k);}}

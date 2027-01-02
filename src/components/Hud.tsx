@@ -12,11 +12,11 @@ export function headline(s:TrainStatus,time:number,day=''){
   if(s.phase==='arrived')return `Arrived at ${s.at!.name}`;
   return `Next stop ${s.next!.name} in ${durationText(s.eta!-time)}`;
 }
-const BOARD={stopped:'Stopped here',arriving:'Arriving',leaving:'Leaving',crossing:'Crossing, no stop',bridge:'Crossing the bridge'};
+const BOARD={stopped:'Stopped here',arriving:'Arriving',leaving:'Leaving',crossing:'Crossing, no stop',bridge:'Crossing the bridge',tunnel:'In the tunnel',beside:''};
 /** A station's yellow name board, shown while the train stands there or runs through. */
 export function StationLabel({at,status:s}:{at:AtStation;status:TrainStatus}){
   const [mr,,en]=NAMES[at.name]??['','',at.name.toUpperCase()];
-  return <div className="station-label" role="status"><div>{mr&&<span lang="mr">{mr}</span>}<strong>{en}</strong></div><small>{at.state==='stopped'?s.departs!==null?`Stopped, departs ${clockText(s.departs)}`:'Arrived':BOARD[at.state]}</small></div>;
+  return <div className={'station-label'+(/^(bridge|tunnel|beside)$/.test(at.state)?' place':'')} role="status"><div>{mr&&<span lang="mr">{mr}</span>}<strong>{en}</strong></div><small>{at.state==='stopped'?s.departs!==null?`Stopped, departs ${clockText(s.departs)}`:'Arrived':at.note??BOARD[at.state]}</small></div>;
 }
 /** The same status, shown as each place on the train would show it. */
 export default function Hud({view,status:s,time,day}:{view:View;status:TrainStatus;time:number;day?:string}){

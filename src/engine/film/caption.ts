@@ -3,14 +3,14 @@ import {chosen,train} from '../railway/active';
 import {stationNow} from '../status/station';
 import {clockText} from '../status/timetable';
 import type {TrainStatus} from '../status/status';
-const STATE={stopped:'Stopped here',arriving:'Arriving',leaving:'Leaving',crossing:'Crossing, no stop',bridge:'Crossing the bridge'},FONT='Arial,Helvetica,"Noto Sans Devanagari",sans-serif';
+const STATE={stopped:'Stopped here',arriving:'Arriving',leaving:'Leaving',crossing:'Crossing, no stop',bridge:'Crossing the bridge',tunnel:'In the tunnel',beside:''},FONT='Arial,Helvetica,"Noto Sans Devanagari",sans-serif';
 export const CREDIT=`Simulation from the timetable, not real footage. Map data © OpenStreetMap contributors${chosen?', Overture Maps':''}`;
 /** Writes the station board and the train's status onto a frame. The line at the bottom is always there: the map data asks for the credit. */
 export function caption(g:CanvasRenderingContext2D,w:number,h:number,s:TrainStatus,time:number,words:boolean,fog:boolean){
  const u=Math.min(w,h)/720,text=(t:string,x:number,y:number,size:number,colour:string,align:CanvasTextAlign='left',weight=400,max?:number)=>{g.font=`${weight} ${size*u}px ${FONT}`;g.fillStyle=colour;g.textAlign=align;g.textBaseline='alphabetic';g.fillText(t,x,y,max);return Math.min(max??Infinity,g.measureText(t).width);};
  g.save();
  if(words){
-  const at=stationNow(s);if(at){const [mr,,en]=NAMES[at.name]??['','',at.name.toUpperCase()],small=at.state==='stopped'?s.departs!==null?`Stopped, departs ${clockText(s.departs)}`:'Arrived':STATE[at.state];
+  const at=stationNow(s);if(at){const [mr,,en]=NAMES[at.name]??['','',at.name.toUpperCase()],small=at.state==='stopped'?s.departs!==null?`Stopped, departs ${clockText(s.departs)}`:'Arrived':at.note??STATE[at.state];
    g.font=`700 ${26*u}px ${FONT}`;const bw=Math.min(w*.8,Math.max(g.measureText(en).width,mr?g.measureText(mr).width:0)+56*u),bh=(mr?82:50)*u,x=(w-bw)/2,y=26*u;
    g.fillStyle='#f4c91d';g.fillRect(x,y,bw,bh);g.strokeStyle='#14140f';g.lineWidth=2.5*u;g.strokeRect(x+4*u,y+4*u,bw-8*u,bh-8*u);
    if(mr)text(mr,w/2,y+35*u,25,'#14140f','center',700,bw-20*u);text(en,w/2,y+bh-16*u,26,'#14140f','center',700,bw-20*u);

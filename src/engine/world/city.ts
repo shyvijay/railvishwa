@@ -7,6 +7,8 @@ import {stationGap} from './stations';
 import {chosen,TAIL} from '../railway/active';
 import {crossingAt} from './trackside';
 import {underOverpass} from './overpasses';
+import {SERVICE,onRoad} from './roads';
+import {inYard} from './yard';
 import {onTerminus,CSMT} from './stationplan';
 import {fill,type Spot} from './plants';
 import {kit,type RGB} from './kit';
@@ -76,7 +78,7 @@ export function createCity(scene:Scene,root:TransformNode,land:Land,mats:{solid:
   // Not every home has its lights on.
   for(const k of ['home','floors'] as const){const all=lists(k);show(body[k],all);place(body[k],o.x,o.z,o.y);show(lit[k],all.filter(s=>s.a*1e4%10<6).map(s=>({...s,r:.42,g:.42,b:.42})));place(lit[k],o.x,o.z,o.y);}
  }
- function tile(i:number,j:number){return onStreets(i,j).map(s=>({...s,y:0})).filter(s=>{const {p,v}=town(s.x,s.z);if(v<TOWN||p.d<200&&outside(p.side,p.m)<25||onTerminus(p.m,p.side,40)&&p.d<200||p.d<200&&underOverpass(p.m,outside(p.side,p.m),s.kind==='lamp'?1:3))return false;const h=s.y=land.height(s.x,s.z);return Math.abs(land.height(s.x+5,s.z)-h)+Math.abs(land.height(s.x,s.z+5)-h)<.6;});}
+ function tile(i:number,j:number){return onStreets(i,j).map(s=>({...s,y:0})).filter(s=>{const {p,v}=town(s.x,s.z);if(v<TOWN||p.d<200&&(outside(p.side,p.m)<SERVICE+9||inYard(p.m,outside(p.side,p.m),8))||onRoad(s.x,s.z,8)||onTerminus(p.m,p.side,40)&&p.d<200||p.d<200&&underOverpass(p.m,outside(p.side,p.m),s.kind==='lamp'?1:3))return false;const h=s.y=land.height(s.x,s.z);return Math.abs(land.height(s.x+5,s.z)-h)+Math.abs(land.height(s.x,s.z+5)-h)<.6;});}
  function streets(x:number,z:number,y:number,place:(m:TransformNode,x:number,z:number,y?:number)=>void){
   const lists:Record<Place['kind'],Spot[]>={lamp:[],car:[],auto:[]};for(const t of tiles.values())for(const s of t)if(s.kind==='lamp'||Math.hypot(s.x-x,s.z-z)<(low?300:700))lists[s.kind].push({x:s.x-x,y:s.y-y,z:s.z-z,s:1,a:s.a,r:s.tint[0],g:s.tint[1],b:s.tint[2]});
   for(const k of ['lamp','car','auto'] as const){show(body[k],lists[k]);place(body[k],x,z,y);}show(lit.lamp,lists.lamp);place(lit.lamp,x,z,y);

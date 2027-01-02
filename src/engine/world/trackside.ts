@@ -5,6 +5,7 @@ import {chosen,region,inGhats,inCity} from '../railway/active';
 import {stationGap} from './stations';
 import {lastTrack} from './corridor';
 import {random} from './noise';
+import {crossings,crossingAt,roadAt} from './roads';
 import {fill,type Spot} from './plants';
 import type {Land} from './land';
 // The small things beside a railway: signals, posts, boards, crossings, power lines, cattle.
@@ -14,10 +15,7 @@ export type Item={kind:Kind;m:number;side:number;/** Turn from the direction of 
 const nearStation=(m:number,d:number)=>stationGap(m)<d;
 const clear=(m:number,margin=30)=>!tunnelAt(m,margin)&&!bridgeAt(m,margin);
 export const SIGNALS=1020;
-/** Level crossings on the two-track plains, where a road would cross on the level. */
-export const crossings:number[]=[];
-for(let k=2;k*2900<totalGeometryM;k++){const m=k*2900+Math.floor(random(k,7,11)()*900)+30,km=kmAtMeters(m);if(!inCity(km)&&!inGhats(km,1,1)&&!nearStation(m,900)&&clear(m,150))crossings.push(m);}
-export const crossingAt=(m:number,margin:number)=>crossings.find(c=>Math.abs(c-m)<margin);
+export {crossings,crossingAt};
 export const boards=spans.filter(s=>s.kind==='tunnel'||s.to-s.from>30).map(s=>({m:s.from-26,text:`${s.known?LANDMARKS[s.known][1].toUpperCase():region==='tamil'?'BRIDGE':region?s.kind==='tunnel'?'सुरंग  TUNNEL':'पुल  BRIDGE':s.kind==='tunnel'?'बोगदा  TUNNEL':'पूल  BRIDGE'}|${Math.round(s.to-s.from)} m`}));
 const PYLONS=280;
 /** Everything standing between two points of the line. Pure, so tests can walk the whole route. */
@@ -104,7 +102,7 @@ export function createTrackside(scene:Scene,root:TransformNode,land:Land,mats:{s
   if(print){for(const i of shown){if(!i.text||far(i)>420)continue;const s=spot(i),c=Math.cos(s.a),n=Math.sin(s.a),quad=(x:number,y:number,w:number,h:number,z:number,cell:[number,number,number,number])=>{const q=pos.length/3;for(const [u,v] of [[0,0],[0,1],[1,1],[1,0]]){const g=s.s,px=(x+(u-.5)*w)*g,py=(y+(v-.5)*h)*g;pos.push(s.x+c*px+n*z,s.y+py,s.z-n*px+c*z);uv.push((cell[0]+u*cell[2])/S,1-(cell[1]+(1-v)*cell[3])/(S/2));}idx.push(q,q+2,q+1,q,q+3,q+2);};
     if(i.kind==='post'){const d=i.text;for(let k=0;k<d.length;k++)quad((k-(d.length-1)/2)*.135,.66,.15,.24,-.065,cells.get(d[k])!);}else quad(0,i.kind==='board'?1.72:1.95,i.kind==='board'?1.84:.66,i.kind==='board'?.96:.60,.004,cells.get(i.text)!);}
    const d=new VertexData();d.positions=pos;d.uvs=uv;d.indices=idx;d.normals=[];if(pos.length)VertexData.ComputeNormals(pos,idx,d.normals as number[]);show(print,d);}
-  const rp:number[]=[],ri:number[]=[],rn:number[]=[];for(const c of crossings){if(c<from||c>to)continue;const R=lastTrack(c),sides:number[]=[];for(let s=-70;s<=R+70;s+=s>-6&&s<R+6?.5:3)sides.push(s);
+  const rp:number[]=[],ri:number[]=[],rn:number[]=[];for(const c of crossings){if(c<from||c>to)continue;const R=lastTrack(c),sides:number[]=[];const w=roadAt.get(c)!;for(let s=-w.left;s<R+w.right;s+=s>-6&&s<R+6?.5:3)sides.push(s);sides.push(R+w.right);
    sides.forEach((s,k)=>{const y=roadY(c,s);for(const [w,h] of [[-4.2,-.6],[-3.3,0],[3.3,0],[4.2,-.6]]){const p=point(c+w,s);rp.push(p.x-o.x,y-o.y+h,p.z-o.z);rn.push(0,1,0);}if(!k)return;const q=rp.length/3-8;
     // Slots for the wheels leave the rails clear.
     const mid=(s+sides[k-1])/2;if([0,4.7].some(t=>[-.838,.838].some(g=>Math.abs(mid-t-g)<.12)))return;for(let e=0;e<3;e++)if(e===1||Math.abs(s)>8)ri.push(q+e,q+4+e,q+e+1,q+e+1,q+4+e,q+5+e);});}
