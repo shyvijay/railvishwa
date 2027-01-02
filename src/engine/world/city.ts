@@ -4,7 +4,7 @@ import {tunnelAt,bridgeAt} from '../railway/structures';
 import {lastTrack,outside} from './corridor';
 import type {Land} from './land';
 import {stationGap} from './stations';
-import {chosen} from '../railway/active';
+import {chosen,TAIL} from '../railway/active';
 import {crossingAt} from './trackside';
 import {underOverpass} from './overpasses';
 import {onTerminus,CSMT} from './stationplan';
@@ -60,7 +60,7 @@ export function createCity(scene:Scene,root:TransformNode,land:Land,mats:{solid:
  const body=Object.fromEntries(Object.entries(make).map(([k,f])=>[k,ready('city '+k,f(),k==='home'||k==='floors'?mats.home:mats.solid)])) as Record<keyof typeof make,Mesh>;
  // What lights up after dark: lamp heads and windows, dark by day.
  const lit={lamp:ready('street lamp',kit().box(-1.8,7.29,0,.62,.05,.20,[1,1,1]),mats.light),home:ready('home window',kit().box(-2.33,1.55,1.1,.04,.8,1.0,[1,1,1]),mats.light),floors:ready('upper windows',kit().box(-2.43,1.5,-1.2,.04,.8,1.1,[.9,.9,.9]).box(-2.43,4.2,1.3,.04,.95,1.0,[1,1,1]),mats.light)};
- const all=[...Object.values(body),...Object.values(lit)],back=low?240:400,ahead=low?600:1300,R=low?520:950,tiles=new Map<string,(Place&{y:number})[]>();let last=NaN,grid='',pending:[number,number][]=[];
+ const all=[...Object.values(body),...Object.values(lit)],back=Math.max(low?240:400,TAIL+(low?120:260)),ahead=low?600:1300,R=low?520:950,tiles=new Map<string,(Place&{y:number})[]>();let last=NaN,grid='',pending:[number,number][]=[];
  const show=(m:Mesh,list:Spot[])=>{m.setEnabled(list.length>0);if(list.length)fill(m,list);};
  const town=(x:number,z:number)=>{const p=land.nearest(x,z);return {p,v:land.wet(p,x,z)?0:land.town(x,z,p)};};
  // The edge is worked out one piece of 120 m at a time and kept, so that no single frame does much.

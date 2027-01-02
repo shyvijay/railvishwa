@@ -5,6 +5,7 @@ import {LINE_END,LINE_START} from './stationplan';
 import {SECOND_TRACK,extraPairs,pairOffset,lastTrack,localTrack,joining} from './corridor';
 import {tunnelAt,bridgeAt} from '../railway/structures';
 import {cityAt} from './fog';
+import {TAIL} from '../railway/active';
 import {fill,type Spot} from './plants';
 const CHUNK=120;
 /** Sweeps a cross-section (pairs of [sideways, height]) along the line. */
@@ -18,7 +19,7 @@ export function sweep(from:number,to:number,step:number,shape:[number,number][]|
  const d=new VertexData();d.positions=pos;d.normals=nor;d.uvs=uv;d.indices=idx;return d;
 }
 export function createTrack(scene:Scene,root:TransformNode,mats:{sleeper:Material;ballast:Material;rail:Material;concrete:Material;pole:Material;wire:Material;/** Lamps over the tracks in town. */lamp:Material},low:boolean){
- const count=low?9:14,behind=low?2:4;
+ const behind=Math.max(low?2:4,Math.ceil((TAIL+(low?130:300))/CHUNK)),count=(low?7:10)+behind; // the whole train, and some line after it
  const part=(name:string,m:Material)=>{const x=new Mesh(name,scene);x.parent=root;x.material=m;x.isPickable=false;x.receiveShadows=true;return x;};
  const tie=MeshBuilder.CreateBox('sleeper',{width:2.7,height:.2,depth:.25},scene);{const p=Array.from(tie.getVerticesData('position')!);tie.setVerticesData('uv',p.reduce<number[]>((uv,v,i)=>{if(i%3!==1)uv.push(i%3?v/.25+.5:v/2.7+.5);return uv;},[]));}tie.material=mats.sleeper;tie.setEnabled(false);
  const mast=Mesh.MergeMeshes([

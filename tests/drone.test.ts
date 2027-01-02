@@ -2,11 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {gunzipSync} from 'node:zlib';
-import {fly,slotAt,narrowAt,createPilot,below,LAP,DOWN,OUT,RIDE_END} from '../src/engine/world/drone';
+import {fly,pose,slotAt,narrowAt,createPilot,below,FIGURES,LASTS,LENGTH,OVER,DOWN,OUT,RIDE_END,type Flight} from '../src/engine/world/drone';
 import {checkFlight} from './flight';
 import {createLand,unpackHeights} from '../src/engine/world/land';
 import {tunnels} from '../src/engine/railway/structures';
 import {flyovers,footovers} from '../src/engine/world/overpasses';
+import {stationGap} from '../src/engine/world/stations';
 import {totalGeometryM} from '../src/engine/railway/geography';
 const packed=gunzipSync(fs.readFileSync(new URL('../public/world/ghats.bin',import.meta.url))),land=createLand(unpackHeights(new Int16Array(packed.buffer.slice(packed.byteOffset,packed.byteOffset+packed.byteLength))));
 test('the FPV drone keeps clear of trains, wires, tunnels and bridges along the whole line',()=>{
@@ -17,24 +18,31 @@ test('it slips between the tracks before every tunnel and overpass',()=>{
  for(const m of [...tunnels.flatMap(t=>[t.from,t.to]),...flyovers,...footovers])assert.ok(slotAt(m)>.999,String(m));
  for(const t of tunnels)assert.ok(narrowAt((t.from+t.to)/2));
 });
-test('a lap flies smoothly, closes on itself and shows the train',()=>{
- const open=70000;let nose=open;while(slotAt(nose-90)||slotAt(nose+40))nose+=50;
- const turn=(a:number,b:number)=>Math.abs(Math.atan2(Math.sin(a-b),Math.cos(a-b)));let seen=0;
- for(let t=0;t<LAP;t+=.1){const a=fly(t,nose),b=fly(t+.1,nose);assert.ok(Math.hypot(a.along-b.along,a.side-b.side,a.y-b.y)<2,`jump at ${t}`);assert.ok(turn(a.yaw,b.yaw)<.08,`spin at ${t}`);assert.ok(Math.abs(a.roll)<.4);
-  // Part of the front 120 m of the train within a wide lens.
-  if([-120,-80,-50,-30,-15,-3].some(z=>{const d=z-a.along,x=-a.side;return Math.hypot(d,x)>3&&turn(Math.atan2(x,d),a.yaw)<.75;}))seen++;}
- assert.ok(seen>LAP*10*.85,`train in view ${seen} of ${LAP*10}`);
- const a=fly(0,nose,true),b=fly(30,nose,true);assert.equal(a.side,b.side);assert.equal(a.roll,0);
+const clear=(reach:number)=>{let nose=70000;while([0,-90,40,-LENGTH,-LENGTH/2].some(d=>slotAt(nose+d)||stationGap(nose+d)<600)||below.some(b=>nose>b.from-reach&&nose<b.to+reach))nose+=50;return nose;};
+const turn=(a:number,b:number)=>Math.abs(Math.atan2(Math.sin(a-b),Math.cos(a-b))),gap=(a:Flight,b:Flight)=>Math.hypot(a.along-b.along,a.side-b.side,a.y-b.y);
+test('every figure flies smoothly, starts and ends above the wires, and shows the train',()=>{
+ const nose=clear(900);
+ for(const f of FIGURES){let seen=0,n=0;for(const t of [0,LASTS[f]])assert.ok(pose(f,t).y>OVER,`${f} at ${t}: ${pose(f,t).y}`);
+  for(let t=0;t<LASTS[f]-.1;t+=.1){const a=fly(f,t,nose),b=fly(f,t+.1,nose);assert.ok(gap(a,b)<5.5,`${f} jumps at ${t}: ${gap(a,b)}`);assert.ok(turn(a.yaw,b.yaw)<.13,`${f} spins at ${t}: ${turn(a.yaw,b.yaw)}`);assert.ok(Math.abs(a.roll)<.4&&a.pitch>-1.35);
+   n++;let hit=f==='ride';for(let z=-2;z>-LENGTH&&!hit;z-=12){const d=z-a.along,x=-a.side;hit=Math.hypot(d,x)>3&&turn(Math.atan2(x,d),a.yaw)<.7;}if(hit)seen++;}
+  assert.ok(seen>n*.84,`${f}: train in view ${seen} of ${n}`);}
 });
-test('the ride joins the lap without a jump and passes both doors and the whole aisle',()=>{
- let nose=70000;while(slotAt(nose-90)||slotAt(nose+40)||below.some(b=>nose>b.from-400&&nose<b.to+400))nose+=50;
- const gap=(a:ReturnType<typeof fly>,b:ReturnType<typeof fly>)=>Math.hypot(a.along-b.along,a.side-b.side,a.y-b.y);
- assert.ok(gap(fly(40,nose,false,false,7),fly(0,nose,false,true,7))<.05);assert.ok(gap(fly(26,nose,false,false,7),fly(RIDE_END,nose,false,true,7))<.05);
- let aisle=0,doors=0;for(let t=0;t<RIDE_END;t+=.05){const a=fly(t,nose,false,true),b=fly(t+.05,nose,false,true);assert.ok(gap(a,b)<.45,`jump at ${t}`);if(a.ride===1&&Math.abs(a.side)<.3)aisle+=b.along-a.along;if(a.ride===1&&(a.side-1.55)*(b.side-1.55)<0)doors++;}
+test('the figures see the train from its tail, from high above and from all round',()=>{
+ const all=(f:typeof FIGURES[number])=>Array.from({length:200},(_,i)=>pose(f,i/199*LASTS[f]));
+ assert.ok(all('tail').some(p=>p.along<-LENGTH-7&&p.y<3&&turn(p.yaw,0)<.1));assert.ok(all('high').some(p=>p.y>60));
+ for(const f of ['circle','spiral'] as const){const q=new Set(all(f).map(p=>`${p.along>-11}${p.side>0}`));assert.equal(q.size,4,f);}
+ assert.ok(all('spiral').at(-1)!.y>55);assert.ok(all('coil')[0].along<-LENGTH+10&&all('coil').at(-1)!.along>-70);
+});
+test('the ride goes in by one door, along the whole aisle towards the faces, and out by the other',()=>{
+ const nose=clear(400);let aisle=0,doors=0;
+ for(let t=0;t<RIDE_END;t+=.05){const a=fly('ride',t,nose),b=fly('ride',t+.05,nose);assert.ok(gap(a,b)<.45,`jump at ${t}`);if(a.ride===1&&Math.abs(a.side)<.3){aisle+=a.along-b.along;if(t>20&&t<30)assert.ok(turn(a.yaw,Math.PI)<.2);}if(a.ride===1&&(a.side-1.55)*(b.side-1.55)<0)doors++;}
  assert.ok(aisle>17,`aisle ${aisle}`);assert.equal(doors,2);assert.ok(DOWN<OUT);
 });
-test('the pilot rides through the coach soon after the start, stays out with reduced motion, and comes back',()=>{
- let nose=70000;while(slotAt(nose-90)||slotAt(nose+40)||below.some(b=>nose>b.from-900&&nose<b.to+400))nose+=50;
- const run=(calm:boolean,doors:boolean)=>{const p=createPilot();let first=-1,rides=0,on=false;for(let t=0;t<240;t+=.05){const f=p.step(.05,nose,doors,calm);if(f.ride===1&&!on){rides++;if(first<0)first=t;}on=f.ride===1;}return {first,rides};};
- const r=run(false,true);assert.ok(r.first>0&&r.first<20,`first ride after ${r.first} s`);assert.ok(r.rides===2||r.rides===3);assert.equal(run(true,true).rides,0);assert.equal(run(false,false).rides,0);
+test('the pilot goes inside once at most, never without open doors or with reduced motion, and flies every figure',()=>{
+ const nose=clear(900),run=(calm:boolean,doors:boolean)=>{const p=createPilot(),seen=new Set<string>();let first=-1,rides=0,on=false,last:Flight|undefined;for(let t=0;t<600;t+=.05){const f=p.step(.05,nose,doors,calm);if(last)assert.ok(gap(f,last)<6,`jump of ${gap(f,last)} at ${t}, ${p.figure()}`);last=f;seen.add(p.figure());if(f.ride===1&&!on){rides++;if(first<0)first=t;}on=f.ride===1;}return {first,rides,seen};};
+ const r=run(false,true);assert.equal(r.rides,1);assert.ok(r.first>20&&r.first<80,`inside after ${r.first} s`);assert.deepEqual([...r.seen].sort(),[...FIGURES].sort());
+ assert.equal(run(true,true).rides,0);const locked=run(false,false);assert.equal(locked.rides,0);assert.ok(!locked.seen.has('ride')&&locked.seen.size===FIGURES.length-1);
+});
+test('near the start of the line it stays with the front of the train',()=>{
+ const q=createPilot([30,1e9]);const nose=70;for(let t=0;t<200;t+=.1){q.step(.1,nose,false);assert.ok(!['tail','high','chase','coil'].includes(q.figure()));}
 });

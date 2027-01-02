@@ -95,11 +95,11 @@ export async function createSimulation(canvas:HTMLCanvasElement,quality:Quality,
  const grade=pipeline.imageProcessing;pipeline.imageProcessingEnabled=true;grade.toneMappingEnabled=true;grade.toneMappingType=ImageProcessingConfiguration.TONEMAPPING_ACES;grade.exposure=2.5;grade.contrast=1.06;grade.vignetteEnabled=true;grade.vignetteWeight=1.1;grade.vignetteColor=new Color4(0,0,0,0);grade.vignetteBlendMode=ImageProcessingConfiguration.VIGNETTEMODE_MULTIPLY;
  const seat=model?.furnished?new Vector3(.56,2.40,2.50):new Vector3(.72,2.40,1.98),driver=model?.furnished?{x:-.52,y:2.64,z:8.0,look:7.2}:{x:-.53,y:2.52,z:7.45,look:.9};
  const stands=new Map<Span,Stand>();let view:View='passenger',telephoto=false;
- const calm=typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches;let heading=NaN,pilot=createPilot(),flown=0,aboard=false; // the drone: its heading, eased, its flight, and whether it is inside the coach
+ const calm=typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches;let heading=NaN,pilot=createPilot([LINE_FROM,LINE_TO]),flown=0,aboard=false; // the drone: its heading, eased, its flight, and whether it is inside the coach
  let held:AbstractMesh[]=fixed,openCoach:ReturnType<NonNullable<typeof model>['through']>;
  function setTelephoto(value:boolean){telephoto=value;setView(view);}
  function setView(v:View){
-  view=v;heading=NaN;camera.rotation.z=0;aboard=false;openCoach?.show(0,true);if(v==='drone'){pilot=createPilot();flown=life;if(!openCoach&&!calm){openCoach=model?.through();if(openCoach){for(const g of openCoach.groups)for(const m of g.getChildMeshes())m.receiveShadows=true;held=[...fixed,...openCoach.casters];openCoach.show(0,true);}}}train.setView(v==='drone'?'aerial':v);
+  view=v;heading=NaN;camera.rotation.z=0;aboard=false;openCoach?.show(0,true);people?.full(false);if(v==='drone'){pilot=createPilot([LINE_FROM,LINE_TO]);flown=life;if(!openCoach&&!calm){openCoach=model?.through();if(openCoach){for(const g of openCoach.groups)for(const m of g.getChildMeshes())m.receiveShadows=true;held=[...fixed,...openCoach.casters];openCoach.show(0,true);}}}train.setView(v==='drone'?'aerial':v);
   if(v==='passenger'){camera.position.copyFrom(seat);camera.setTarget(model?.furnished?new Vector3(25,1.2,18.2):new Vector3(25,1.7,18));camera.fov=1.0;camera.minZ=.12;}
   if(v==='locomotive'){camera.position.set(driver.x,driver.y,head+driver.z);camera.setTarget(new Vector3(driver.x,2.45,95));camera.fov=model?.furnished?1.0:.9;camera.minZ=.12;}
   if(v==='drone'){camera.fov=1.18;camera.minZ=.2;}
@@ -138,7 +138,7 @@ export async function createSimulation(canvas:HTMLCanvasElement,quality:Quality,
   const outdoors=view==='aerial'||view==='drone';
   const covered=enclosed(metersAtKm(km)+(view==='passenger'?6:head),25,10),lit=Math.max(evening,covered,foggy?.4:0);if(Math.abs(lit-dark)>.02||lit!==dark&&(lit===0||lit===1)){dark=lit;model?.light(lit);traffic?.light(lit);passing?.light(lit);}air.beam=Math.max(evening*1.6,covered*1.3,foggy?.8:0);
   air.fog=foggy?fogAt(metersAtKm(km)):0;if(foggy){const lamps=evening*cityAt(metersAtKm(km));air.fogColour=[fogBase[0]+.030*lamps,fogBase[1]+.021*lamps,fogBase[2]+.012*lamps,fogBase[3]];}air.inside=outdoors&&!aboard?0:1;air.shaft=mix(.35,3.2,Math.min(1,air.fog/.005))*mix(.55,1,evening);
-  people?.update(metersAtKm(km),view==='passenger'?6:telephoto&&view==='aerial'?0:head+6,outdoors?camera.position.y-3:0,life,world.place);birds.update(metersAtKm(km),life,evening);if(view==='locomotive')model?.desk(speed,next);
+  people?.update(metersAtKm(km),view==='passenger'?6:telephoto&&view==='aerial'?0:view==='drone'?camera.position.z:head+6,outdoors?camera.position.y-3:0,life,world.place);birds.update(metersAtKm(km),life,evening);if(view==='locomotive')model?.desk(speed,next);
   mirror.update(metersAtKm(km)+(outdoors?0:head),outdoors);
   if(view==='locomotive'){const p=w.carriage(head),c=Math.cos(p.yaw),s=Math.sin(p.yaw),rise=Math.sin(p.pitch);camera.position.set(p.x+driver.x*c+driver.z*s,p.y+driver.y+driver.z*rise+(Math.sin(elapsed*7.1)+.6*Math.sin(elapsed*11.7))*.005*Math.min(1.3,speed/100),p.z-driver.x*s+driver.z*c);camera.setTarget(new Vector3(camera.position.x+65*s,camera.position.y-driver.look+65*rise,camera.position.z+65*c));}
   const bridge=view==='aerial'?watched(metersAtKm(km)+head):undefined;
@@ -155,7 +155,7 @@ export async function createSimulation(canvas:HTMLCanvasElement,quality:Quality,
    camera.fov=1.18;camera.position.set(x,y,d);camera.rotation.set(-f.pitch-p.pitch*Math.cos(f.yaw),heading,-f.roll);
    if(f.ride>0){ // steered by the coach itself, which is straight where the track curves
     const q=w.carriage(0),a=Math.cos(q.yaw),b=Math.sin(q.yaw),v=nose+f.along,rise=Math.tan(q.pitch);camera.position.set(mix(x,q.x+a*f.side+b*v,f.ride),mix(y,q.y+f.y+rise*v,f.ride),mix(d,q.z-b*f.side+a*v,f.ride));}
-   aboard=f.ride>.5&&f.side<1.3;camera.minZ=f.ride>.5?.07:.2;openCoach?.show(aboard?2:f.ride>0?1:0,true);
+   aboard=f.ride>.5&&f.side<1.3;camera.minZ=f.ride>.5?.07:.2;openCoach?.show(aboard?2:f.ride>0?1:0,true);people?.full(!!openCoach&&f.ride>0);
   }else if(view==='aerial'&&!telephoto){camera.fov=.86; // clear of the masts, and higher still over platform roofs
    const m=metersAtKm(km),k=1-smooth(110,320,stationGap(m)),wide=smooth(6,40,lastTrack(m));   camera.position.set(mix(10.5,8.5,k)+wide*9,mix(8.2,13,k)+wide*11,head+21+wide*6);camera.setTarget(new Vector3(wide*9,1.9,head-1.5-wide*8));
    // At a tunnel the camera drops in front of the engine and leads it through.
