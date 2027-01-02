@@ -179,7 +179,8 @@ vec3 around(vec3 d){vec3 up=skyColor(vec3(d.x,abs(d.y),d.z));vec3 low=skyColor(v
   grass=mix(mix(vec3(.135,.108,.082),vec3(.21,.165,.115),d.a),grass,smoothstep(.02,.24,track+(c.r-.5)*.22));
   baseColor.rgb=mix(grass,snowTone(),snow*.42*smoothstep(.02,.3,track));}
 #endif
-#if LOOK==3 || LOOK==4
+#if LOOK==3 || (LOOK==4 && defined(DIFFUSE))
+ // Only texture samples need decoding. The ribbon material is already linear.
  baseColor.rgb=linear(baseColor.rgb);
 #endif
 #if LOOK==4

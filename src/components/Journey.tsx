@@ -37,10 +37,35 @@ function sunAt(choice:Light,time:number,km:number):Sun{
 export default function Journey(){
  const canvas=useRef<HTMLCanvasElement>(null),sim=useRef<Sim|null>(null),viewer=useRef<HTMLDivElement>(null),sound=useRef<Sound|null>(null);
  const [audible,setAudible]=useState(false),[exporting,setExporting]=useState(false),[filming,setFilming]=useState(false);
+ const [compare,setCompare]=useState(false),[blades,setBlades]=useState(true),[active,setActive]=useState(0);
  const [clock,setClock]=useState<Clock>({mode:'now'}),[time,setTime]=useState<number|null>(null);
  const [view,setView]=useState<View>('passenger'),[side,setSide]=useState<Side>('right'),[light,setLight]=useState<Light>('auto'),[telephoto,setTelephoto]=useState(false),[fog,setFog]=useState(false),[platform,setPlatform]=useState(true),[staged,setStaged]=useState(false),[quality,setQuality]=useState<Quality>('high'),[backend,setBackend]=useState('Loading engine'),[error,setError]=useState('');
  const state=useRef({clock,view,side,light,telephoto,fog,platform});state.current={clock,view,side,light,telephoto,fog,platform};
  // Status keeps its own timer, so it still works when 3D is unavailable.
+ // Same paused replay frame for the grass comparison links.
+ useEffect(()=>{
+  const q=new URLSearchParams(location.search);
+  if(!chosen&&q.get('shot')==='cutting'){
+   setCompare(true);setBlades(q.get('meadow')!=='0');
+   setClock(replay(timeAtKm(67.9),Date.now(),1,false));setView('aerial');
+  }else if(!chosen&&q.get('shot')==='khandala'){
+   setClock(replay(timeAtKm(69),Date.now(),1,false));
+   setView('aerial');
+  }
+ },[]);
+ useEffect(()=>{
+  if(!compare)return;
+  const sample=()=>{
+   const s=sim.current;if(!s){setActive(0);return;}
+   s.setMeadow(blades);
+   const meshes=s.scene.getActiveMeshes();let count=0;
+   for(let i=0;i<meshes.length;i++){
+    const m=meshes.data[i];if(m.name==='Khandala meadow'&&m.isVisible)count++;
+   }
+   setActive(count);
+  };
+  sample();const timer=setInterval(sample,400);return()=>clearInterval(timer);
+ },[compare,blades,backend]);
  useEffect(()=>{const tick=()=>{setTime(readClock(state.current.clock,Date.now()));setStaged(sim.current?.staged()??false);};tick();const id=setInterval(tick,250);return()=>clearInterval(id);},[clock]);
  useEffect(()=>{if(filming)return; // the film has the graphics to itself
   let cancelled=false;let stopResize=()=>{};setBackend('Loading engine');setError('');
@@ -86,7 +111,9 @@ export default function Journey(){
  <div className="stage">
  <section className="viewer-card" aria-label="Train view">
  <div className="scene" ref={viewer}><canvas ref={canvas} aria-label="Simulated 3D view from the train"/>
- <div className="scene-top"><span className="location"><i/> {landscape(km)}</span><button className="glass-button" onClick={()=>{if(document.fullscreenElement)void document.exitFullscreen();else void viewer.current?.requestFullscreen?.();}} aria-label="Toggle fullscreen">⛶</button></div>
+ <div className="scene-top">{compare?<button type="button" className="location" style={{pointerEvents:'auto',cursor:'pointer'}} aria-pressed={blades} onClick={()=>{sim.current?.setMeadow(!blades);setActive(0);setBlades(!blades);}}>
+ {km.toFixed(1)} km · {blades?active?'3D grass':'3D inactive':'Original grass'} · Switch
+ </button>:<span className="location"><i/> {landscape(km)}</span>}<button className="glass-button" onClick={()=>{if(document.fullscreenElement)void document.exitFullscreen();else void viewer.current?.requestFullscreen?.();}} aria-label="Toggle fullscreen">⛶</button></div>
  {error&&<div className="error"><strong>3D view unavailable</strong><p>The status still works. For the view, try a browser with WebGL2.</p><button onClick={()=>window.location.reload()}>Retry</button></div>}
  {backend==='Loading engine'&&!error&&<div className="loading">Loading the view…</div>}
  {board&&<StationLabel at={board} status={status}/>}
