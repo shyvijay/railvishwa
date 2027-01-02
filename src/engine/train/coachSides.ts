@@ -83,7 +83,7 @@ export function coachSides(scene:Scene,air:Air,number:string,blue:boolean){
  codes.forEach((code,row)=>drawCoach(ctx,code,row,blue));
  atlas.update(false);atlas.anisotropicFilteringLevel=4;
  const mat=look(scene,air,'train side panels','solid',{map:atlas,doubleSided:true});
- function attach(parent:TransformNode,row:number){
+ function attach(parent:TransformNode,row:number,labelOnly=false):Mesh|undefined{
   const code=codes[row];if(!code)return;
   const pos:number[]=[],uv:number[]=[],idx:number[]=[],norm:number[]=[];
   for(const side of [-1,1]){
@@ -96,10 +96,10 @@ export function coachSides(scene:Scene,air:Air,number:string,blue:boolean){
     }
     idx.push(start,start+1,start+2,start,start+2,start+3);
    }
-   panel(1.661,0,2.38,18.32,1.26,1,1,W-2,H-2);
-   panel(1.655,4,1.47,2.95,.29,2,147,346,30);
+   if(!labelOnly)panel(1.661,0,2.38,18.32,1.26,1,1,W-2,H-2);
+   if(labelOnly||code!=='GN')panel(1.655,4,1.47,2.95,.29,2,147,346,30);
    // Raised metal rods over each opening share the same draw call.
-   if(/^(GN|S|D)/.test(code)){
+   if(!labelOnly&&/^(GN|S|D)/.test(code)){
     const n=code==='GN'?14:code.startsWith('S')?12:13;
     for(let i=0;i<n;i++){
      if(code.startsWith('DL')&&i>9)continue;
@@ -112,6 +112,8 @@ export function coachSides(scene:Scene,air:Air,number:string,blue:boolean){
   const mesh=new Mesh('train '+number+' coach '+(row+1)+' '+code,scene),data=new VertexData();
   data.positions=pos;data.indices=idx;data.uvs=uv;data.normals=norm;data.applyToMesh(mesh);
   mesh.parent=parent;mesh.material=mat;mesh.isPickable=false;mesh.receiveShadows=true;
+  if(!labelOnly&&code==='GN')attach(parent,row,true);
+  return mesh;
  }
  return {attach,light(dusk:number){mat.emissiveColor.set(.095*dusk,.076*dusk,.05*dusk);}};
 }
