@@ -166,10 +166,12 @@ export function createPlants(scene:Scene,root:TransformNode,land:Land,mats:{leaf
    if(land.town(x,z,p)>DENSE-.02){const l=lotAt(x,z);if(!l||!isPark(l)){const u=(((x-16)%160)+160)%160,v=(((z-16)%192)+192)%192;if(Math.min(u,160-u)<Math.min(v,192-v))x+=u<80?7.6-u:152.4-u;else z+=v<96?7.6-v:184.4-v;avenue=true;if(street(x,z)<7.3)continue;p=land.nearest(x,z);}}
    const e=outside(p.side,p.m);if(p.d<200&&e<(q<.4?14.6:21.6)&&!tunnelAt(p.m,-45)||p.d<200&&Math.abs(e-27)<4.6||p.d<200&&inYard(p.m,e,1)||land.wet(p,x,z)||p.d<75&&bridgeAt(p.m,6)||onRoad(x,z,10)||p.d<200&&underOverpass(p.m,e,5)||onTerminus(p.m,p.side,6))continue; // bridges stay in clear view
   
-   if(gaps.some(f=>onFall(f,x,z)))continue;const h=land.height(x,z),town=land.town(x,z,p),want=mix(land.forest(x,z,h)*.72+.05,p.d<200&&e<34?.40:.19,town);if(!avenue&&(q>want||town>.3&&street(x,z)<(q<.1?7.5:9))||avenue&&q>.55)continue;
+   if(gaps.some(f=>onFall(f,x,z)))continue;const h=land.height(x,z),town=land.town(x,z,p),want=mix(land.forest(x,z,h)*(ultra?.87:.72)+(ultra?.085:.05),p.d<200&&e<34?.40:.19,town);if(!avenue&&(q>want||town>.3&&street(x,z)<(q<.1?7.5:9))||avenue&&q>.55)continue;
    const slope=Math.abs(land.height(x+3,z)-h)+Math.abs(land.height(x,z+3)-h);if(slope>4.2)continue;
    const coast=cold?0:h<130?.24+.2*town:town>.2&&h<400?.12:.03,t=cold?kind<mix(.30,.72,smooth(600,1300,h))?2:kind<.86?0:1:kind<coast?3:kind<coast+(1-coast)*.42?0:kind<coast+(1-coast)*.72?1:2,s=(.62+size*.62)*(p.side>14&&p.side<31?.55:1)*(avenue?.72:1); // low growth where the overhead camera flies
-   lists[t].push({x:x-cx,y:h-.15,z:z-cz,s,a,tall:s*(ultra?.72+.57*tint:.88+.25*tint),r:.66+.40*tint,g:.84+.22*size,b:.72+.3*(1-tint)});
+   // An independent noise field varies the profile without changing placement.
+   const spread=ultra&&t<3?noise(x/23,z/23,128):0;
+   lists[t].push({x:x-cx,y:h-.15,z:z-cz,s,a,w:s*(1+spread*.52),d:s*(1-spread*.33),tall:s*(ultra?.72+.57*tint-.36*spread:.88+.25*tint),r:.66+.40*tint,g:.84+.22*size,b:.72+.3*(1-tint)});
   }
   for(let k=0;k<(low?14:34);k++){const x=i*SIZE+r()*SIZE,z=j*SIZE+r()*SIZE,s=.25+r()**3*1.9,a=r()*6.283,p=land.nearest(x,z);if(p.d<200&&outside(p.side,p.m)<6.6)continue;const h=land.height(x,z);if(land.town(x,z,p)>.3)continue;stones.push({x:x-cx,y:h+s*.12,z:z-cz,s,a});}
   const cell:Cell={x:cx,z:cz,lists,near:[],far:[],rocks:clone(rock),close:null};fill(cell.rocks,stones);cell.rocks.receiveShadows=true;
