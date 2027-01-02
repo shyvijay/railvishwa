@@ -20,4 +20,5 @@ for(const b of known){
  const s=stand(b,land);assert.ok(ground(c,s.side<0?-s.out:lastTrack(c)+s.out)<s.y-1,'the camera is above the ground');assert.ok(Number.isFinite(aimAt(b,c).m));
  const at=stationNow(statusAt(timeAtKm(kmAtMeters(c))));assert.equal(at?.name,LANDMARKS[b.known!][1]);
 }
+const {checkFlight}=await import('./flight'),{totalGeometryM}=await import('../src/engine/railway/geography');checkFlight(300,totalGeometryM-700,land.height,id.startsWith('264')?97:61);
 console.log(id,'ok');

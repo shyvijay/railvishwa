@@ -35,7 +35,9 @@ const GATHER=[...stationMeters,...onFoot];
 /** Platform surface above the track datum. */
 const FLOOR=.985;
 /** Seats taken in the coach, as [row, sideways position]. The two seats beside the viewer stay free. */
-const TAKEN:[number,number,number,number][]=[[2,1.245,5,31],[3,.755,4,407],[3,1.245,4,1222],[4,.755,5,913],[5,1.245,4,58],[5,.755,5,2771]];
+const TAKEN:[number,number,number,number][]=[[2,1.245,5,31],[3,.755,4,407],[3,1.245,4,1222],[4,.755,5,913],[5,1.245,4,58],[5,.755,5,2771],
+ // Behind the viewer, where only the drone passes.
+ [1,-1.245,5,77],[0,-.755,4,612],[-1,1.245,4,1501],[-2,.755,5,233],[-3,-1.245,4,908],[-4,1.245,5,1717],[-5,-.755,5,64],[-6,1.245,4,345],[-7,-1.245,4,2020],[-8,.755,5,1111],[-9,-1.245,5,496],[2,-1.245,4,815],[4,-1.245,5,1333]];
 export function createPeople(scene:Scene,air:Air,parts:Part[],root:TransformNode,interior:TransformNode|undefined,low:boolean){
  const wardrobe=(name:string)=>Object.fromEntries(GROUPS.map(g=>[g,look(scene,air,`${name} ${g}`,g==='top'||g==='bottom'?'cloth':'solid',{color:'#ffffff',spec:.03})])) as Mats;
  const mats=wardrobe('people'),riders=wardrobe('riders'),make=(n:string,cap:number)=>figure(scene,parts,n,mats,cap,root);
