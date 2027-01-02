@@ -29,7 +29,11 @@ class LookPlugin extends MaterialPluginBase{
  override bindForSubMesh(u:UniformBuffer,_scene:Scene,e:AbstractEngine){const a=this.air;u.updateFloat4('uWorld',a.x,a.z,a.cos,a.sin);u.updateFloat4('uSunA',a.sunX,a.sunZ,a.y,a.emit);u.updateFloat4('uSunC',a.sunR,a.sunG,a.sunB,a.lamps);u.updateFloat4('uAir',a.time,a.mist,a.beam,a.nose);u.updateMatrix('uBend',a.bend);u.updateMatrix('uRise',a.rise);BORES.forEach((n,i)=>u.updateFloat4(n,a.bores[i][0],a.bores[i][1],a.bores[i][2],a.bores[i][3]));u.updateFloat4('uWave',a.wave,a.grade[0],a.grade[1],a.motion);u.updateFloat4('uSill',a.sills[0],a.sills[1],a.sills[2],a.sills[3]);u.updateFloat4('uFog',a.fog,a.inside,a.shaft,a.deep);u.updateFloat4('uYard',a.town*a.lamps,a.tracks,a.tail,a.windows);u.updateFloat4('uTrain',a.front,0,0,0);u.updateFloat4('uFogC',a.fogColour[0],a.fogColour[1],a.fogColour[2],a.fogColour[3]);u.setTexture('uNoiseT',a.noise);u.setTexture('uSkyT',a.sky);
   if(this.kind===WATER){u.updateFloat4('uMirror',1/e.getRenderWidth(),1/e.getRenderHeight(),a.mirror?a.mirrorY:-1e5,0);u.setTexture('uMirrorT',a.mirror??a.noise);}}
  override getCustomCode(type:string):Record<string,string>|null{
-  if(type==='vertex')return {CUSTOM_VERTEX_UPDATE_WORLDPOS:`
+  if(type==='vertex')return {
+  // The fourth part of a vertex colour carries a distance for the ground and the ballast; the engine drops it unless a mesh is see-through.
+  CUSTOM_VERTEX_MAIN_END:`#if defined(VERTEXCOLOR) && (LOOK==2 || LOOK==12)
+vColor.a=color.a;
+#endif`,CUSTOM_VERTEX_UPDATE_WORLDPOS:`
 #if LOOK==14
  worldPos.y-=.075*smoothstep(.10,.40,uWave.w);
 #endif
