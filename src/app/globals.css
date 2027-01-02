@@ -64,3 +64,13 @@ ol.stations{list-style:none;margin:0;padding:0}
 .station-label span{font-size:17px;font-weight:700}.station-label strong{font-size:18px;letter-spacing:.5px}
 .station-label small{background:#111c18e6;border-radius:6px;padding:4px 10px;font-size:13px;color:#fff}
 @media(max-width:560px){.station-label{top:10px}.station-label span{font-size:14px}.station-label strong{font-size:14px}.station-label div{padding:4px 12px}}
+
+/* Export video */
+.export{width:min(560px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow-y:auto;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:16px;padding:20px}.export::backdrop{background:#000b}
+.export h2{margin:0 0 8px;font-size:22px}.export p{margin:0 0 14px;font-size:14px}.export .fine{color:var(--muted);font-size:13px;line-height:1.5}.export .problem{color:#ffb9a3}
+.export fieldset{border:0;padding:0;margin:0 0 14px}.export legend{padding:0;margin-bottom:8px;font-weight:700}
+.modes{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}.modes label{display:flex;gap:9px;align-items:flex-start;border:1px solid var(--line);border-radius:10px;padding:10px;cursor:pointer}.modes label:has(:checked){border-color:var(--accent);background:var(--line)}.modes input,.export .tick input{accent-color:var(--accent)}.modes small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
+.export .row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px;font-size:14px}.export select{min-height:44px;min-width:0;max-width:74%;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+.export .tick{display:flex;align-items:center;gap:9px;min-height:44px;font-size:14px}
+.export .actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:10px}.export .actions>*{min-height:44px;display:inline-flex;align-items:center;border:1px solid var(--line);background:transparent;color:var(--text);border-radius:8px;padding:9px 16px;font-size:14px;text-decoration:none}.export .actions .main{background:var(--accent);border-color:var(--accent);color:#14201a;font-weight:700}.export .actions :disabled{opacity:.5}
+.export canvas:not([hidden]),.export video{display:block;max-width:100%;max-height:52dvh;margin:0 auto 12px;border-radius:10px;background:#000}.export progress{width:100%;accent-color:var(--accent);margin-bottom:8px}

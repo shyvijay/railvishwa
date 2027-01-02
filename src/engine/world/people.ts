@@ -9,7 +9,7 @@ import {crowdAt,crowdOver,crossAt,onFoot,walkAt,FIGURES,type Person} from './cro
 type RGB=[number,number,number];
 const rgb=(h:string):RGB=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255) as RGB;
 const SKIN=['#a06c4a','#b98058','#865538','#c9946e','#6f452e'].map(rgb),SHIRT=['#e8e6e0','#9db7d3','#3f5f86','#c9b48a','#7d2f2f','#4f7358','#d9d2c0','#37404d','#c7793a'].map(rgb),TROUSER=['#2b303a','#3c4a63','#6a5b45','#1f2125','#54585c'].map(rgb),
- BRIGHT=['#b3263e','#d9822b','#1f7a6d','#7b2d74','#d4a72c','#2b5ea8','#c2437a','#4d8a3a','#e6dccb'].map(rgb),FIXED:Record<string,RGB>={hair:rgb('#1b1614'),black:rgb('#1c1b1c'),bag:rgb('#59302c')};
+ BRIGHT=['#b3263e','#d9822b','#1f7a6d','#7b2d74','#d4a72c','#2b5ea8','#c2437a','#4d8a3a','#e6dccb'].map(rgb),FIXED:Record<string,RGB>={hair:rgb('#1b1614'),black:rgb('#1c1b1c'),bag:rgb('#59302c'),white:rgb('#e9e6df'),lip:rgb('#8d4a40'),gold:rgb('#c9973a'),paper:rgb('#dcd8cc'),silver:rgb('#a5a5a3'),red:rgb('#a32a26')};
 const pick=(l:RGB[],seed:number,k:number)=>l[Math.floor(seed/k)%l.length];
 /** Clothes and skin for one person. Figures 2, 3 and 5 wear a sari or a kurta. */
 const wear=(figure:number,seed:number)=>{const bright=figure===2||figure===3||figure===5;return {skin:pick(SKIN,seed,1),top:pick(bright?BRIGHT:SHIRT,seed,7),bottom:bright?pick(BRIGHT,seed,67):pick(TROUSER,seed,67)};};
@@ -34,19 +34,24 @@ function figure(scene:Scene,parts:Part[],name:string,mats:Mats,cap:number,parent
 const GATHER=[...stationMeters,...onFoot];
 /** Platform surface above the track datum. */
 const FLOOR=.985;
-/** Seats taken in the coach, as [row, sideways position]. The two seats beside the viewer stay free. */
-const TAKEN:[number,number,number,number][]=[[2,1.245,5,31],[3,.755,4,407],[3,1.245,4,1222],[4,.755,5,913],[5,1.245,4,58],[5,.755,5,2771],
- // Behind the viewer, where only the drone passes.
- [1,-1.245,5,77],[0,-.755,4,612],[-1,1.245,4,1501],[-2,.755,5,233],[-3,-1.245,4,908],[-4,1.245,5,1717],[-5,-.755,5,64],[-6,1.245,4,345],[-7,-1.245,4,2020],[-8,.755,5,1111],[-9,-1.245,5,496],[2,-1.245,4,815],[4,-1.245,5,1333]];
+/** Passengers in the coach: 0 on the phone, 1 in a sari, 2 reading the paper, 3 listening to music, 4 asleep, 5 with a book. */
+export const RIDERS=6;
+/** Seats taken in the coach, as [row, sideways position, passenger, seed]. The two seats beside the viewer stay free, and so does the one beside a newspaper. */
+export const TAKEN:[number,number,number,number][]=[[2,1.245,1,31],[3,.755,0,407],[3,1.245,3,1222],[4,1.245,2,913],[5,1.245,4,58],[5,.755,5,2771]];
+/** Seats behind the viewer, where only the drone passes. */
+export const BEHIND:typeof TAKEN=[[1,-1.245,5,77],[1,-.755,3,690],[0,-.755,0,612],[-1,1.245,4,1501],[-1,-1.245,1,1260],[-2,.755,2,233],[-3,-1.245,0,908],[-3,-.755,1,1034],[-4,1.245,3,1717],[-4,.755,5,368],[-5,-.755,4,64],[-6,1.245,0,345],[-6,.755,1,1846],[-7,-1.245,2,2020],[-8,.755,3,1111],[-9,-1.245,5,496],[-9,.755,4,2205],[2,-1.245,4,815],[2,-.755,0,1419],[3,-.755,2,950],[4,-1.245,1,1333],[4,-.755,5,583]];
+const dressed=(kind:number,seed:number)=>kind===2?{skin:pick(SKIN,seed,1),top:rgb('#e6dfcf'),bottom:rgb('#ddd6c6')}:wear(kind===1||kind===3?2:0,seed);
 export function createPeople(scene:Scene,air:Air,parts:Part[],root:TransformNode,interior:TransformNode|undefined,low:boolean){
  const wardrobe=(name:string)=>Object.fromEntries(GROUPS.map(g=>[g,look(scene,air,`${name} ${g}`,g==='top'||g==='bottom'?'cloth':'solid',{color:'#ffffff',spec:.03})])) as Mats;
  const mats=wardrobe('people'),riders=wardrobe('riders'),make=(n:string,cap:number)=>figure(scene,parts,n,mats,cap,root);
  const near=FIGURES.map(n=>make(n,low?60:120)),far=make('personfar',420),body=make('walkbody',90),leg=make('walkleg',180),arm=make('walkarm',180),all=[...near,far,body,leg,arm],doors=[0,1].map(k=>figure(scene,parts,FIGURES[k],mats,48));
- if(interior){const seats=[4,5].map(k=>figure(scene,parts,FIGURES[k],riders,TAKEN.length,interior));for(const [row,x,f,seed] of TAKEN)seats[f-4].add(x,1.02,2.42+row*.98-.07,((seed%7)-3)*.05,1,wear(f,seed));for(const s of seats)s.done();}
+ const board=(list:typeof TAKEN)=>{if(!interior)return [];return Array.from({length:RIDERS},(_,k)=>{const own=list.filter(t=>t[2]===k),f=figure(scene,parts,`rider${k}`,riders,own.length,interior);for(const [row,x,,seed] of own)f.add(x,1.02,2.42+row*.98-.07,((seed%7)-3)*.02,.97+(seed%5)*.012,dressed(k,seed));f.done();return f;});};
+ board(TAKEN);let behind:ReturnType<typeof board>|undefined;
  let name='',split=1e9,level=0,origin=poseAtMeters(0),crowd:ReturnType<typeof crowdAt>={people:[],walkers:[],crossers:[]},close:typeof spots=[],spots:{p:Person;x:number;y:number;z:number;a:number}[]=[];
  const at=(m:number,side:number)=>{const p=poseAtMeters(m);return {x:p.x-origin.x+Math.cos(p.heading)*side,y:p.y-origin.y+FLOOR,z:p.z-origin.z-Math.sin(p.heading)*side,a:p.heading};};
  const RANGE=low?27:110,SHOW=low?330:620;
  return {shadow:[...near,body,leg].flatMap(f=>f.casters),
+  /** Fills the seats behind the viewer while the drone is in the coach. */full(on:boolean){if(!on&&!behind)return;behind??=board(BEHIND);for(const f of behind)for(const m of f.meshes)if(m.isEnabled(false)!==on)m.setEnabled(on);},
   light(dusk:number){for(const g of GROUPS){mats[g].emissiveColor=new Color3(1,.80,.52).scale(.20*dusk);riders[g].emissiveColor=new Color3(1,1-.18*dusk,.95-.38*dusk).scale(.13+.06*dusk);}},
   /** `eye` is how far ahead of the train's origin the viewer is, `high` how far above the platforms. */
   update(meters:number,eye:number,high:number,seconds:number,place:(m:TransformNode,x:number,z:number,y?:number)=>void){

@@ -1,9 +1,10 @@
 import {createThrough} from './through';
+import {kit,type RGB} from '../world/kit';
 import {Color3,DynamicTexture,Mesh,MeshBuilder,RawTexture,Texture,TransformNode,VertexData,type AbstractMesh,type Scene,type StandardMaterial} from '@babylonjs/core';
 import {train as service,chosen,region} from '../railway/active';
 import {look,type Air} from '../world/look';
 // The detailed locomotive and coach, modelled by scripts/models/build_train.py.
-export type Part={vehicle:string;material:string;positions:Float32Array;normals:Float32Array;uvs:Float32Array;colors:Float32Array;indices:Uint32Array};
+export type Part={vehicle:string;/** Side windows of a driving car, lit like a coach's. */side?:boolean;material:string;positions:Float32Array;normals:Float32Array;uvs:Float32Array;colors:Float32Array;indices:Uint32Array};
 type Gltf={meshes:{name:string;primitives:{attributes:Record<string,number>;indices:number;material:number}[]}[];materials:{name:string}[];accessors:{bufferView:number;byteOffset?:number;componentType:number;count:number;type:string}[];bufferViews:{byteOffset?:number}[]};
 const ARRAYS={5121:Uint8Array,5123:Uint16Array,5125:Uint32Array,5126:Float32Array} as const,WIDTH:Record<string,number>={SCALAR:1,VEC2:2,VEC3:3,VEC4:4};
 /** Reads the plain, unanimated GLB this project writes. Not a general glTF loader. */
@@ -24,8 +25,10 @@ const VANDE=service.rake==='vande',ICF=service.rake==='icf';
 export async function loadModel():Promise<Part[]|undefined>{
  // The Vande Bharat trainset has a file of its own. It takes the places of the locomotive and the coach.
  const [base,set]=await Promise.all([loadFile('train'),VANDE?loadFile('vande'):undefined]);if(!base||!set)return base;
- return [...base.filter(p=>p.vehicle!=='loco'&&p.vehicle!=='coach'),...set.map(p=>({...p,vehicle:p.vehicle==='vbfront'?'loco':'coach'}))];
+ return [...base.filter(p=>p.vehicle!=='loco'&&p.vehicle!=='coach'),...set.flatMap(p=>p.vehicle==='vbfront'&&p.material==='glass'?splitGlass(p):[p]).map(p=>({...p,vehicle:p.vehicle==='vbfront'?'loco':'coach'}))];
 }
+/** A driving car has passengers behind its side windows, which are lit, and the crew's dark cab ahead of z = 6. */
+function splitGlass(p:Part):Part[]{const cab:number[]=[],side:number[]=[];for(let i=0;i<p.indices.length;i+=3){const t=[p.indices[i],p.indices[i+1],p.indices[i+2]],z=t.reduce((a,k)=>a+p.positions[k*3+2]/3,0);(z>6.1?cab:side).push(...t);}return [{...p,indices:Uint32Array.from(cab)},{...p,side:true,indices:Uint32Array.from(side)}];}
 async function loadFile(name:string):Promise<Part[]|undefined>{
  try{const r=await fetch(`/models/${name}.glb.gz`);if(!r.ok)return undefined;const b=await r.arrayBuffer(),m=new Uint8Array(b);
   // Some servers unpack .gz files on the way.
@@ -70,14 +73,14 @@ export function fitModel(scene:Scene,air:Air,train:Train,parts:Part[],coaches:nu
  const pane=make('coach window','pane','#141b20',.8,500),cabPane=make('cab window','pane','#141b20',.8,500);
  // The saloon and cab have their own materials, because each is lit by its own lamps.
  const ROOMS=new Set(['saloon','seat','cab']),rooms:{m:StandardMaterial;cab:boolean}[]=[],lit:{m:StandardMaterial;cab:boolean}[]=[],made=new Map<string,StandardMaterial>(),desk=typeof document==='undefined'?undefined:instruments(scene);desk?.show(0,'');
- const skins:Record<string,[Parameters<typeof look>[3],string,number]>={panel:['solid','#d9d4c5',.08],trim:['solid','#6b7175',.16],cloth:['cloth',VANDE?'#a8502a':'#2c4f7c',0],cover:['solid','#d8d1bf',.02],floor:['solid','#5d5f61',.10],light:['solid','#fff6e2',0],black:['solid','#1c1e20',.12],chrome:['steel','#b9bcbe',.6],green:['solid','#2b6b46',.1],amber:['solid','#d08a2a',.1],bag:['cloth','#54382c',0],red:['solid','#a02c22',.12],glass:['pane','#20282c',.8],vestibule:['solid','#ffffff',.08],clear:['gloss','#9db5ba',.8]};
+ const skins:Record<string,[Parameters<typeof look>[3],string,number]>={panel:['solid','#d9d4c5',.08],trim:['solid','#6b7175',.16],cloth:['cloth',VANDE?'#a8502a':'#2c4f7c',0],cloth2:['cloth',VANDE?'#c8703f':'#47709f',0],cover:['solid','#d8d1bf',.02],floor:['solid','#5d5f61',.10],light:['solid','#fff6e2',0],black:['solid','#1c1e20',.12],chrome:['steel','#b9bcbe',.6],green:['solid','#2b6b46',.1],amber:['solid','#d08a2a',.1],bag:['cloth','#54382c',0],red:['solid','#a02c22',.12],glass:['pane','#20282c',.8],vestibule:['solid','#ffffff',.08],clear:['gloss','#9db5ba',.8]};
  function room(cab:boolean,name:string){const key=(cab?'cab ':'saloon ')+name;let m=made.get(key);if(m)return m;
   if(name==='decal'&&letters)m=look(scene,air,'train board','solid',{map:letters,alphaTest:true});else if(name==='dials'&&desk)m=look(scene,air,'train dials','solid',{map:desk.t});else{const [kind,color,spec]=skins[name]??skins.trim;m=look(scene,air,'train '+key,kind,{color,spec});}
   if(name==='clear')m.alpha=.06;if(name==='panel'||name==='cover')m.backFaceCulling=false;(name==='light'?lit:name==='clear'||name==='glass'?[]:rooms).push({m,cab});made.set(key,m);return m;}
  const skin=(p:Pick<Part,'vehicle'|'material'>)=>ICF&&p.vehicle==='coach'&&(p.material==='livery'||p.material==='grey'||p.material==='sand')?mats[p.material==='grey'?'icf':'icfBand']:mats[p.material];
  const sources=new Map<string,Mesh[]>();
- for(const p of parts){if(/^(emu|pass|person|walk)/.test(p.vehicle))continue;const m=meshOf(scene,p);
-  m.material=ROOMS.has(p.vehicle)?room(p.vehicle==='cab',p.material):p.material==='glass'?(p.vehicle==='coach'?pane:cabPane):p.material==='tail'&&p.vehicle==='loco'?unlit:p.material==='grey'&&p.vehicle==='loco'&&!VANDE?mats.slate:p.material==='decal'&&p.vehicle==='coach'&&plain?plain:skin(p);const list=sources.get(p.vehicle)??[];list.push(m);sources.set(p.vehicle,list);}
+ for(const p of parts){if(/^(emu|pass|person|rider|walk)/.test(p.vehicle))continue;const m=meshOf(scene,p);
+  m.material=ROOMS.has(p.vehicle)?room(p.vehicle==='cab',p.material):p.material==='glass'?(p.vehicle==='coach'?pane:VANDE&&p.vehicle==='loco'&&p.side?pane:cabPane):p.material==='tail'&&p.vehicle==='loco'?unlit:p.material==='grey'&&p.vehicle==='loco'&&!VANDE?mats.slate:p.material==='decal'&&p.vehicle==='coach'&&plain?plain:skin(p);const list=sources.get(p.vehicle)??[];list.push(m);sources.set(p.vehicle,list);}
  // A soft shade beneath each vehicle, where little daylight reaches.
  const S=32,px=new Uint8Array(S*S*4);for(let y=0;y<S;y++)for(let x=0;x<S;x++){const u=1-Math.abs(x/(S-1)*2-1),v=1-Math.abs(y/(S-1)*2-1),e=(t:number)=>{const q=Math.min(1,t);return q*q*(3-2*q);};px[(y*S+x)*4+3]=Math.round(205*e(u*1.7)*e(v*14));}
  const soft=look(scene,air,'shade under train','solid',{color:'#000000'}),mask=RawTexture.CreateRGBATexture(px,S,S,scene,false,false,Texture.BILINEAR_SAMPLINGMODE);mask.hasAlpha=true;mask.wrapU=mask.wrapV=Texture.CLAMP_ADDRESSMODE;soft.opacityTexture=mask;soft.disableDepthWrite=true;
@@ -94,6 +97,12 @@ export function fitModel(scene:Scene,air:Air,train:Train,parts:Part[],coaches:nu
  fit('loco',train.locomotiveExterior,20.4);at(train.locomotiveExterior,HEAD);at(train.cab,HEAD);fit('coach',train.exterior,PITCH,coaches===1);
  for(const a of [...train.alignment])if(a.group.name==='carriage'){a.group.dispose();train.alignment.splice(train.alignment.indexOf(a),1);}
  for(let k=1;k<coaches;k++){const g=new TransformNode('carriage',scene);g.parent=train.root;fit('coach',g,PITCH,k===coaches-1&&!VANDE,k<18);at(g,-k*PITCH);}
+ if(!VANDE){ // the last vehicle carries a yellow cross and an LV board, so that staff can see the train is complete
+  const k=kit(),yellow:RGB=[.93,.72,.08],z=-11.84;k.box(0,2.08,z,2.52,.15,.014,yellow,0,Math.atan2(2.1,1.38)).box(0,2.08,z-.008,2.52,.15,.014,yellow,0,-Math.atan2(2.1,1.38));
+  k.box(.96,1.72,-11.66,.34,.30,.02,yellow).box(.96,1.72,-11.672,.30,.26,.012,[.05,.05,.05]);
+  for(const [x,y,w,h,r] of [[1.035,1.72,.022,.16,0],[1.0,1.65,.085,.022,0],[.925,1.72,.022,.165,.27],[.885,1.72,.022,.165,-.27]] as const)k.box(x,y,-11.682,w,h,.01,yellow,0,r);
+  const m=k.mesh('last vehicle marks',scene);m.material=look(scene,air,'last vehicle marks','solid',{color:'#ffffff',spec:.1});m.parent=coaches===1?train.exterior:train.alignment.find(a=>a.offset===-(coaches-1)*PITCH)!.group;
+ }
  if(VANDE){ // a driving car at each end
   const g=new TransformNode('carriage',scene),turned=new TransformNode('last car',scene);g.parent=train.root;turned.parent=g;turned.rotation.y=Math.PI;at(g,-(coaches-1)*PITCH-HEAD);
   for(const s of sources.get('loco')??[]){const lamp=/(lamp|tail)$/.exec(s.name)?.[1],m:AbstractMesh=lamp?s.clone(s.name+' last',turned):s.createInstance(s.name+' last');if(lamp)m.material=lamp==='tail'?mats.tail:mats.grey;m.parent=turned;m.isPickable=false;if(coaches<18&&solid.test(s.name))casters.push(m);}
@@ -107,5 +116,5 @@ export function fitModel(scene:Scene,air:Air,train:Train,parts:Part[],coaches:nu
   for(const m of sources.get('seat')!){m.isVisible=false;for(let row=0;row<6;row++)for(const x of [-1,1]){const i=m.createInstance(m.name);put(i,train.interior);i.position.set(x,.94,2.42+row*.98);}}
  }
  let through:ReturnType<typeof createThrough>|undefined;
- return {casters,letters,furnished,/** The first coach with its doors open, for the FPV drone. Made when first needed. */through(){if(!furnished)return undefined;if(!through){through=createThrough(scene,{parts,interior:train.interior,exterior:train.exterior,door:VANDE?9.9:9.72,vande:VANDE,mesh:p=>meshOf(scene,p),room:n=>room(false,n),outer:m=>m==='glass'?pane:m==='decal'&&plain?plain:skin({vehicle:'coach',material:m})});casters.push(...through.casters);for(const g of through.groups)at(g,0);}return through;},/** Speed and next stop on the driver's desk. */desk(speed:number,next:string){desk?.show(speed,next);},/** Lit windows after dark: warm in the coaches, dim in the cab. */light(dusk:number){for(const {m,cab} of rooms){const g=(cab?.10-.075*dusk:.12+.05*dusk)*(m.name.endsWith('dials')?5:1),w=[1,1-.18*dusk,.95-.38*dusk],d=m.diffuseTexture?Color3.White():m.diffuseColor;m.emissiveColor=new Color3(d.r*w[0],d.g*w[1],d.b*w[2]).scale(g);}for(const {m,cab} of lit)m.emissiveColor=new Color3(1,.93,.80).scale(cab?.7-.5*dusk:1.1);pane.emissiveColor=new Color3(1,.62,.27).scale(dusk*.62);cabPane.emissiveColor=new Color3(1,.62,.3).scale(dusk*.3);mats.lamp.emissiveColor=new Color3(1,.92,.74).scale(.25+2.4*dusk);mats.tail.emissiveColor=new Color3(1.6,.05,.03).scale(dusk);}};
+ return {casters,letters,furnished,/** The first coach with its doors open, for the FPV drone. Made when first needed. A Vande Bharat has automatic doors, locked while it runs, so there is no way in. */through(){if(!furnished||VANDE)return undefined;if(!through){through=createThrough(scene,{parts,interior:train.interior,exterior:train.exterior,door:9.72,mesh:p=>meshOf(scene,p),room:n=>room(false,n),outer:m=>m==='glass'?pane:m==='decal'&&plain?plain:skin({vehicle:'coach',material:m})});casters.push(...through.casters);for(const g of through.groups)at(g,0);}return through;},/** Speed and next stop on the driver's desk. */desk(speed:number,next:string){desk?.show(speed,next);},/** Lit windows after dark: warm in the coaches, dim in the cab. */light(dusk:number){for(const {m,cab} of rooms){const g=(cab?.10-.075*dusk:.12+.05*dusk)*(m.name.endsWith('dials')?5:1),w=[1,1-.18*dusk,.95-.38*dusk],d=m.diffuseTexture?Color3.White():m.diffuseColor;m.emissiveColor=new Color3(d.r*w[0],d.g*w[1],d.b*w[2]).scale(g);}for(const {m,cab} of lit)m.emissiveColor=new Color3(1,.93,.80).scale(cab?.7-.5*dusk:1.1);pane.emissiveColor=new Color3(1,.62,.27).scale(dusk*.62);cabPane.emissiveColor=new Color3(1,.62,.3).scale(dusk*.018);mats.lamp.emissiveColor=new Color3(1,.92,.74).scale(.25+2.4*dusk);mats.tail.emissiveColor=new Color3(1.6,.05,.03).scale(dusk);}};
 }

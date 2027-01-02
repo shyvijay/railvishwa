@@ -11,8 +11,9 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 RAIL = .045
 MATS = ['blue', 'cream', 'roof', 'rubber', 'glass', 'steel', 'under', 'lamp', 'tail', 'copper', 'decal', 'red',
         'panel', 'trim', 'cloth', 'cover', 'floor', 'light', 'black', 'chrome', 'dials', 'screen', 'green', 'amber', 'bag', 'clear',
-        'skin', 'hair', 'top', 'bottom', 'livery', 'sand', 'grey', 'louvre']
+        'skin', 'hair', 'top', 'bottom', 'livery', 'sand', 'grey', 'louvre', 'cloth2', 'white', 'lip', 'gold', 'paper', 'silver']
 random.seed(12124)
+FINE = 1           # the people in the coach are seen from close by and get rounder limbs
 LIGHT = False      # trains seen only in passing are built from the same parts with far fewer facets
 
 class Part:
@@ -263,9 +264,9 @@ def panto(p, y, top, up, insulator, e):
         for x in (-.32, .32): p.rod('steel', (x, h.y, head - .10), (x, h.y + d, head - .03), .012, 4)
 
 # ---- Inside: the passenger saloon, a double seat, and the driver's cab ----
-def soft(p, mat, size, at, rot=None, r=.3, bulge=.0):
+def soft(p, mat, size, at, rot=None, r=.3, bulge=.0, cuts=5):
     """A padded block: rounded edges and slightly swollen faces."""
-    b = bmesh.new(); bmesh.ops.create_cube(b, size=2); bmesh.ops.subdivide_edges(b, edges=b.edges[:], cuts=5, use_grid_fill=True)
+    b = bmesh.new(); bmesh.ops.create_cube(b, size=2); bmesh.ops.subdivide_edges(b, edges=b.edges[:], cuts=cuts, use_grid_fill=True)
     e = [min(.95, r * min(size) / q) for q in size]
     for v in b.verts:
         c = [max(-1 + a, min(1 - a, x)) for x, a in zip(v.co, e)]; d = Vector([(x - y) / a for x, y, a in zip(v.co, c, e)])
@@ -358,8 +359,21 @@ def seat():
         for q in range(6): p.rod('black', (x - .17 + q * .068, -.372, .56), (x - .17 + q * .068, -.418, .74), .004, 4)
         for q in range(3): p.rod('black', (x - .185, -.374 - q * .021, .57 + q * .085), (x + .185, -.374 - q * .021, .57 + q * .085), .004 + .003 * (q == 2), 5)
         p.rod('chrome', (x - .16, .20, .30), (x + .16, .20, .30), .012, 8)
+        # lighter ribbed inserts, wings beside the head, piping, recline button, seat number, bottle and magazine in the net
+        up = tilt @ Vector((0, 0, 1)); out = tilt @ Vector((0, 1, 0)); back = Vector((x, -.285, .80))
+        for q in range(4): soft(p, 'cloth2', (.285, .05, .118), back + up * (-.20 + q * .122) + out * .060, tilt, .55, .25, 3)
+        for q in range(3): soft(p, 'cloth2', (.30, .128, .05), (x, -.10 + q * .132, .537 + (-.10 + q * .132) * .06), Matrix.Rotation(.06, 3, 'X'), .6, .2, 3)
+        for a in (-1, 1):
+            soft(p, 'cloth', (.065, .17, .22), (x + a * .188, -.355, 1.165), tilt @ Matrix.Rotation(-a * .35, 3, 'Z'), .5, .05, 3)
+            p.rod('cover', back + up * -.27 + out * .070 + Vector((a * .160, 0, 0)), back + up * .27 + out * .070 + Vector((a * .160, 0, 0)), .0045, 5)
+            p.rod('cover', (x + a * .168, -.16, .545), (x + a * .168, .225, .560), .0045, 5)
+        p.box('cover', (.26, .006, .045), (x, -.460, 1.205), .002, tilt); p.box('black', (.055, .006, .030), (x + .09, -.464, 1.205), .002, tilt)
+        p.lathe('clear' if x > 0 else 'green', [(.026, 0), (.030, .02), (.030, .13), (.012, .17), (.012, .19)], (x + .11, -.415, .575), 'Z', 9); p.box('red' if x > 0 else 'cover', (.17, .010, .22), (x - .07, -.405, .68), .002, tilt)
+        for q in (-.04, .04): p.rod('chrome', (x + q - .02, -.468, .84), (x + q + .02, -.468, .84), .006, 5)
     for x in (-.49, 0, .49):
         soft(p, 'black', (.05, .36, .045), (x, -.02, .675), None, .45); p.box('trim', (.03, .07, .22), (x, -.14, .56), .01, Matrix.Rotation(.2, 3, 'X')); p.box('trim', (.03, .06, .20), (x, .10, .56), .01)
+    for x in (-.49, .49): p.lathe('chrome', [(.011, 0), (.011, .006)], (x, .13, .697), 'Z', 9); p.box('trim', (.012, .30, .16), (x * 1.03, -.02, .56), .006); p.box('cover', (.004, .055, .035), (x * 1.045, .07, .60), .002)
+    p.box('black', (.07, .012, .05), (0, .158, .655), .003); p.box('green', (.006, .004, .006), (.024, .166, .668))
     p.box('trim', (.94, .40, .05), (0, 0, .37), .015); p.box('chrome', (.80, .05, .05), (0, .06, .32), .01)
     for x in (-.30, .30): p.box('trim', (.06, .12, .30), (x, 0, .16), .015, Matrix.Rotation(-.1, 3, 'X')); p.box('trim', (.09, .34, .025), (x, 0, .013), .01)
     return p
@@ -494,7 +508,7 @@ def emupanto():
 # ---- People: simple figures seen from a few metres. Colours are given to each one on the site ----
 def flesh(p, mat, rings, n=9, side=None):
     """Joins ovals into a limb or body. Each ring: x, y, z, half-width, half-depth; level unless `side` gives the limb's direction."""
-    c = bmesh.new(); r = []
+    c = bmesh.new(); r = []; n = round(n * FINE)
     for k, (x, y, z, a, b) in enumerate(rings):
         if side: d = (Vector(rings[min(k + 1, len(rings) - 1)][:3]) - Vector(rings[max(k - 1, 0)][:3])).normalized(); u = d.cross(Vector((0, 1, .01))).normalized() if abs(d.y) < .8 else Vector((1, 0, 0)); v = d.cross(u)
         else: u, v = Vector((1, 0, 0)), Vector((0, 1, 0))
@@ -508,8 +522,15 @@ def head(p, x, y, z, style, k=1):
     flesh(p, 'skin', at((0, -.005, -.04, .062, .060), (0, .0, .05, .052, .055), (0, .012, .075, .050, .062), (0, .026, .095, .056, .076), (0, .018, .15, .071, .092), (0, .010, .20, .076, .096), (0, .006, .25, .070, .088), (0, .0, .285, .045, .058)), 10)
     flesh(p, 'skin', at((0, .112, .150, .015, .012), (0, .124, .158, .013, .012), (0, .108, .195, .007, .008)), 5)
     flesh(p, 'hair', at((0, -.045, .09 if style != 'short' else .13, .058, .050), (0, -.034, .15, .079, .072), (0, -.024, .20, .085, .084), (0, -.004, .245, .083, .096), (0, .0, .285, .064, .076), (0, -.004, .308, .026, .032)), 10)
+    for s in (-1, 1):
+        ell(p, 'black', (x + s * .029 * k, y + .102 * k, z + .178 * k), (.011, .006, .0055), 5); ell(p, 'hair', (x + s * .030 * k, y + .104 * k, z + .200 * k), (.018, .006, .003), 5)
+        if style == 'short': ell(p, 'skin', (x + s * .078 * k, y + .008, z + .165 * k), (.009, .017, .026), 5)
+    ell(p, 'lip', (x, y + .103 * k, z + .118 * k), (.021, .007, .005), 5)
     if style == 'bun': flesh(p, 'hair', at((0, -.125, .13, .015, .015), (0, -.135, .15, .042, .038), (0, -.137, .175, .046, .042), (0, -.13, .205, .018, .018)), 7)
     if style == 'plait': flesh(p, 'hair', at((0, -.10, .16, .034, .030), (0, -.115, .05, .036, .028), (0, -.135, -.10, .030, .026), (0, -.14, -.26, .024, .020), (0, -.14, -.36, .008, .008)), 6)
+def ell(p, mat, at, size, n=6):
+    """A small rounded blob: an eye, an ear, a button."""
+    x, y, z = at; a, b, c = size; flesh(p, mat, [(x, y, z + c * math.sin(t), a * math.cos(t), b * math.cos(t)) for t in (-1.35, -.75, 0, .75, 1.35)], n / FINE)
 def arm(p, sleeve, pts, s, thick=1):
     a, b, c = (Vector(q) for q in pts); lerp = lambda u, v, t: tuple(u.lerp(v, t)); t = thick
     cut = .75 if sleeve == 'short' else 1
@@ -568,6 +589,102 @@ def sitting(woman=False):
         if not woman: flesh(p, 'bottom', [(s * .085, -.08, .53, .088, .085), (s * .095, .08, .53, .086, .080), (s * .105, .30, .53, .070, .066), (s * .108, .42, .51, .060, .058), (s * .108, .455, .44, .056, .056), (s * .106, .45, .28, .054, .056), (s * .106, .44, .09, .050, .056)], 8, True)
         flesh(p, 'black', [(s * .108, .50, 0, .045, .13), (s * .108, .50, .035, .046, .13), (s * .107, .465, .10, .036, .05)], 8)
     return p
+# ---- Passengers in the coach, seen from an arm's length ----
+def turned(make, at, pitch=0, yaw=0, roll=0):
+    """Builds something round the origin, then tips it and puts it in place."""
+    q = Part(); make(q); q.bm.transform(Matrix.Translation(at) @ Matrix.Rotation(yaw, 4, 'Z') @ Matrix.Rotation(-pitch, 4, 'X') @ Matrix.Rotation(roll, 4, 'Y')); return q
+def hoop(p, mat, at, a, b, r, n=14, tip=0, arc=1):
+    pts = [Vector(at) + Vector((a * math.sin(t), b * math.cos(t), tip * math.cos(t))) for t in (2 * math.pi * arc * (k / n - .5 * (arc < 1)) for k in range(n + 1))]
+    for u, v in zip(pts, pts[1:]): p.rod(mat, u, v, r, 4)
+def portrait(p, hair='hair', style='short', specs=False, tache=False, bindi=False, asleep=False, k=1):
+    """A head on its neck; the origin is the base of the neck."""
+    flesh(p, 'skin', [(0, -.008, -.06, .066, .060), (0, -.004, -.02, .055, .054), (0, .002, .04, .051, .054), (0, .012, .068, .050, .060), (0, .030, .084, .040, .060), (0, .033, .097, .052, .071), (0, .027, .120, .062, .081), (0, .020, .145, .069, .089), (0, .014, .170, .072, .092), (0, .012, .195, .074, .095), (0, .008, .225, .073, .092), (0, .002, .258, .064, .081), (0, 0, .285, .042, .055)], 11)
+    flesh(p, 'skin', [(0, .098, .137, .010, .010), (0, .110, .143, .017, .014), (0, .117, .152, .012, .014), (0, .112, .170, .008, .011), (0, .102, .192, .007, .007)], 5)
+    for s in (-1, 1):
+        ell(p, 'skin', (s * .077, .004, .165), (.009, .018, .030), 8); ell(p, 'skin', (s * .012, .110, .145), (.008, .009, .006), 6)
+        if asleep: ell(p, 'skin', (s * .030, .094, .177), (.016, .011, .010), 9); ell(p, 'hair', (s * .030, .102, .170), (.015, .004, .002), 7)
+        else: ell(p, 'white', (s * .030, .0925, .176), (.0145, .0105, .0075), 9); ell(p, 'black', (s * .029, .0995, .176), (.0062, .0045, .0064), 7); ell(p, 'skin', (s * .030, .0935, .1845), (.017, .0115, .0042), 9); ell(p, 'hair', (s * .030, .1035, .1818), (.0155, .003, .0014), 7)
+        for q in range(3): ell(p, hair, (s * (.018 + q * .012), .104 - q * .004, .198 + (.002 if q == 1 else 0)), (.009, .005, .0032), 5)
+    ell(p, 'lip', (0, .104, .1225), (.021, .007, .0036), 8); ell(p, 'lip', (0, .103, .1155), (.017, .008, .0044), 8)
+    if tache: [ell(p, hair, (s * .014, .1065, .131), (.018, .008, .0055), 7) for s in (-1, 1)]
+    if bindi: ell(p, 'red', (0, .107, .207), (.0048, .003, .0048), 7)
+    if specs:
+        for s in (-1, 1): [p.rod('black', (s * .031 + .020 * math.sin(a), .114, .176 + .016 * math.cos(a)), (s * .031 + .020 * math.sin(a + .63), .114, .176 + .016 * math.cos(a + .63)), .0016, 4) for a in (q * .628 for q in range(10))]; p.rod('black', (s * .051, .113, .180), (s * .080, .0, .183), .0016, 4)
+        p.rod('black', (-.011, .115, .180), (.011, .115, .180), .0016, 4)
+    low = .125 if style == 'short' else .085
+    flesh(p, hair, [(0, -.048, low, .056, .046), (0, -.038, .150, .077, .070), (0, -.030, .190, .082, .080), (0, -.022, .215, .084, .088), (0, -.012, .238, .083, .096), (0, -.006, .262, .077, .090), (0, -.004, .288, .058, .070), (0, -.006, .306, .030, .038)], 11)
+    if style == 'short': [flesh(p, hair, [(s * .074, -.012, .150, .006, .012), (s * .076, .006, .185, .008, .022), (s * .074, .016, .215, .012, .034)], 5) for s in (-1, 1)]; ell(p, hair, (.018, .066, .258), (.050, .030, .018), 9)
+    else:
+        for s in (-1, 1): flesh(p, hair, [(s * .070, -.030, .120, .012, .030), (s * .074, -.006, .165, .013, .034), (s * .066, .034, .215, .020, .036), (s * .034, .060, .248, .034, .030)], 6); ell(p, 'gold', (s * .080, .014, .130), (.005, .005, .010), 6)
+        if style == 'bun': ell(p, hair, (0, -.130, .165), (.046, .040, .044), 11); hoop(p, 'white', (0, -.118, .172), .050, .012, .007, 9, .040)
+        else: [ell(p, hair, (.012 * (-1) ** q, -.105 - .004 * q, .100 - q * .042), (.026 - q * .0015, .022, .030), 7) for q in range(9)]; ell(p, 'red', (0, -.135, -.285), (.014, .014, .012), 6)
+def hand(p, wrist, tip, s, curl=.5):
+    """Palm, four fingers and a thumb, from the wrist towards `tip`."""
+    w, t = Vector(wrist), Vector(tip); d = (t - w).normalized(); u = d.cross(Vector((0, 0, 1))).normalized(); n = u.cross(d)
+    flesh(p, 'skin', [(*w, .021, .025), (*(w + d * .035), .016, .036), (*(w + d * .075), .013, .038), (*(w + d * .088), .010, .034)], 7, True)
+    for q in range(4):
+        a = w + d * .082 + u * (q - 1.5) * .0185; b = a + d * (.040 - .004 * abs(q - 1.5)) - n * .012 * curl; c = b + d * .026 * (1 - .5 * curl) - n * .030 * curl; p.rod('skin', a, b, .0088, 6); p.rod('skin', b, c, .0078, 6); ell(p, 'skin', c, (.0078, .0078, .0078), 6)
+    a = w + d * .03 - u * s * .030; b = a + d * .038 - u * s * .016; p.rod('skin', a, b, .0098, 6); ell(p, 'skin', b, (.0095, .0095, .0095), 6)
+def reach(p, s, elbow, wrist, tip, sleeve='short', k=1, curl=.5):
+    a, b, c = Vector((s * .195 * k, -.01, 1.385)), Vector(elbow), Vector(wrist); L = lambda u, v, t: tuple(u.lerp(v, t)); cut = .72 if sleeve == 'short' else 1
+    flesh(p, 'top', [(*(a + Vector((-s * .075, 0, .030))), .020, .030), (*(a + Vector((-s * .055, 0, .022))), .034 * k, .048), (*(a + Vector((-s * .034, 0, .008))), .044 * k, .055), (*(a + Vector((-s * .016, 0, -.014))), .048 * k, .057), (*L(a, b, .16), .049 * k, .056), (*L(a, b, .32), .048 * k, .053), (*L(a, b, .5), .047 * k, .050), (*L(a, b, cut), .050 * k, .050)] + ([(*L(b, c, .15), .043, .044), (*L(b, c, .5), .040, .040), (*L(b, c, .86), .034, .034), (*L(b, c, .93), .036, .036)] if sleeve == 'long' else []), 8, True)
+    flesh(p, 'skin', ([(*L(a, b, .66), .038 * k, .040), (*L(a, b, .9), .035, .037), (*b, .035, .037), (*L(b, c, .3), .035, .036), (*L(b, c, .7), .027, .029)] if sleeve == 'short' else [(*L(b, c, .85), .024, .026)]) + [(*c, .021, .026)], 8, True); hand(p, c, tip, s, curl)
+def rider(kind):
+    """One seated passenger, as `sitting`: 0 on the phone, 1 in a sari, 2 reading the paper, 3 listening to music, 4 asleep, 5 with a book."""
+    global FINE
+    FINE = 1.6; p = Part(); q = Part(); woman = kind in (1, 3); k = .92 if woman else 1.02; sleeve = 'long' if kind in (2, 3, 5) else 'short'
+    try:
+        flesh(q, 'top', [(0, 0, .86, .155 * k, .110), (0, 0, .92, .166 * k, .124), (0, .010, .99, .154 * k, .118), (0, .010, 1.05, .152 * k, .114), (0, .008, 1.14, .164 * k, .116), (0, .004, 1.24, .180 * k, .118), (0, -.004, 1.33, .186 * k, .108), (0, -.008, 1.385, .168 * k, .092), (0, -.010, 1.425, .122 * k, .074), (0, -.008, 1.452, .068, .062)], 12)
+        tip = dict([(0, (.42, -.06, 0)), (1, (.04, .30, 0)), (2, (.24, 0, 0)), (3, (.06, -.42, .05)), (4, (.16, .18, .30)), (5, (.38, .05, 0))])[kind]
+        h = turned(lambda o: portrait(o, 'silver' if kind == 2 else 'hair', 'bun' if kind == 1 else 'plait' if kind == 3 else 'short', kind in (2, 5), kind in (0, 2, 4), kind == 1, kind == 4), (0, -.012, 1.455), *tip); h.bm.transform(Matrix.Diagonal((.97, .97, .97, 1)) if woman else Matrix()); q.add(h.bm)
+        if not woman:                                          # collar, placket, buttons, pocket, belt
+            for s in (-1, 1): q.box('top', (.060, .012, .034), (s * .036, .062, 1.437), .005, Matrix.Rotation(s * .5, 3, 'Y') @ Matrix.Rotation(-.5, 3, 'X'))
+            flesh(q, 'top', [(0, -.006, 1.435, .066, .066), (0, -.006, 1.466, .061, .062)], 11)
+            for z, y in ((1.37, .092), (1.28, .117), (1.19, .123), (1.10, .126), (1.01, .130)): q.box('top', (.030, .006, .096), (0, y, z), .002, Matrix.Rotation(.18 if z > 1.3 else 0, 3, 'X')); ell(q, 'white', (0, y + .005, z), (.0055, .003, .0055), 6)
+            q.box('top', (.085, .006, .095), (.085, .104, 1.265), .004, Matrix.Rotation(-.42, 3, 'Z')); q.rod('black', (.095, .110, 1.27), (.095, .107, 1.335), .004, 5)
+            if kind != 2: hoop(q, 'black', (0, .004, .925), .168 * k, .127, .014, 20); q.box('gold', (.040, .008, .030), (0, .136, .925), .003)
+        if kind == 2:                                          # a waistcoat over the kurta
+            for s in (-1, 1): flesh(q, 'bag', [(s * .088, .030, .93, .090, .104), (s * .090, .030, 1.05, .088, .102), (s * .094, .026, 1.20, .096, .104), (s * .098, .014, 1.33, .088, .098), (s * .080, 0, 1.41, .050, .076)], 9)
+        if woman: hoop(q, 'gold', (0, .012, 1.432), .066, .070, .0035, 16, -.030); ell(q, 'gold', (0, .084, 1.395), (.009, .004, .011), 7)
+        if kind in (1, 3):                                     # the end of the sari with its border, or a dupatta
+            path = [((.150, .060, .92), .11), ((.10, .128, 1.03), .115), ((.03, .140, 1.14), .112), ((-.05, .136, 1.26), .10), ((-.118, .082, 1.385), .085), ((-.136, -.02, 1.452), .078), ((-.132, -.108, 1.37), .085), ((-.126, -.142, 1.16), .095), ((-.126, -.140, .93), .10)] if kind == 1 else [((-.105, -.135, 1.05), .055), ((-.105, -.118, 1.25), .055), ((-.094, -.055, 1.425), .05), ((-.072, .060, 1.405), .05), ((-.028, .124, 1.30), .055), ((.028, .124, 1.30), .055), ((.072, .060, 1.405), .05), ((.094, -.055, 1.425), .05), ((.105, -.118, 1.25), .055), ((.105, -.135, 1.05), .055)]
+            e = len(path) - 1; c = bmesh.new(); g = []; cols = (-1, -.84, -.4, 0, .4, .84, 1)
+            for i, (o, w) in enumerate(path):
+                o = Vector(o); d = (Vector(path[min(i + 1, e)][0]) - Vector(path[max(0, i - 1)][0])).normalized(); out = Vector((o.x * .5, o.y, .55 if o.z > 1.4 else 0)).normalized(); u = d.cross(out).normalized(); g.append([c.verts.new(o + u * w * t + out * (.016 - .030 * t * t + .004 * (j % 2))) for j, t in enumerate(cols)])
+            for a, b in zip(g, g[1:]):
+                for j in range(6): c.faces.new((a[j], b[j], b[j + 1], a[j + 1])).material_index = MATS.index('gold' if j in (0, 5) else 'bottom')
+            back = c.copy(); bmesh.ops.reverse_faces(back, faces=back.faces); q.add(c); q.add(back)
+        # arms and what the hands hold
+        if kind == 0:
+            reach(q, -1, (-.245, .02, 1.13), (-.085, .215, 1.07), (-.02, .29, 1.12), sleeve, k, .8); reach(q, 1, (.245, .02, 1.13), (.085, .215, 1.07), (.02, .29, 1.12), sleeve, k, .8); r = Matrix.Rotation(-.75, 3, 'X'); q.box('black', (.076, .009, .155), (0, .292, 1.145), .004, r); q.box('paper', (.068, .002, .140), Vector((0, .292, 1.145)) + r @ Vector((0, -.0055, 0)), 0, r)
+            hoop(q, 'black', (-.095, .200, 1.072), .026, .026, .006, 10); q.box('silver', (.030, .030, .010), (-.100, .196, 1.100), .004)
+        if kind == 1:
+            reach(q, -1, (-.235, .05, 1.12), (-.11, .245, 1.045), (.0, .33, 1.045), sleeve, k); reach(q, 1, (.235, .05, 1.12), (.11, .255, 1.055), (.0, .34, 1.055), sleeve, k); soft(q, 'bag', (.27, .14, .20), (.0, .30, .945), None, .45, .1); hoop(q, 'bag', (0, .30, 1.035), .07, .012, .007, 9)
+            for s in (-1, 1): [hoop(q, 'gold' if i % 2 else 'red', (s * (.135 + i * .010), .212 - i * .012, 1.063 + i * .004), .029, .029, .0032, 9) for i in range(4)]
+        if kind == 2:
+            reach(q, -1, (-.27, .06, 1.15), (-.225, .275, 1.14), (-.205, .36, 1.19), sleeve, k, .9); reach(q, 1, (.27, .06, 1.15), (.225, .275, 1.14), (.205, .36, 1.19), sleeve, k, .9)
+            for s in (-1, 1):
+                r = Matrix.Rotation(s * .22, 3, 'Z') @ Matrix.Rotation(-.18, 3, 'X'); o = Vector((s * .125, .375, 1.215)); q.box('paper', (.255, .003, .36), o, 0, r)
+                for f in (-1, 1): q.box('black', (.20, .002, .022), o + r @ Vector((0, f * .0025, .145)), 0, r); q.box('silver', (.10, .002, .085), o + r @ Vector((-.055, f * .0025, .070)), 0, r); [q.box('silver', (.10 if i < 4 else .21, .002, .007), o + r @ Vector((.06 if i < 4 else 0, f * .0025, .105 - i * .025)), 0, r) for i in range(11)]
+        if kind == 3:
+            reach(q, -1, (-.235, .03, 1.12), (-.10, .225, 1.03), (-.03, .32, 1.03), sleeve, k); reach(q, 1, (.235, .03, 1.12), (.10, .220, 1.04), (.03, .30, 1.08), sleeve, k, .8); r = Matrix.Rotation(-.8, 3, 'X'); q.box('black', (.072, .009, .150), (.02, .305, 1.10), .004, r); q.box('paper', (.064, .002, .135), Vector((.02, .305, 1.10)) + r @ Vector((0, -.0055, 0)), 0, r)
+            for s in (-1, 1): [q.rod('white', a, b, .0018, 4) for a, b in (((s * .070, .02, 1.60), (s * .050, .115, 1.42)), ((s * .050, .115, 1.42), (0, .135, 1.28)))]
+            q.rod('white', (0, .135, 1.28), (.02, .29, 1.06), .0018, 4)
+        if kind == 4: reach(q, -1, (-.235, .07, 1.13), (.03, .190, 1.135), (.13, .185, 1.15), sleeve, k, .3); reach(q, 1, (.235, .08, 1.11), (-.03, .215, 1.105), (-.13, .205, 1.12), sleeve, k, .3)
+        if kind == 5:
+            reach(q, -1, (-.245, .02, 1.12), (-.14, .225, 1.06), (-.10, .32, 1.09), sleeve, k, .8); reach(q, 1, (.245, .02, 1.12), (.14, .225, 1.06), (.10, .32, 1.09), sleeve, k, .8)
+            for s in (-1, 1): r = Matrix.Rotation(-s * .20, 3, 'Y') @ Matrix.Rotation(.55, 3, 'X'); o = Vector((s * .072, .315, 1.10)); q.box('red', (.145, .215, .006), o - r @ Vector((0, 0, .008)), .002, r); q.box('paper', (.136, .205, .012), o, .003, r); [q.box('silver', (.10, .004, .001), o + r @ Vector((0, .08 - i * .018, .0065)), 0, r) for i in range(9)]
+        q.bm.transform(Matrix.Translation((0, -.02, -.42))); p.add(q.bm)
+        if kind == 1:                                          # the sari over the knees, falling in pleats
+            flesh(p, 'bottom', [(0, -.10, .54, .165, .09), (0, .02, .545, .180, .094), (0, .14, .545, .186, .092), (0, .30, .545, .180, .084), (0, .42, .525, .176, .078), (0, .485, .45, .174, .078), (0, .490, .30, .178, .084), (0, .485, .16, .188, .094), (0, .48, .05, .200, .108)], 13, True); hoop(p, 'gold', (0, .48, .060), .202, .110, .011, 24)
+            for i in range(7): p.rod('bottom', ((i - 3) * .030, .560, .43), ((i - 3) * .038, .585, .07), .010, 5)
+        for s in (-1, 1):
+            if kind != 1: flesh(p, 'bottom', [(s * .085, -.10, .53, .090, .086), (s * .092, .04, .535, .092, .084), (s * .100, .18, .535, .084, .076), (s * .106, .32, .532, .072, .067), (s * .108, .42, .520, .064, .062), (s * .109, .468, .470, .060, .060), (s * .108, .470, .38, .057, .060), (s * .107, .455, .25, .055, .060), (s * .106, .445, .12, .052, .060), (s * .106, .445, .085, .055, .064)], 9, True)
+            x = s * .108
+            if kind in (1, 2, 3): flesh(p, 'skin', [(x, .46, .035, .032, .050), (x, .47, .055, .030, .060), (x, .45, .10, .026, .034)], 8); flesh(p, 'skin', [(x, .53, .022, .036, .070), (x, .53, .045, .030, .062)], 9); flesh(p, 'black', [(x, .505, 0, .045, .125), (x, .505, .020, .045, .125)], 10); p.rod('black', (x - .038, .53, .02), (x, .55, .060), .007, 5); p.rod('black', (x + .038, .53, .02), (x, .55, .060), .007, 5)
+            else: flesh(p, 'white' if kind == 5 else 'black', [(x, .505, 0, .047, .132), (x, .505, .024, .049, .135)], 11); flesh(p, 'black' if kind != 5 else 'silver', [(x, .505, .024, .046, .130), (x, .500, .048, .043, .118), (x, .475, .078, .038, .080), (x, .455, .105, .036, .052)], 11); [p.rod('white', (x - .020, .525 + i * .018, .080 - i * .010), (x + .020, .525 + i * .018, .080 - i * .010), .003, 4) for i in range(3)]
+        return p
+    finally: FINE = 1
 def distant():
     p = Part(); flesh(p, 'bottom', [(0, 0, 0, .10, .10), (0, 0, .5, .13, .09), (0, 0, .9, .17, .12)], 5); flesh(p, 'top', [(0, 0, .86, .18, .12), (0, 0, 1.30, .24, .12), (0, 0, 1.45, .10, .07)], 6)
     flesh(p, 'skin', [(0, .01, 1.45, .05, .05), (0, .02, 1.60, .075, .09), (0, .0, 1.70, .06, .07)], 5); flesh(p, 'hair', [(0, -.03, 1.58, .08, .07), (0, -.01, 1.70, .08, .09), (0, 0, 1.755, .04, .05)], 5); return p
@@ -737,11 +854,25 @@ def shade(o, room=False):
 def main():
     bpy.ops.wm.read_factory_settings(use_empty=True); objs = []; vande = 'vande' in sys.argv
     for name, make in (('vbcoach', vbcoach), ('vbfront', vbfront)) if vande else (('coach', coach), ('loco', loco), ('saloon', saloon), ('seat', seat), ('cab', cab), ('emu', emu), ('emufront', lambda: emu(True)), ('emupanto', emupanto), ('passloco', light(loco)), ('passcoach', light(icf)), ('passwagon', light(boxn)),
-                       ('personman', man), ('personstudent', student), ('personsaree', saree), ('personkurta', kurta), ('personsitting', sitting), ('personsittingwoman', lambda: sitting(True)), ('personfar', distant), ('walkbody', walkbody), ('walkleg', walkleg), ('walkarm', walkarm)): o = finish(make(), name); shade(o, name in ('saloon', 'cab')); objs.append(o); print(name, sum(len(f.vertices) - 2 for f in o.data.polygons), 'triangles')
+                       ('personman', man), ('personstudent', student), ('personsaree', saree), ('personkurta', kurta), ('personsitting', sitting), ('personsittingwoman', lambda: sitting(True)), *((f'rider{k}', lambda k=k: rider(k)) for k in range(6)), ('personfar', distant), ('walkbody', walkbody), ('walkleg', walkleg), ('walkarm', walkarm)): o = finish(make(), name); shade(o, name in ('saloon', 'cab')); objs.append(o); print(name, sum(len(f.vertices) - 2 for f in o.data.polygons), 'triangles')
     if 'saloon' in sys.argv or 'cab' in sys.argv: return inside(objs, sys.argv[-1])
     if 'preview' in sys.argv: return preview(objs)
     path = os.path.join(ROOT, 'public/models/vande.glb' if vande else 'public/models/train.glb'); bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', export_yup=True, export_materials='EXPORT', export_vertex_color='ACTIVE', export_all_vertex_colors=False, export_animations=False)
-    raw = open(path, 'rb').read(); open(path + '.gz', 'wb').write(gzip.compress(raw, 9, mtime=0)); os.remove(path); print(len(raw), '->', os.path.getsize(path + '.gz'))
+    raw = rounded_off(open(path, 'rb').read()); open(path + '.gz', 'wb').write(gzip.compress(raw, 9, mtime=0)); os.remove(path); print(len(raw), '->', os.path.getsize(path + '.gz'))
+def rounded_off(raw):
+    """Drops digits nobody can see (a quarter of a millimetre, a 256th of a shade), so that the file packs smaller. People have no lettering, so no texture places."""
+    import json, struct, array
+    n = struct.unpack('<I', raw[12:16])[0]; j = json.loads(raw[20:20 + n]); o = 28 + n; b = bytearray(raw[o:]); done = set()
+    for m in j['meshes']:
+        for p in m['primitives']:
+            for kind, k in p['attributes'].items():
+                if k in done: continue
+                done.add(k); c = j['accessors'][k]; v = j['bufferViews'][c['bufferView']]; s = v.get('byteOffset', 0); e = s + v['byteLength']
+                if c['componentType'] == 5126:
+                    f = array.array('f', bytes(b[s:e])); q = dict(POSITION=4096, NORMAL=128).get(kind, 4096)
+                    b[s:e] = array.array('f', [0.0] * len(f) if kind == 'TEXCOORD_0' and m['name'].startswith(('person', 'rider', 'walk')) else [round(x * q) / q for x in f]).tobytes()
+                elif c['componentType'] == 5123 and kind == 'COLOR_0': b[s:e] = array.array('H', [round(x / 257) * 257 for x in array.array('H', bytes(b[s:e]))]).tobytes()
+    return raw[:o] + bytes(b)
 def preview(objs):
     vb = 'vande' in sys.argv; col = dict(livery=(.88, .13, .01) if vb else (.62, .045, .02), sand=(.25, .23, .19) if vb else (.80, .52, .20), grey=(.42, .44, .45), louvre=(.30, .025, .015), blue=(.035, .04, .045) if vb else (.03, .11, .30), cream=(.75, .72, .62), roof=(.07, .08, .085) if vb else (.32, .34, .35), rubber=(.015,) * 3, glass=(.02, .03, .035), steel=(.35, .36, .37), under=(.05, .05, .052), lamp=(1, .95, .8), tail=(.5, .01, .01), copper=(.45, .2, .09), decal=(.9, .8, .3), red=(.35, .05, .03), skin=(.36, .19, .11), hair=(.02, .016, .014), top=(.55, .30, .08), bottom=(.10, .16, .33), black=(.03, .03, .03), bag=(.25, .06, .05))
     for k, c in col.items():
@@ -762,9 +893,14 @@ def preview(objs):
         for o in objs: o.hide_render = not o.name.startswith('person')
         for k, n in enumerate(('personsittingwoman', 'personfar', 'personsaree', 'personkurta', 'personsitting')): by[n].location = ((k - 2) * .85, 0, RAIL); by[n].rotation_euler = (0, 0, (.5, 2.6, .3, -.5, .7)[k])
         objs[0].location.y = 0
+    if 'riders' in sys.argv:
+        for o in objs: o.hide_render = not (o.name.startswith('rider') or o.name == 'seat')
+        for k in range(6): by[f'rider{k}'].location = ((k - 2.5) * .62, .04, RAIL + .08); by[f'rider{k}'].rotation_euler = (0, 0, 0)
+        objs[0].location.y = 0; by['seat'].location = (2.3, .0, RAIL)
+        for k, c in dict(cloth=(.05, .12, .28), cloth2=(.12, .24, .45), cover=(.75, .72, .64), trim=(.2, .21, .22), chrome=(.6, .6, .6), panel=(.6, .6, .55), white=(.85, .85, .82), lip=(.35, .10, .09), gold=(.75, .48, .12), paper=(.8, .8, .76), silver=(.45, .45, .46), red=(.5, .03, .03), green=(.05, .3, .12)).items(): bpy.data.materials[k].use_nodes = True; bpy.data.materials[k].node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = (*c, 1)
     bpy.ops.mesh.primitive_plane_add(size=200, location=(0, 0, RAIL)); cam = bpy.data.objects.new('c', bpy.data.cameras.new('c')); s.collection.objects.link(cam); s.camera = cam
-    for i, (a, t, f) in enumerate((((-6.2, 16.8, 2.5), (-.3, 7.6, 2.2), 27), ((9, -12, 3.2), (0, -17.5, 1.9), 26), ((9, 13, 9), (0, 2, 2.5), 26), ((.2, 5.6, 1.6), (0, 0, .95), 40))):
-        if str(i) not in sys.argv and any(q in sys.argv for q in '0123'): continue
+    for i, (a, t, f) in enumerate((((-6.2, 16.8, 2.5), (-.3, 7.6, 2.2), 27), ((9, -12, 3.2), (0, -17.5, 1.9), 26), ((9, 13, 9), (0, 2, 2.5), 26), ((.2, 5.6, 1.6), (0, 0, .95), 40), ((.5, 4.2, 1.7), (.45, 0, .82), 36), ((-.55, 1.7, 1.35), (-.62, 0, 1.0), 42), ((3.4, 1.9, 1.7), (2.3, 0, .7), 45))):
+        if str(i) not in sys.argv and any(q in sys.argv for q in '0123456'): continue
         cam.location = a; cam.rotation_euler = (Vector(t) - Vector(a)).to_track_quat('-Z', 'Y').to_euler(); cam.data.lens = f; s.render.filepath = os.path.join(sys.argv[-1], f'p{i}.png'); bpy.ops.render.render(write_still=True)
 def inside(objs, folder):
     by = {o.name: o for o in objs}; s = bpy.context.scene; s.render.engine = 'CYCLES'; s.cycles.samples = 24; s.cycles.use_denoising = False; s.render.resolution_x, s.render.resolution_y = 946, 570

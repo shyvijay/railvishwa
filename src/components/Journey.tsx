@@ -4,6 +4,7 @@ import {route,landscape} from '../engine/railway/route';
 import {chosen,train,inCity} from '../engine/railway/active';
 import {linkTo} from '../engine/railway/search';
 import Picker from './Picker';
+import Export from './Export';
 import {geographyStatus} from '../engine/railway/geography';
 import {statusAt,timeAtKm} from '../engine/status/status';
 import {stops,START,END,clockText,durationText,service,istMidnight} from '../engine/status/timetable';
@@ -16,6 +17,7 @@ import type {View,Quality} from '../engine/scene';
 import {createSound,type Sound} from '../engine/sound';
 type Sim=Awaited<ReturnType<typeof import('../engine/scene').createSimulation>>;
 type Light=Lighting|'auto';
+const LIGHTS:Record<Light,string>={auto:'Time of day',day:'Day',sunset:'Golden hour',blue:'Blue hour',night:'Night'};
 const DAYS=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
 /** Where the shortcut to the best scenery starts. */
 const sceneKm=chosen?route.points.length&&chosen.file.stations.find(s=>s[1]===chosen!.info.scene.map)![0]/1000+chosen.info.scene.by/1000:65.4;
@@ -29,13 +31,14 @@ function sunAt(choice:Light,time:number,km:number):Sun{
 }
 export default function Journey(){
  const canvas=useRef<HTMLCanvasElement>(null),sim=useRef<Sim|null>(null),viewer=useRef<HTMLDivElement>(null),sound=useRef<Sound|null>(null);
- const [audible,setAudible]=useState(false);
+ const [audible,setAudible]=useState(false),[exporting,setExporting]=useState(false),[filming,setFilming]=useState(false);
  const [clock,setClock]=useState<Clock>({mode:'now'}),[time,setTime]=useState<number|null>(null);
  const [view,setView]=useState<View>('passenger'),[light,setLight]=useState<Light>('auto'),[telephoto,setTelephoto]=useState(false),[fog,setFog]=useState(false),[quality,setQuality]=useState<Quality>('low'),[backend,setBackend]=useState('Loading engine'),[error,setError]=useState('');
  const state=useRef({clock,view,light,telephoto,fog});state.current={clock,view,light,telephoto,fog};
  // Status keeps its own timer, so it still works when 3D is unavailable.
  useEffect(()=>{const tick=()=>setTime(readClock(state.current.clock,Date.now()));tick();const id=setInterval(tick,250);return()=>clearInterval(id);},[clock]);
- useEffect(()=>{let cancelled=false;let stopResize=()=>{};setBackend('Loading engine');setError('');
+ useEffect(()=>{if(filming)return; // the film has the graphics to itself
+  let cancelled=false;let stopResize=()=>{};setBackend('Loading engine');setError('');
   import('../engine/scene').then(async({createSimulation})=>{if(cancelled||!canvas.current)return;
    const s=await createSimulation(canvas.current,quality);if(cancelled){s.dispose();return;}sim.current=s;setBackend(s.backend);s.setTelephoto(state.current.telephoto);s.setView(state.current.view);s.setFog(state.current.fog);
    let last=performance.now(),elapsed=0,lit=-1e9,sun:Sun=PRESET.day,choice:Light|null=null;
@@ -48,7 +51,7 @@ export default function Journey(){
    });
   }).catch(e=>{if(!cancelled){setError(e instanceof Error?e.message:'Graphics initialization failed');setBackend('Unavailable');}});
   return()=>{cancelled=true;stopResize();sim.current?.dispose();sim.current=null;};
- },[quality]);
+ },[quality,filming]);
  useEffect(()=>{sim.current?.setTelephoto(telephoto);sim.current?.setView(view);},[view,telephoto]);
  useEffect(()=>{sim.current?.setFog(fog);},[fog]);
  // Sound keeps its own timer too, and starts only when the listener asks for it.
@@ -83,7 +86,7 @@ export default function Journey(){
  {time!==null&&<Hud view={view} status={status} time={t} day={day}/>}
  <span className="simulated">{now?'Simulated view, timetable estimate':'Simulated view, replay'}{fog&&', fog added for effect'}</span>
  </div>
- <div className="controls"><div className="camera-group" role="group" aria-label="View from">{views.map(v=><button key={v.id} aria-pressed={view===v.id} title={v.title} onClick={()=>setView(v.id)} className={view===v.id?'active':''}><span aria-hidden>{v.symbol}</span> {v.label}</button>)}</div><div className="settings"><button aria-pressed={audible} className={audible?'active':''} onClick={()=>setAudible(!audible)}>{audible?'Sound on':'Sound off'}</button>{audible&&view==='locomotive'&&<button onClick={()=>sound.current?.horn()}>Horn</button>}<label className="quality">Light <select value={light} onChange={e=>setLight(e.target.value as Light)}><option value="auto">Time of day</option><option value="day">Day</option><option value="sunset">Golden hour</option><option value="blue">Blue hour</option><option value="night">Night</option></select></label><button aria-pressed={fog} className={fog?'active':''} onClick={()=>setFog(!fog)} title="A visual effect, not the real weather">Fog</button>{view==='aerial'&&<button aria-pressed={telephoto} className={telephoto?'active':''} onClick={()=>setTelephoto(!telephoto)}>Telephoto</button>}<label className="quality">Graphics <select value={quality} onChange={e=>setQuality(e.target.value as Quality)}><option value="low">Balanced</option><option value="high">Cinematic</option></select></label></div></div>
+ <div className="controls"><div className="camera-group" role="group" aria-label="View from">{views.map(v=><button key={v.id} aria-pressed={view===v.id} title={v.title} onClick={()=>setView(v.id)} className={view===v.id?'active':''}><span aria-hidden>{v.symbol}</span> {v.label}</button>)}</div><div className="settings"><button aria-pressed={audible} className={audible?'active':''} onClick={()=>setAudible(!audible)}>{audible?'Sound on':'Sound off'}</button>{audible&&view==='locomotive'&&<button onClick={()=>sound.current?.horn()}>Horn</button>}<label className="quality">Light <select value={light} onChange={e=>setLight(e.target.value as Light)}>{Object.entries(LIGHTS).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label><button aria-pressed={fog} className={fog?'active':''} onClick={()=>setFog(!fog)} title="A visual effect, not the real weather">Fog</button>{view==='aerial'&&<button aria-pressed={telephoto} className={telephoto?'active':''} onClick={()=>setTelephoto(!telephoto)}>Telephoto</button>}<label className="quality">Graphics <select value={quality} onChange={e=>setQuality(e.target.value as Quality)}><option value="low">Balanced</option><option value="high">Cinematic</option></select></label><button onClick={()=>{setAudible(false);setExporting(true);}}>Export video</button></div></div>
  </section>
  {!now&&<section className="playback" aria-label="Replay controls"><button className="play" onClick={()=>ride(t>=END?START:t,rate,!playing)} aria-label={playing?'Pause replay':'Play replay'}>{playing?'Ⅱ':'▶'}</button><div className="slider-wrap"><label htmlFor="seek">Replay time <span>{clockText(t)}</span></label><input id="seek" type="range" min={START} max={END} step="10" value={t} aria-valuetext={clockText(t)} onChange={e=>ride(Number(e.target.value),rate,clock.playing)}/></div><div className="rate" role="group" aria-label="Replay speed" title={`At 1× the timetable runs ${BASE_RATE} times as fast as real time`}>{RATES.map(r=><button key={r} aria-pressed={rate===r*BASE_RATE} className={rate===r*BASE_RATE?'active':''} onClick={()=>ride(t,r*BASE_RATE,playing)}>{r}×</button>)}</div></section>}
  </div>
@@ -95,5 +98,6 @@ export default function Journey(){
  </aside>
  </div>
  <footer><span>Times come from the published timetable, not an official railway feed. Position and speed between stops are estimated. Check NTES or call 139 before you travel.</span><span><a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>{chosen&&<>, <a href="https://overturemaps.org/">Overture Maps</a></>} · <a href="https://www.opentopodata.org/datasets/srtm/">SRTM elevation (NASA/USGS)</a> · <a href="/sounds/credits.html">Sound recordings</a></span></footer>
+ {exporting&&<Export view={view} telephoto={telephoto} fog={fog} quality={quality} light={(t,km)=>sunAt(light,t,km)} lightName={LIGHTS[light].toLowerCase()} onBusy={setFilming} onClose={()=>setExporting(false)}/>}
  </main>;
 }
