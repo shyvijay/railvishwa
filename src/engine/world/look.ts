@@ -4,6 +4,8 @@ import {FOG_GLSL} from './fog';
 // Shared look for every surface: linear colour, sky-coloured haze with distance, valley mist,
 // and the procedural ground. It plugs into Babylon's standard material, so lights and
 // shadows stay the engine's own.
+/** Surface sheets of a vehicle, made by scripts/models/build_skins.py; `long` is how many metres they cover along it. */
+export type Skin={relief:BaseTexture;wear:BaseTexture;long:number;/** Underframe, wheels and fittings, which are only dirty. */plain?:boolean};
 export type Kind='solid'|'gloss'|'ground'|'leaf'|'grass'|'stone'|'facade'|'paint'|'steel'|'pane'|'cloth'|'rail'|'ballast'|'home'|'tie'|'water';
 const KINDS:Kind[]=['solid','gloss','ground','leaf','grass','stone','facade','paint','steel','pane','cloth','rail','ballast','home','tie','water'];
 /** How many waterfalls at a time have their hollow cut out of the ground. */
@@ -23,20 +25,28 @@ vec3 skyColor(vec3 d){float h=length(d.xz)+1e-5;float a=atan(abs(d.x*uSunA.y-d.z
 const WATER=KINDS.indexOf('water'),GROUND=KINDS.indexOf('ground'),GRASS=KINDS.indexOf('grass');
 const BORES=['uBoreA','uBoreB','uBoreC','uBoreD'];
 class LookPlugin extends MaterialPluginBase{
- constructor(m:StandardMaterial,private air:Air,private kind:number,private bored:boolean,private snowy:boolean){super(m,'RailLook',200,{LOOK:0,BORED:0,SNOWY:0});this._enable(true);}
- override prepareDefines(defines:MaterialDefines){const d=defines as unknown as {LOOK:number;BORED:number;SNOWY:number};d.SNOWY=this.snowy?1:0;d.LOOK=this.kind;d.BORED=this.bored?1:0;}
+ constructor(m:StandardMaterial,private air:Air,private kind:number,private bored:boolean,private snowy:boolean,private skin?:Skin){super(m,'RailLook',200,{LOOK:0,BORED:0,SNOWY:0,SKIN:0});this._enable(true);}
+ override prepareDefines(defines:MaterialDefines){const d=defines as unknown as {LOOK:number;BORED:number;SNOWY:number;SKIN:number};d.SKIN=this.skin?this.skin.plain?2:1:0;d.SNOWY=this.snowy?1:0;d.LOOK=this.kind;d.BORED=this.bored?1:0;}
  override getClassName(){return 'RailLook';}
- override getSamplers(s:string[]){s.push('uNoiseT','uSkyT');if(this.kind===WATER)s.push('uMirrorT');}
+ override getSamplers(s:string[]){s.push('uNoiseT','uSkyT');if(this.kind===WATER)s.push('uMirrorT');if(this.skin)s.push('uReliefT','uWearT');}
  override getUniforms(){return {ubo:[{name:'uWorld',size:4,type:'vec4'},{name:'uSunA',size:4,type:'vec4'},{name:'uSunC',size:4,type:'vec4'},{name:'uAir',size:4,type:'vec4'},...BORES.map(name=>({name,size:4,type:'vec4'})),{name:'uWave',size:4,type:'vec4'},{name:'uSill',size:4,type:'vec4'},{name:'uFog',size:4,type:'vec4'},{name:'uFogC',size:4,type:'vec4'},{name:'uYard',size:4,type:'vec4'},{name:'uTrain',size:4,type:'vec4'},{name:'uMirror',size:4,type:'vec4'},{name:'uLamp',size:4,type:'vec4'},{name:'uWay',size:4,type:'vec4'},...this.kind===GROUND||this.kind===GRASS?[{name:'uHollow',size:4,type:'vec4',arraySize:HOLLOWS*2}]:[],{name:'uBend',size:16,type:'mat4'},{name:'uRise',size:16,type:'mat4'}],vertex:'uniform vec4 uAir;uniform vec4 uWorld;uniform vec4 uWave;',fragment:'uniform vec4 uWorld;uniform vec4 uSunA;uniform vec4 uSunC;uniform vec4 uAir;uniform vec4 uBoreA;uniform vec4 uBoreB;uniform vec4 uBoreC;uniform vec4 uBoreD;uniform vec4 uWave;uniform vec4 uSill;uniform vec4 uFog;uniform vec4 uFogC;uniform vec4 uYard;uniform vec4 uTrain;uniform vec4 uMirror;uniform vec4 uLamp;uniform vec4 uWay;uniform mat4 uBend;uniform mat4 uRise;'+(this.kind===GROUND||this.kind===GRASS?`uniform vec4 uHollow[${HOLLOWS*2}];`:'')};}
  override bindForSubMesh(u:UniformBuffer,_scene:Scene,e:AbstractEngine){const a=this.air;u.updateFloat4('uWorld',a.x,a.z,a.cos,a.sin);u.updateFloat4('uSunA',a.sunX,a.sunZ,a.y,a.emit);u.updateFloat4('uSunC',a.sunR,a.sunG,a.sunB,a.lamps);u.updateFloat4('uAir',a.time,a.mist,a.beam,a.nose);u.updateMatrix('uBend',a.bend);u.updateMatrix('uRise',a.rise);BORES.forEach((n,i)=>u.updateFloat4(n,a.bores[i][0],a.bores[i][1],a.bores[i][2],a.bores[i][3]));u.updateFloat4('uWave',a.wave,a.grade[0],a.grade[1],a.motion);u.updateFloat4('uSill',a.sills[0],a.sills[1],a.sills[2],a.sills[3]);u.updateFloat4('uFog',a.fog,a.inside,a.shaft,a.deep);u.updateFloat4('uYard',a.town*a.lamps,a.tracks,a.tail,a.windows);u.updateFloat4('uTrain',a.front,a.snow[0],a.snow[1],0);u.updateFloat4('uLamp',a.lamp[0],a.lamp[1],a.lamp[2],a.lamp[3]);u.updateFloat4('uWay',a.way[0],a.way[1],a.way[2],0);u.updateFloat4('uFogC',a.fogColour[0],a.fogColour[1],a.fogColour[2],a.fogColour[3]);u.setTexture('uNoiseT',a.noise);u.setTexture('uSkyT',a.sky);
   if(this.kind===GROUND||this.kind===GRASS)u.updateFloatArray('uHollow',a.hollows);
+  if(this.skin){u.setTexture('uReliefT',this.skin.relief);u.setTexture('uWearT',this.skin.wear);}
   if(this.kind===WATER){u.updateFloat4('uMirror',1/e.getRenderWidth(),1/e.getRenderHeight(),a.mirror?a.mirrorY:-1e5,0);u.setTexture('uMirrorT',a.mirror??a.noise);}}
  override getCustomCode(type:string):Record<string,string>|null{
+  const along=(this.skin?.long??20).toFixed(2);
   if(type==='vertex')return {
+  CUSTOM_VERTEX_DEFINITIONS:`#if SKIN>0
+varying vec3 vOwn;varying vec3 vOwnN;varying vec3 vOwnX;varying vec3 vOwnZ;
+#endif`,
   // The fourth part of a vertex colour carries a distance for the ground and the ballast; the engine drops it unless a mesh is see-through.
   CUSTOM_VERTEX_MAIN_END:`#if defined(VERTEXCOLOR) && (LOOK==2 || LOOK==12)
 vColor.a=color.a;
 #endif`,CUSTOM_VERTEX_UPDATE_WORLDPOS:`
+#if SKIN>0
+ vOwn=positionUpdated;vOwnN=normalUpdated;vOwnX=mat3(finalWorld)*vec3(1.,0.,0.);vOwnZ=mat3(finalWorld)*vec3(0.,0.,1.);
+#endif
 #if LOOK==14
  worldPos.y-=.075*smoothstep(.10,.40,uWave.w);
 #endif
@@ -63,6 +73,11 @@ vColor.a=color.a;
 #if LOOK==15
 uniform sampler2D uMirrorT;
 #endif
+#if SKIN>0
+uniform sampler2D uReliefT;uniform sampler2D uWearT;
+varying vec3 vOwn;varying vec3 vOwnN;varying vec3 vOwnX;varying vec3 vOwnZ;
+#endif
+float skinShine=1.;
 ${SKY_GLSL}${FOG_GLSL}
 vec2 toWorld(vec2 p){return uWorld.xy+vec2(p.x*uWorld.z+p.y*uWorld.w,-p.x*uWorld.w+p.y*uWorld.z);}
 vec2 toView(vec2 p){return vec2(p.x*uWorld.z-p.y*uWorld.w,p.x*uWorld.w+p.y*uWorld.z);}
@@ -181,7 +196,35 @@ vec3 around(vec3 d){vec3 up=skyColor(vec3(d.x,abs(d.y),d.z));vec3 low=skyColor(v
   vec3 stone=baseColor.rgb*vec3(1.72,1.62,1.50);stone=mix(stone,stone*vec3(1.25,.72,.47),clamp(rust*.70+.12*b.r+.06*a.r,0.,1.));stone*=1.-.42*oil*smoothstep(.3,.6,a.a*.6+b.a*.4);
   float dust=smoothstep(.42,.72,a.r*.6+b.a*.4)*(1.-.6*vColor.a);baseColor.rgb=mix(stone,vec3(.165,.120,.080)*(.6+.8*b.r),dust*.45);baseColor.rgb=mix(baseColor.rgb,snowTone(),snowOn(normalW,.2)*(1.-.85*vColor.a)*smoothstep(.30,.62,b.a*.6+a.a*.4));}
 #endif
-#if LOOK==7 && BORED==1
+#if SKIN==1
+ // Joints, bolts, dirt and worn paint. The sheets hold the side, the roof and the nose below each other; see build_skins.py.
+ {vec3 n=abs(vOwnN);vec2 a=vec2(vOwn.z/${along}+.5,clamp((4.27-vOwn.y)/3.52,.003,.997)*.34375),b=vec2(a.x,(clamp((1.76-vOwn.x)/3.52,.003,.997)+1.)*.34375),c=vec2(clamp((vOwn.x+1.6)/3.2,.004,.996)*.15625,.6875+clamp((3.95-vOwn.y)/3.2,.004,.996)*.3125);
+  bool over=n.y>.62,nose=!over&&n.z>.72;vec2 at=over?b:nose?c:a,dx=over?dFdx(b):nose?dFdx(c):dFdx(a),dy=over?dFdy(b):nose?dFdy(c):dFdy(a);
+  vec3 X=normalize(vOwnX),Z=normalize(vOwnZ),U=cross(Z,X),s=over?Z:nose?X:Z,t=over?-X:-U; // the ways the sheet runs: to the right and down
+  float h=textureGrad(uReliefT,at,dx,dy).r;vec2 d=vec2(textureGrad(uReliefT,at+vec2(1./4096.,0.),dx,dy).r,textureGrad(uReliefT,at+vec2(0.,1./2048.),dx,dy).r)-h;
+  // Thin sheet metal is never quite flat: it bulges a little between its ribs.
+  vec4 w=texture2D(uNoiseT,vec2(vOwn.z*.21+step(0.,vOwn.x)*.37,(over?vOwn.x:vOwn.y)*.27)),w2=texture2D(uNoiseT,vec2(vOwn.z*.61,(over?vOwn.x:vOwn.y)*.66+step(0.,vOwn.x)*.21));
+  vec2 bulge=(w.gb-.5)*.050+(w2.gb-.5)*.018;normalW=normalize(normalW-(s*d.x+t*d.y)*3.2+s*bulge.x+t*bulge.y);
+  vec3 wear=textureGrad(uWearT,at,dx,dy).rgb;float dust=wear.r,bare=smoothstep(.35,.65,wear.g),soot=wear.b,own=texture2D(uNoiseT,vec2(vOwn.z*1.9,vOwn.y*1.7)).a;
+  float groove=smoothstep(.03,.22,.5-h);
+  baseColor.rgb*=.90+.16*w.r+.05*own;baseColor.rgb=mix(baseColor.rgb,vec3(dot(baseColor.rgb,vec3(.3,.6,.1)))*1.15,.07);
+  baseColor.rgb=mix(baseColor.rgb,mix(vec3(.16,.060,.028),vec3(.24,.235,.225),smoothstep(.45,.62,own)),bare*.85);
+  baseColor.rgb=mix(baseColor.rgb,vec3(.030,.026,.023),clamp(soot*.80,0.,.78));
+  baseColor.rgb=mix(baseColor.rgb,vec3(.145,.098,.062)*(.75+.5*own),clamp(dust*.95,0.,.86));
+  baseColor.rgb*=1.-.42*groove;skinShine=(1.-.85*clamp(dust*1.5,0.,1.))*(1.-.6*soot)*(1.-.5*bare)*(1.-.7*groove)*(.75+.5*w2.r);}
+#endif
+#if SKIN==2
+ // Brake dust, oil and road dirt cover whatever hangs below the floor; higher up metal stays cleaner.
+ {vec3 n=abs(vOwnN);vec2 q=n.x>.6?vOwn.zy:n.y>.6?vOwn.zx:vOwn.xy;vec4 a=texture2D(uNoiseT,q*.53+vOwn.x*.1),b=texture2D(uNoiseT,q*2.3);float low=1.-smoothstep(1.05,1.45,vOwn.y),cake=smoothstep(.30,.70,a.r*.6+b.a*.4);
+  vec3 dirt=mix(vec3(.030,.025,.021),vec3(.125,.078,.046),cake)*(.75+.5*b.r);
+#if LOOK==8
+  baseColor.rgb=mix(baseColor.rgb*(1.-.25*cake),dirt,low*(.72+.24*cake));skinShine=1.-.86*low;
+#else
+  baseColor.rgb=mix(baseColor.rgb,dirt,(.25+.45*cake)*low+.10);skinShine=1.-.8*low;
+#endif
+ }
+#endif
+#if LOOK==7 && BORED==1 && SKIN==0
  // Road dust on the lower sides of trains, soot and rain marks on the roofs.
  {float y=vPositionW.y-vPositionW.z*(vPositionW.z<0.?uWave.y:uWave.z),own=1.-smoothstep(1.7,2.,abs(vPositionW.x));vec4 n=texture2D(uNoiseT,vec2(vPositionW.z*.11,y*.09)),s=texture2D(uNoiseT,vec2(vPositionW.z*.43,y*.035));float grime=mix(.5,n.r*.55+s.a*.45,own);
   float up=smoothstep(.55,.9,normalW.y);baseColor.rgb=mix(baseColor.rgb,vec3(.150,.112,.078),clamp((1.-smoothstep(.7,2.5,y))*(.30+.80*grime)+.07,0.,.72)*(1.-up));
@@ -238,9 +281,9 @@ vec3 around(vec3 d){vec3 up=skyColor(vec3(d.x,abs(d.y),d.z));vec3 low=skyColor(v
   open=vColor.r*vColor.r;
 #endif
 #if LOOK==7
-  color.rgb+=around(r)*(.045+.75*rim)*open;
+  color.rgb+=around(r)*(.045+.75*rim)*open*skinShine;
 #elif LOOK==8
-  vec3 blur=(around(r)+around(normalize(r+vec3(.25,.3,0.)))+around(normalize(r+vec3(-.2,.1,.25))))/3.;color.rgb=color.rgb*.45+blur*mix(baseColor.rgb*1.3,vec3(1.),rim)*open*.8;
+  vec3 blur=(around(r)+around(normalize(r+vec3(.25,.3,0.)))+around(normalize(r+vec3(-.2,.1,.25))))/3.;color.rgb=color.rgb*mix(1.,.45,skinShine)+blur*mix(baseColor.rgb*1.3,vec3(1.),rim*skinShine)*open*.8*mix(.35,1.,skinShine);
 #else
   color.rgb+=around(r)*(.075+.9*rim);
 #endif
@@ -299,17 +342,17 @@ vec3 around(vec3 d){vec3 up=skyColor(vec3(d.x,abs(d.y),d.z));vec3 low=skyColor(v
 `};
  }
 }
-export function look(scene:Scene,air:Air,name:string,kind:Kind,options:{color?:string;map?:BaseTexture;alphaTest?:boolean;doubleSided?:boolean;spec?:number}={}){
+export function look(scene:Scene,air:Air,name:string,kind:Kind,options:{color?:string;map?:BaseTexture;alphaTest?:boolean;doubleSided?:boolean;spec?:number;skin?:Skin}={}){
  const m=new StandardMaterial(name,scene);m.diffuseColor=Color3.White();if(options.color)m.diffuseColor=Color3.FromHexString(options.color);
  if(options.map){m.diffuseTexture=options.map;if(options.alphaTest){options.map.hasAlpha=true;m.alphaCutOff=.36;}}
  const s=options.spec??0;m.specularColor=new Color3(s,s,s);m.specularPower=48;if(options.doubleSided)m.backFaceCulling=false;
- return dress(m,air,kind);
+ return dress(m,air,kind,options.skin);
 }
 /** Gives an existing material the shared look. */
-export function dress(m:StandardMaterial,air:Air,kind:Kind){
+export function dress(m:StandardMaterial,air:Air,kind:Kind,skin?:Skin){
  if(m.pluginManager?.getPlugin('RailLook'))return m; // a second look would define every shader function twice
  m.fogEnabled=false;m.maxSimultaneousLights=2;(m as unknown as {imageProcessingConfiguration:ImageProcessingConfiguration}).imageProcessingConfiguration=air.config;
  // Untextured colours are authored as sRGB; the shader works in linear light.
  m.diffuseColor=m.diffuseColor.toLinearSpace();
- new LookPlugin(m,air,KINDS.indexOf(kind),/train|^local |^riders|curtain|ballast|rail steel|copper wire|sleepers|tunnel lining/.test(m.name),/^(masonry|roof sheet|clay tiles|dressed stone|city paint|trackside paint|overpass concrete|overpass steel|bridge steel|pale bridge steel)$/.test(m.name));return m;
+ new LookPlugin(m,air,KINDS.indexOf(kind),/train|^local |^riders|curtain|ballast|rail steel|copper wire|sleepers|tunnel lining/.test(m.name),/^(masonry|roof sheet|clay tiles|dressed stone|city paint|trackside paint|overpass concrete|overpass steel|bridge steel|pale bridge steel)$/.test(m.name),skin);return m;
 }

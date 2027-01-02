@@ -2,7 +2,7 @@ import {createThrough} from './through';
 import {kit,type RGB} from '../world/kit';
 import {Color3,DynamicTexture,Mesh,MeshBuilder,RawTexture,Texture,TransformNode,VertexData,type AbstractMesh,type Scene,type StandardMaterial} from '@babylonjs/core';
 import {train as service,chosen,region} from '../railway/active';
-import {look,type Air} from '../world/look';
+import {look,type Air,type Skin} from '../world/look';
 // The detailed locomotive and coach, modelled by scripts/models/build_train.py.
 export type Part={vehicle:string;/** Side windows of a driving car, lit like a coach's. */side?:boolean;material:string;positions:Float32Array;normals:Float32Array;uvs:Float32Array;colors:Float32Array;indices:Uint32Array};
 type Gltf={meshes:{name:string;primitives:{attributes:Record<string,number>;indices:number;material:number}[]}[];materials:{name:string}[];accessors:{bufferView:number;byteOffset?:number;componentType:number;count:number;type:string}[];bufferViews:{byteOffset?:number}[]};
@@ -63,11 +63,20 @@ function instruments(scene:Scene){
   c.fillStyle='#07130f';c.fillRect(0,C*3,C*2,C);c.fillStyle='#8ff0b4';c.textAlign='left';c.font='700 72px Arial,sans-serif';c.fillText(String(v),26,C*3+62);c.font='26px Arial,sans-serif';c.fillText('km/h',26+(v>99?140:v>9?98:56),C*3+76);c.fillStyle='#d8e7de';c.font='28px Arial,sans-serif';c.fillText(next,26,C*3+138,C*2-52);c.fillStyle='#5a7a6a';c.font='22px Arial,sans-serif';c.fillText('25 kV   VCB closed   Panto up',26,C*3+190,C*2-52);
   c.fillStyle='#8ff0b4';c.fillRect(26,C*3+220,(C*2-52)*Math.min(1,v/140),12);t.update();}};
 }
+/** Gives the locomotive and the LHB coach their own surface: joints, bolts, dirt and worn paint, each in its place. */
+function surfaces(scene:Scene,air:Air,mats:Record<string,StandardMaterial>){
+ const PAINT=/^(livery|sand|grey|slate|louvre|blue|cream|red|roof)$/,PLAIN=/^(under|steel)$/,made=new Map<string,StandardMaterial>(),sheets=new Map<string,Skin>(),drawn=typeof document!=='undefined'&&!VANDE;
+ const sheet=(file:string)=>{const t=new Texture(`/models/skins/${file}.webp`,scene,false,false,Texture.TRILINEAR_SAMPLINGMODE);t.wrapU=t.wrapV=Texture.CLAMP_ADDRESSMODE;t.anisotropicFilteringLevel=16;return t;};
+ return (vehicle:string,material:string)=>{if(!drawn||vehicle!=='loco'&&(vehicle!=='coach'||ICF)||!PAINT.test(material)&&!PLAIN.test(material))return undefined;
+  const key=vehicle+' '+material;let m=made.get(key);if(m)return m;let s=sheets.get(vehicle);if(!s)sheets.set(vehicle,s={relief:sheet(vehicle+'-relief'),wear:sheet(vehicle+'-wear'),long:vehicle==='loco'?20.5:23.6});
+  const from=mats[material];m=look(scene,air,'train '+key,material==='steel'?'steel':material==='under'?'solid':'paint',{spec:from.specularColor.r,skin:{...s,plain:PLAIN.test(material)}});m.diffuseColor=from.diffuseColor.clone();m.specularPower=from.specularPower;made.set(key,m);return m;};
+}
 export function fitModel(scene:Scene,air:Air,train:Train,parts:Part[],coaches:number){
- const letters=typeof document==='undefined'?undefined:lettering(scene),make=(name:string,kind:Parameters<typeof look>[3],color:string,spec=0,power=48)=>{const m=look(scene,air,'train '+name,kind,{color,spec});m.specularPower=power;return m;};
+ const letters=typeof document==='undefined'?undefined:lettering(scene),make=(name:string,kind:Parameters<typeof look>[3],color:string,spec=0,power=48,skin?:Skin)=>{const m=look(scene,air,'train '+name,kind,{color,spec,skin});m.specularPower=power;return m;};
  const mats:Record<string,StandardMaterial>={livery:make('livery','paint','#d63a1a',.28,260),sand:make('sand','paint','#f0c46c',.28,260),grey:make('grey','paint','#a9aeb0',.22,200),slate:make('slate','paint','#565c61',.18,160),louvre:make('louvre','paint','#8c2114',.16,120),blue:make('blue','paint','#1f4680',.28,260),cream:make('cream','paint','#e9e2cd',.28,260),red:make('red','paint','#8e2a20',.2,120),roof:make('roof','paint','#8f979b',.10,40),rubber:make('rubber','solid','#1b1d1f',.04,24),under:make('underframe','solid','#3b3a39',.05,20),steel:make('steel','steel','#a3a6a8',.5,60),copper:make('copper','steel','#a5653d',.4,60),lamp:make('lamp','solid','#f4eedb'),tail:make('tail lamp','paint','#a01410',.4,120),amber:make('door lamp','paint','#d08a2a',.3,120),black:make('lamp housing','paint','#15181a',.4,200)};
  if(VANDE){for(const [m,c] of [['livery','#ee5a12'],['sand','#8f877a'],['blue','#2c3135'],['grey','#9a9fa1'],['roof','#454a4e']] as const)mats[m].diffuseColor=Color3.FromHexString(c).toLinearSpace();}
  if(ICF){mats.icf=make('icf blue','paint','#1b3a70',.24,200);mats.icfBand=make('icf light blue','paint','#6f9cc6',.24,200);}
+ const worn=surfaces(scene,air,mats);
  const unlit=make('unlit tail lamp','paint','#7a1512',.4,120);mats.decal=letters?look(scene,air,'train lettering','solid',{map:letters,alphaTest:true}):mats.cream;
  const plain=letters&&look(scene,air,'train dark lettering','solid',{map:lettering(scene,true),alphaTest:true});
  const pane=make('coach window','pane','#141b20',.8,500),cabPane=make('cab window','pane','#141b20',.8,500);
@@ -77,10 +86,10 @@ export function fitModel(scene:Scene,air:Air,train:Train,parts:Part[],coaches:nu
  function room(cab:boolean,name:string){const key=(cab?'cab ':'saloon ')+name;let m=made.get(key);if(m)return m;
   if(name==='decal'&&letters)m=look(scene,air,'train board','solid',{map:letters,alphaTest:true});else if(name==='dials'&&desk)m=look(scene,air,'train dials','solid',{map:desk.t});else{const [kind,color,spec]=skins[name]??skins.trim;m=look(scene,air,'train '+key,kind,{color,spec});}
   if(name==='clear')m.alpha=.06;if(name==='panel'||name==='cover')m.backFaceCulling=false;(name==='light'?lit:name==='clear'||name==='glass'?[]:rooms).push({m,cab});made.set(key,m);return m;}
- const skin=(p:Pick<Part,'vehicle'|'material'>)=>ICF&&p.vehicle==='coach'&&(p.material==='livery'||p.material==='grey'||p.material==='sand')?mats[p.material==='grey'?'icf':'icfBand']:mats[p.material];
+ const skin=(p:Pick<Part,'vehicle'|'material'>)=>ICF&&p.vehicle==='coach'&&(p.material==='livery'||p.material==='grey'||p.material==='sand')?mats[p.material==='grey'?'icf':'icfBand']:worn(p.vehicle,p.material)??mats[p.material];
  const sources=new Map<string,Mesh[]>();
  for(const p of parts){if(/^(emu|pass|person|rider|walk)/.test(p.vehicle))continue;const m=meshOf(scene,p);
-  m.material=ROOMS.has(p.vehicle)?room(p.vehicle==='cab',p.material):p.material==='glass'?(p.vehicle==='coach'?pane:VANDE&&p.vehicle==='loco'&&p.side?pane:cabPane):p.material==='tail'&&p.vehicle==='loco'?unlit:p.material==='grey'&&p.vehicle==='loco'&&!VANDE?mats.slate:p.material==='decal'&&p.vehicle==='coach'&&plain?plain:skin(p);const list=sources.get(p.vehicle)??[];list.push(m);sources.set(p.vehicle,list);}
+  m.material=ROOMS.has(p.vehicle)?room(p.vehicle==='cab',p.material):p.material==='glass'?(p.vehicle==='coach'?pane:VANDE&&p.vehicle==='loco'&&p.side?pane:cabPane):p.material==='tail'&&p.vehicle==='loco'?unlit:p.material==='grey'&&p.vehicle==='loco'&&!VANDE?worn('loco','slate')??mats.slate:p.material==='decal'&&p.vehicle==='coach'&&plain?plain:skin(p);const list=sources.get(p.vehicle)??[];list.push(m);sources.set(p.vehicle,list);}
  // A soft shade beneath each vehicle, where little daylight reaches.
  const S=32,px=new Uint8Array(S*S*4);for(let y=0;y<S;y++)for(let x=0;x<S;x++){const u=1-Math.abs(x/(S-1)*2-1),v=1-Math.abs(y/(S-1)*2-1),e=(t:number)=>{const q=Math.min(1,t);return q*q*(3-2*q);};px[(y*S+x)*4+3]=Math.round(205*e(u*1.7)*e(v*14));}
  const soft=look(scene,air,'shade under train','solid',{color:'#000000'}),mask=RawTexture.CreateRGBATexture(px,S,S,scene,false,false,Texture.BILINEAR_SAMPLINGMODE);mask.hasAlpha=true;mask.wrapU=mask.wrapV=Texture.CLAMP_ADDRESSMODE;soft.opacityTexture=mask;soft.disableDepthWrite=true;
