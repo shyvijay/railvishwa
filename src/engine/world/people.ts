@@ -2,8 +2,9 @@ import {Color3,Mesh,VertexData,type Scene,type StandardMaterial,type TransformNo
 import {poseAtMeters} from '../railway/geography';
 import type {Part} from '../train/model';
 import {look,type Air} from './look';
+import {smooth} from './noise';
 import {stationMeters} from './land';
-import {crowdAt,walkAt,FIGURES,type Person} from './crowd';
+import {crowdAt,crowdOver,crossAt,onFoot,walkAt,FIGURES,type Person} from './crowd';
 // People on platforms, in the coach and in the doorways of local trains. They are scenery.
 type RGB=[number,number,number];
 const rgb=(h:string):RGB=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255) as RGB;
@@ -30,6 +31,7 @@ function figure(scene:Scene,parts:Part[],name:string,mats:Mats,cap:number,parent
    for(const q of sets){q.matrix.set([c,0,-s,0,-s*b,a*size,-c*b,0,s*a,b*size,c*a,0,x+c*out+s*shift,ty,z-s*out+c*shift,1],count*16);const t=colours[q.group];if(t)q.color.set([...t,1],count*4);}count++;},
   done(){for(const q of sets){q.mesh.setEnabled(count>0);if(!count)continue;q.mesh.thinInstanceCount=count;q.mesh.thinInstanceBufferUpdated('matrix');if(q.group!=='rest')q.mesh.thinInstanceBufferUpdated('color');}}};
 }
+const GATHER=[...stationMeters,...onFoot];
 /** Platform surface above the track datum. */
 const FLOOR=.985;
 /** Seats taken in the coach, as [row, sideways position]. The two seats beside the viewer stay free. */
@@ -37,25 +39,29 @@ const TAKEN:[number,number,number,number][]=[[2,1.245,5,31],[3,.755,4,407],[3,1.
 export function createPeople(scene:Scene,air:Air,parts:Part[],root:TransformNode,interior:TransformNode|undefined,low:boolean){
  const wardrobe=(name:string)=>Object.fromEntries(GROUPS.map(g=>[g,look(scene,air,`${name} ${g}`,g==='top'||g==='bottom'?'cloth':'solid',{color:'#ffffff',spec:.03})])) as Mats;
  const mats=wardrobe('people'),riders=wardrobe('riders'),make=(n:string,cap:number)=>figure(scene,parts,n,mats,cap,root);
- const near=FIGURES.map(n=>make(n,low?60:120)),far=make('personfar',420),body=make('walkbody',24),leg=make('walkleg',48),arm=make('walkarm',48),all=[...near,far,body,leg,arm],doors=[0,1].map(k=>figure(scene,parts,FIGURES[k],mats,48));
+ const near=FIGURES.map(n=>make(n,low?60:120)),far=make('personfar',420),body=make('walkbody',90),leg=make('walkleg',180),arm=make('walkarm',180),all=[...near,far,body,leg,arm],doors=[0,1].map(k=>figure(scene,parts,FIGURES[k],mats,48));
  if(interior){const seats=[4,5].map(k=>figure(scene,parts,FIGURES[k],riders,TAKEN.length,interior));for(const [row,x,f,seed] of TAKEN)seats[f-4].add(x,1.02,2.42+row*.98-.07,((seed%7)-3)*.05,1,wear(f,seed));for(const s of seats)s.done();}
- let name='',split=1e9,level=0,origin=poseAtMeters(0),crowd:ReturnType<typeof crowdAt>={people:[],walkers:[]},spots:{p:Person;x:number;y:number;z:number;a:number}[]=[];
+ let name='',split=1e9,level=0,origin=poseAtMeters(0),crowd:ReturnType<typeof crowdAt>={people:[],walkers:[],crossers:[]},close:typeof spots=[],spots:{p:Person;x:number;y:number;z:number;a:number}[]=[];
  const at=(m:number,side:number)=>{const p=poseAtMeters(m);return {x:p.x-origin.x+Math.cos(p.heading)*side,y:p.y-origin.y+FLOOR,z:p.z-origin.z-Math.sin(p.heading)*side,a:p.heading};};
  const RANGE=low?27:110,SHOW=low?330:620;
  return {shadow:[...near,body,leg].flatMap(f=>f.casters),
   light(dusk:number){for(const g of GROUPS){mats[g].emissiveColor=new Color3(1,.80,.52).scale(.20*dusk);riders[g].emissiveColor=new Color3(1,1-.18*dusk,.95-.38*dusk).scale(.13+.06*dusk);}},
   /** `eye` is how far ahead of the train's origin the viewer is, `high` how far above the platforms. */
   update(meters:number,eye:number,high:number,seconds:number,place:(m:TransformNode,x:number,z:number,y?:number)=>void){
-   const s=stationMeters.reduce((a,b)=>Math.abs(b.m-meters)<Math.abs(a.m-meters)?b:a);
+   const s=GATHER.reduce((a,b)=>Math.abs(b.m-meters)<Math.abs(a.m-meters)?b:a);
    if(Math.abs(s.m-meters)>SHOW+140){if(name){name='';for(const f of all){f.clear();f.done();}}return;}
-   if(s.name!==name){name=s.name;split=1e9;origin=poseAtMeters(s.m);crowd=crowdAt(name,s.m,low);spots=crowd.people.map(p=>({p,...at(p.m,p.side)}));for(const f of all)for(const m of f.meshes)place(m,origin.x,origin.z,origin.y);}
+   if(s.name!==name){name=s.name;split=1e9;origin=poseAtMeters(s.m);crowd=onFoot.includes(s)?crowdOver(s.m,low):crowdAt(name,s.m,low);spots=crowd.people.map(p=>({p,...at(p.m,p.side)}));for(const f of all)for(const m of f.meshes)place(m,origin.x,origin.z,origin.y);}
    const from=meters+eye;
-   if(Math.abs(from-split)>6||Math.abs(high-level)>4){split=from;level=high;for(const f of [...near,far])f.clear();const v=at(from,4);
-    for(const {p,x,y,z,a} of spots){const d=Math.hypot(x-v.x,z-v.z,high);if(d>SHOW)continue;const w=wear(p.figure,p.seed);if(d<RANGE)near[p.figure].add(x,y,z,a+p.turn,p.size,w);else if(p.bench)far.add(x,y-.42,z,a+p.turn,p.size,w);else far.add(x,y,z,a+p.turn,p.size,w);}
-    for(const f of [...near,far])f.done();}
+   if(Math.abs(from-split)>6||Math.abs(high-level)>4){split=from;level=high;close=[];far.clear();const v=at(from,4);
+    for(const {p,x,y,z,a} of spots){const d=Math.hypot(x-v.x,z-v.z,high);if(d>SHOW)continue;const w=wear(p.figure,p.seed);if(d<RANGE)close.push({p,x,y,z,a});else if(p.bench)far.add(x,y-.42,z,a+p.turn,p.size,w);else far.add(x,y,z,a+p.turn,p.size,w);}
+    far.done();}
+   // Nobody stands quite still: people shift their weight, look down the line and turn to each other.
+   for(const f of near)f.clear();for(const {p,x,y,z,a} of close){const k=(p.seed%997)/997*6.283,look=p.bench?.10:.30;near[p.figure].add(x+(p.bench?0:.025*Math.sin(seconds*.55+k)),y,z,a+p.turn+look*smooth(.1,.7,Math.sin(seconds*.23+k*3))-look*smooth(.2,.8,Math.sin(seconds*.17+k*5)),p.size,wear(p.figure,p.seed),p.bench?0:.022*Math.sin(seconds*.8+k*2));}
+   for(const f of near)f.done();
    for(const f of [body,leg,arm])f.clear();
    for(const w of crowd.walkers){const k=walkAt(w,seconds),q=at(s.m+k.m,k.side),t=.38*k.swing*Math.sin(k.phase),yaw=q.a+k.yaw,c=wear(0,w.seed),y=q.y-.9*(1-Math.cos(t));
     body.add(q.x,y,q.z,yaw,w.size,c);for(const e of [-1,1]){leg.add(q.x,y,q.z,yaw,w.size,c,t*e,.93,e*.09);arm.add(q.x,y,q.z,yaw,w.size,c,-t*e*.8,1.385,e*.205);}}
+   for(const w of crowd.crossers){const k=crossAt(w,seconds),q=at(k.m,k.side),t=.38*Math.sin(k.phase),yaw=q.a+k.yaw,c=wear(0,w.seed),y=q.y-FLOOR+k.up-.9*(1-Math.cos(t));body.add(q.x,y,q.z,yaw,w.size,c);for(const e of [-1,1]){leg.add(q.x,y,q.z,yaw,w.size,c,t*e,.93,e*.09);arm.add(q.x,y,q.z,yaw,w.size,c,-t*e*.8,1.385,e*.205);}}
    for(const f of [body,leg,arm])f.done();
   },
   /** People standing in the open doorways of passing local trains. */

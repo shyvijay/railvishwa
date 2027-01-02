@@ -6,11 +6,11 @@ import {FOG_GLSL} from './fog';
 // shadows stay the engine's own.
 export type Kind='solid'|'gloss'|'ground'|'leaf'|'grass'|'stone'|'facade'|'paint'|'steel'|'pane'|'cloth'|'rail'|'ballast'|'home';
 const KINDS:Kind[]=['solid','gloss','ground','leaf','grass','stone','facade','paint','steel','pane','cloth','rail','ballast','home'];
-export type Air={noise:BaseTexture;sky:RawTexture;x:number;y:number;z:number;cos:number;sin:number;sunX:number;sunZ:number;sunR:number;sunG:number;sunB:number;time:number;emit:number;mist:number;lamps:number;beam:number;nose:number;/** Up to two tunnels near the viewer, as portal planes: x, z and the way in. */bores:number[][];/** Track height at each of those portals. */sills:number[];wave:number;/** Climb per metre behind and ahead of the engine, so that dirt follows the train and not the horizon. */grade:[number,number];/** Fog per metre, 0 when clear. */fog:number;fogColour:number[];/** 1 while the viewer sits inside the train, whose rooms stay clear. */inside:number;/** How visible the headlight's beam is in the air. */shaft:number;/** Metres from the camera to the nearest portal while it is inside a tunnel. */deep:number;config:ImageProcessingConfiguration};
+export type Air={noise:BaseTexture;sky:RawTexture;x:number;y:number;z:number;cos:number;sin:number;sunX:number;sunZ:number;sunR:number;sunG:number;sunB:number;time:number;emit:number;mist:number;lamps:number;beam:number;nose:number;/** Up to two tunnels near the viewer, as portal planes: x, z and the way in. */bores:number[][];/** Track height at each of those portals. */sills:number[];wave:number;/** How far right the tracks reach, and how built-up it is, 0 to 1. */tracks:number;town:number;/** Where the train ends, and how bright its windows are. */tail:number;windows:number;/** Climb per metre behind and ahead of the engine, so that dirt follows the train and not the horizon. */grade:[number,number];/** Fog per metre, 0 when clear. */fog:number;fogColour:number[];/** 1 while the viewer sits inside the train, whose rooms stay clear. */inside:number;/** How visible the headlight's beam is in the air. */shaft:number;/** Metres from the camera to the nearest portal while it is inside a tunnel. */deep:number;config:ImageProcessingConfiguration};
 export function createAir(scene:Scene,noise:BaseTexture):Air{
  const sky=new RawTexture(new Uint16Array(SKY_W*SKY_H*4),SKY_W,SKY_H,Constants.TEXTUREFORMAT_RGBA,scene,false,false,Texture.BILINEAR_SAMPLINGMODE,Constants.TEXTURETYPE_HALF_FLOAT);
  sky.wrapU=sky.wrapV=Constants.TEXTURE_CLAMP_ADDRESSMODE;const config=new ImageProcessingConfiguration();config.isEnabled=false;
- return {noise,sky,x:0,y:0,z:0,cos:1,sin:0,sunX:1,sunZ:0,sunR:0,sunG:0,sunB:0,time:0,emit:0,mist:0,lamps:0,beam:0,nose:29.6,bores:[0,1,2,3].map(()=>[0,0,0,0]),sills:[0,0,0,0],wave:0,grade:[0,0],fog:0,fogColour:[0,0,0,0],inside:1,shaft:0,deep:0,config};
+ return {noise,sky,x:0,y:0,z:0,cos:1,sin:0,sunX:1,sunZ:0,sunR:0,sunG:0,sunB:0,time:0,emit:0,mist:0,lamps:0,beam:0,nose:29.6,bores:[0,1,2,3].map(()=>[0,0,0,0]),sills:[0,0,0,0],wave:0,tracks:4.7,town:0,tail:-100,windows:0,grade:[0,0],fog:0,fogColour:[0,0,0,0],inside:1,shaft:0,deep:0,config};
 }
 export function uploadSky(air:Air,sky:Sky,floor:number[]){const out=new Uint16Array(sky.data.length);for(let i=0;i<out.length;i++)out[i]=ToHalfFloat(sky.data[i]+(i%4===3?0:floor[i%4]));air.sky.update(out);}
 export const SKY_GLSL=`
@@ -22,12 +22,20 @@ class LookPlugin extends MaterialPluginBase{
  override prepareDefines(defines:MaterialDefines){const d=defines as unknown as {LOOK:number;BORED:number};d.LOOK=this.kind;d.BORED=this.bored?1:0;}
  override getClassName(){return 'RailLook';}
  override getSamplers(s:string[]){s.push('uNoiseT','uSkyT');}
- override getUniforms(){return {ubo:[{name:'uWorld',size:4,type:'vec4'},{name:'uSunA',size:4,type:'vec4'},{name:'uSunC',size:4,type:'vec4'},{name:'uAir',size:4,type:'vec4'},...BORES.map(name=>({name,size:4,type:'vec4'})),{name:'uWave',size:4,type:'vec4'},{name:'uSill',size:4,type:'vec4'},{name:'uFog',size:4,type:'vec4'},{name:'uFogC',size:4,type:'vec4'}],vertex:'uniform vec4 uAir;',fragment:'uniform vec4 uWorld;uniform vec4 uSunA;uniform vec4 uSunC;uniform vec4 uAir;uniform vec4 uBoreA;uniform vec4 uBoreB;uniform vec4 uBoreC;uniform vec4 uBoreD;uniform vec4 uWave;uniform vec4 uSill;uniform vec4 uFog;uniform vec4 uFogC;'};}
- override bindForSubMesh(u:UniformBuffer){const a=this.air;u.updateFloat4('uWorld',a.x,a.z,a.cos,a.sin);u.updateFloat4('uSunA',a.sunX,a.sunZ,a.y,a.emit);u.updateFloat4('uSunC',a.sunR,a.sunG,a.sunB,a.lamps);u.updateFloat4('uAir',a.time,a.mist,a.beam,a.nose);BORES.forEach((n,i)=>u.updateFloat4(n,a.bores[i][0],a.bores[i][1],a.bores[i][2],a.bores[i][3]));u.updateFloat4('uWave',a.wave,a.grade[0],a.grade[1],0);u.updateFloat4('uSill',a.sills[0],a.sills[1],a.sills[2],a.sills[3]);u.updateFloat4('uFog',a.fog,a.inside,a.shaft,a.deep);u.updateFloat4('uFogC',a.fogColour[0],a.fogColour[1],a.fogColour[2],a.fogColour[3]);u.setTexture('uNoiseT',a.noise);u.setTexture('uSkyT',a.sky);}
+ override getUniforms(){return {ubo:[{name:'uWorld',size:4,type:'vec4'},{name:'uSunA',size:4,type:'vec4'},{name:'uSunC',size:4,type:'vec4'},{name:'uAir',size:4,type:'vec4'},...BORES.map(name=>({name,size:4,type:'vec4'})),{name:'uWave',size:4,type:'vec4'},{name:'uSill',size:4,type:'vec4'},{name:'uFog',size:4,type:'vec4'},{name:'uFogC',size:4,type:'vec4'},{name:'uYard',size:4,type:'vec4'}],vertex:'uniform vec4 uAir;uniform vec4 uWorld;',fragment:'uniform vec4 uWorld;uniform vec4 uSunA;uniform vec4 uSunC;uniform vec4 uAir;uniform vec4 uBoreA;uniform vec4 uBoreB;uniform vec4 uBoreC;uniform vec4 uBoreD;uniform vec4 uWave;uniform vec4 uSill;uniform vec4 uFog;uniform vec4 uFogC;uniform vec4 uYard;'};}
+ override bindForSubMesh(u:UniformBuffer){const a=this.air;u.updateFloat4('uWorld',a.x,a.z,a.cos,a.sin);u.updateFloat4('uSunA',a.sunX,a.sunZ,a.y,a.emit);u.updateFloat4('uSunC',a.sunR,a.sunG,a.sunB,a.lamps);u.updateFloat4('uAir',a.time,a.mist,a.beam,a.nose);BORES.forEach((n,i)=>u.updateFloat4(n,a.bores[i][0],a.bores[i][1],a.bores[i][2],a.bores[i][3]));u.updateFloat4('uWave',a.wave,a.grade[0],a.grade[1],0);u.updateFloat4('uSill',a.sills[0],a.sills[1],a.sills[2],a.sills[3]);u.updateFloat4('uFog',a.fog,a.inside,a.shaft,a.deep);u.updateFloat4('uYard',a.town*a.lamps,a.tracks,a.tail,a.windows);u.updateFloat4('uFogC',a.fogColour[0],a.fogColour[1],a.fogColour[2],a.fogColour[3]);u.setTexture('uNoiseT',a.noise);u.setTexture('uSkyT',a.sky);}
  override getCustomCode(type:string):Record<string,string>|null{
   if(type==='vertex')return {CUSTOM_VERTEX_UPDATE_WORLDPOS:`
 #if LOOK==3 || LOOK==4
- {float sway=sin(uAir.x*1.7+worldPos.x*.21+worldPos.z*.17)*.5+sin(uAir.x*2.9+worldPos.z*.5)*.25;float k=LOOK==4?positionUpdated.y*.10:max(0.,positionUpdated.y-2.)*.012;worldPos.xz+=vec2(.8,.6)*sway*k;}
+ // Gusts cross the land with the wind; branches bend with them and leaves tremble. Places are taken from the map, so the train's own speed shakes nothing.
+ {vec2 q=uWorld.xy+vec2(worldPos.x*uWorld.z+worldPos.z*uWorld.w,-worldPos.x*uWorld.w+worldPos.z*uWorld.z);float along=dot(q,vec2(.8,.6)),gust=.5+.5*sin(along*.045-uAir.x*.55+sin(dot(q,vec2(-.6,.8))*.03+uAir.x*.13)*1.4);gust=.30+gust*gust;
+  float sway=(.55+sin(uAir.x*1.25-along*.11)*.55+sin(uAir.x*2.3+q.y*.31)*.22)*gust;vec2 w=vec2(.8*uWorld.z-.6*uWorld.w,.8*uWorld.w+.6*uWorld.z);
+#if LOOK==4
+  worldPos.xz+=w*sway*positionUpdated.y*.20;
+#else
+  float h=max(0.,positionUpdated.y-1.5);worldPos.xz+=w*sway*h*.030;vec3 f=sin(uAir.x*vec3(5.1,6.3,4.4)+positionUpdated.zxy*vec3(3.1,2.7,3.7)+q.x);worldPos.xyz+=f*.035*min(1.,h*.5)*gust;
+#endif
+ }
 #endif
 #if LOOK==4
  worldPos.y-=smoothstep(UGRASS*.72,UGRASS,length(worldPos.xz))*1.2;
@@ -39,7 +47,7 @@ vec2 toWorld(vec2 p){return uWorld.xy+vec2(p.x*uWorld.z+p.y*uWorld.w,-p.x*uWorld
 vec2 toView(vec2 p){return vec2(p.x*uWorld.z-p.y*uWorld.w,p.x*uWorld.w+p.y*uWorld.z);}
 float h21(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 vec3 linear(vec3 c){return pow(max(c,0.),vec3(2.2));}
-float lookGlow=0.,lookGlass=0.;vec3 lookAdd=vec3(0.);
+float lookGlow=0.,lookGlass=0.;vec3 lookTone=vec3(1.,.62,.28);vec3 lookAdd=vec3(0.);
 // Grass colour at a spot, the same for the ground and for the blades that stand on it.
 vec3 grassTone(vec4 a,vec4 b,vec4 c,vec4 d){float m=a.r*.45+b.r*.35+c.r*.2;vec3 green=mix(vec3(.052,.078,.020),vec3(.105,.120,.036),smoothstep(.34,.66,m));vec3 straw=mix(vec3(.150,.150,.052),vec3(.245,.205,.085),c.r);return mix(green,straw,smoothstep(.48,.74,b.a*.6+a.r*.4))*(.72+.56*d.a);}
 // The mouth of a tunnel: x, z and the way in, and the track height there. s is the side of the second track.
@@ -110,7 +118,7 @@ vec3 around(vec3 d){vec3 up=skyColor(vec3(d.x,abs(d.y),d.z));vec3 low=skyColor(v
 #endif
 #if LOOK==12
  // vColor.a rises to 1 on the centre line of each track. Rust falls by the rails, oil between them, dust everywhere.
- {vec2 q=toWorld(vPositionW.xz);vec4 a=texture2D(uNoiseT,q/57.),b=texture2D(uNoiseT,q/6.3);float off=(1.-vColor.a)*1.5,rust=exp(-pow((off-.838)/.24,2.))*step(.001,vColor.a),oil=1.-smoothstep(.15,.62,off);
+ {vec2 q=toWorld(vPositionW.xz);vec4 a=texture2D(uNoiseT,q/57.),b=texture2D(uNoiseT,q/6.3);float off=(1.-vColor.a)*1.5,rust=exp(-(off-.838)*(off-.838)/.0576)*step(.001,vColor.a),oil=1.-smoothstep(.15,.62,off);
   vec3 stone=baseColor.rgb*vec3(1.72,1.62,1.50);stone=mix(stone,stone*vec3(1.25,.72,.47),clamp(rust*.70+.12*b.r+.06*a.r,0.,1.));stone*=1.-.42*oil*smoothstep(.3,.6,a.a*.6+b.a*.4);
   float dust=smoothstep(.42,.72,a.r*.6+b.a*.4)*(1.-.6*vColor.a);baseColor.rgb=mix(stone,vec3(.165,.120,.080)*(.6+.8*b.r),dust*.45);}
 #endif
@@ -138,7 +146,9 @@ vec3 around(vec3 d){vec3 up=skyColor(vec3(d.x,abs(d.y),d.z));vec3 low=skyColor(v
    shop=true;glass=0.;vec3 board=k<.25?vec3(.55,.12,.10):k<.5?vec3(.10,.24,.45):k<.75?vec3(.62,.46,.10):vec3(.12,.34,.20);float shut=step(.45,fract(k*7.));
    baseColor.rgb=f.y>.74&&f.y<.95?board:f.x>.07&&f.x<.93&&f.y<.74?mix(vec3(.10,.09,.085),vec3(.34,.36,.37)*(.75+.35*step(.5,fract(f.y*17.))),shut):baseColor.rgb;glass=(1.-shut)*step(.07,f.x)*step(f.x,.93)*step(f.y,.74);
   }
-  float on=step(h21(w+floor(vColor.rg*61.)),.46*uSunC.w);baseColor.rgb=linear(baseColor.rgb);lookGlow=glass*on*(.6+.8*h21(w+7.));
+  float on=step(h21(w+floor(vColor.rg*61.)),.46*uSunC.w);baseColor.rgb=linear(baseColor.rgb);lookGlow=glass*on*(.18+1.15*pow(h21(w+7.+floor(vColor.rg*40.)),1.6));
+  // Homes are lit in many ways: warm bulbs, white tubes, the blue of a television.
+  {float u=h21(w*1.7+floor(vColor.gb*53.));lookTone=u<.46?vec3(1.,.60,.27):u<.70?vec3(1.,.80,.52):u<.93?vec3(.74,.90,1.):vec3(.32,.50,1.)*(.8+.2*sin(uAir.x*3.+u*900.));}
   // Shops stay open into the evening, under lit boards.
   if(w.y<.5&&shop){lookGlow=glass*uSunC.w*1.1;if(f.y>.74&&f.y<.95)lookAdd=baseColor.rgb*vec3(1.,.9,.75)*uSunC.w*.55;}baseColor.a=1.;lookGlass=glass;}
 #endif
@@ -149,7 +159,7 @@ vec3 around(vec3 d){vec3 up=skyColor(vec3(d.x,abs(d.y),d.z));vec3 low=skyColor(v
   float through=pow(max(dot(dir,normalize(vec3(uSunA.x,.35,uSunA.y))),0.),3.);color.rgb+=baseColor.rgb*uSunC.rgb*through*(LOOK==4?.35:.22);
 #endif
 #if LOOK==1 || LOOK==11
-  vec3 mir=reflect(dir,normalW);float fres=.05+.95*pow(1.-abs(dot(dir,normalW)),5.);color.rgb+=skyColor(vec3(mir.x,abs(mir.y),mir.z))*fres*(LOOK==11?.55*smoothstep(.6,.95,normalW.y):.55);
+  vec3 mir=reflect(dir,normalW);float fres=.05+.95*pow(max(0.,1.-abs(dot(dir,normalW))),5.);color.rgb+=skyColor(vec3(mir.x,abs(mir.y),mir.z))*fres*(LOOK==11?.55*smoothstep(.6,.95,normalW.y):.55);
 #endif
 #if LOOK>=7 && LOOK<10
   {vec3 nn=normalize(normalW);float facing=clamp(abs(dot(dir,nn)),0.,1.);vec3 r=reflect(dir,nn);float rim=pow(1.-facing,5.);float open=1.;
@@ -169,7 +179,7 @@ vec3 around(vec3 d){vec3 up=skyColor(vec3(d.x,abs(d.y),d.z));vec3 low=skyColor(v
   color.rgb+=baseColor.rgb*pow(1.-clamp(abs(dot(dir,normalize(normalW))),0.,1.),3.)*.12*skyColor(vec3(0.,1.,0.));
 #endif
 #if LOOK==6
-  vec3 mir=reflect(dir,normalW);color.rgb+=skyColor(vec3(mir.x,abs(mir.y),mir.z))*lookGlass*.24;color.rgb+=vec3(1.,.62,.28)*lookGlow*uSunA.w;
+  vec3 mir=reflect(dir,normalW);color.rgb+=skyColor(vec3(mir.x,abs(mir.y),mir.z))*lookGlass*.24;color.rgb+=lookTone*lookGlow*uSunA.w;
 #endif
 #if LOOK==2 || LOOK==6
   color.rgb+=lookAdd;
@@ -180,6 +190,16 @@ vec3 around(vec3 d){vec3 up=skyColor(vec3(d.x,abs(d.y),d.z));vec3 low=skyColor(v
   {float a=min(dot(vPositionW.xz-uBoreA.xy,uBoreA.zw),dot(vPositionW.xz-uBoreB.xy,uBoreB.zw)),b=min(dot(vPositionW.xz-uBoreC.xy,uBoreC.zw),dot(vPositionW.xz-uBoreD.xy,uBoreD.zw));bored=max(0.,max(a,b));day=1.-smoothstep(-1.,20.,bored)*.985;
   float lamp=pow(.5+.5*cos(6.2831853*(vPositionW.z+uWave.x)/48.),7.);color.rgb=mix(emissiveColor*baseColor.rgb+diffuseColor*baseColor.rgb*vec3(1.,.78,.50)*(.045+.20*lamp),color.rgb,day);}
 #endif
+  {bool own=vPositionW.z>uYard.z&&vPositionW.z<uAir.w+.4,room=uFog.y>.5&&own&&abs(vPositionW.x)<1.8&&vPositionW.y<4.3;float up=.30+.70*clamp(normalW.y,0.,1.);
+   if(!room){
+   // Clouds drift over, and their shadows cross the land.
+   {float c=texture2D(uNoiseT,toWorld(vPositionW.xz)/4300.+uAir.x*vec2(.0019,.0011)).r;color.rgb*=1.-.36*smoothstep(.47,.60,c)*smoothstep(.15,.9,uSunC.g)*day;}
+   // Lamps over the tracks in town, one row every 60 m.
+   if(uYard.x>0.&&vPositionW.y<7.9){float z=mod(vPositionW.z+uWave.x,60.);z=min(z,60.-z);float off=max(0.,max(-vPositionW.x-2.5,vPositionW.x-uYard.y-2.5)),far=smoothstep(200.,520.,abs(vPositionW.z));
+    color.rgb+=diffuseColor*baseColor.rgb*vec3(1.,.83,.60)*uYard.x*(mix(.18+.40*exp(-z*z/260.),.32,far))*exp(-off*off/46.)*up*day;}
+   // The coaches' windows throw light on the ground beside them.
+   if(uYard.w>0.&&vPositionW.z>uYard.z&&vPositionW.z<uAir.w-20.){float out_=abs(vPositionW.x)-1.75;if(out_>0.)color.rgb+=diffuseColor*baseColor.rgb*vec3(1.,.72,.42)*uYard.w*exp(-abs(out_-1.2)/2.6)*(1.-smoothstep(1.6,3.4,vPositionW.y))*(.62+.38*sin(vPositionW.z*3.3))*up*.55;}
+   }}
   // the locomotive's own headlight
   if(uAir.z>0.){vec3 h=vPositionW-vec3(0.,2.,uAir.w);float r=length(h);float cone=smoothstep(.93,.995,h.z/max(r,.1));color.rgb+=diffuseColor*baseColor.rgb*vec3(1.,.90,.70)*uAir.z*cone*(.35+.65*max(0.,dot(normalW,-h/r)))/(1.+r*r/1600.);}
   // haze: blue light scatters out first; low mist lies in the valleys
@@ -193,6 +213,8 @@ vec3 around(vec3 d){vec3 up=skyColor(vec3(d.x,abs(d.y),d.z));vec3 low=skyColor(v
     color.rgb=color.rgb*clear+fogColour(dir,normalize(vec3(uSunA.x,.25,uSunA.y)))*(1.-clear);}
    color.rgb+=beamLight(vEyePosition.xyz,dir,dist);}
   }
+  // No single pixel may flare: an undefined or extreme value would be spread into a blob by the bloom.
+  {float sum=dot(color.rgb,vec3(1.));if(!(sum<36.))color.rgb=sum>=36.?color.rgb*(36./sum):vec3(.15);if(!(dot(color.rgb,vec3(1.))<37.))color.rgb=vec3(.15);}
 `};
  }
 }

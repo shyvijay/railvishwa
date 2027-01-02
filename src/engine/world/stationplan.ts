@@ -18,10 +18,10 @@ export function decks(m0:number):Deck[]{
 }
 export const nameBoards=(m0:number)=>[m0-STATION_HALF+9,m0-34,m0+2,m0+38,m0+STATION_HALF-9];
 export const bays=(m0:number)=>{const out:number[]=[];for(let m=m0-ROOF_HALF+3;m<m0+ROOF_HALF;m+=BAY)out.push(m);return out;};
-/** Footbridges cross clear of the masts, which stand every 60 m. Busy stations have one at each end. */
+/** Footbridges cross clear of the masts, which stand every 60 m. One stands at each end of the station. */
 export function footbridges(m0:number){
  const clear=(m:number)=>{const d=((m%60)+60)%60;return Math.min(d,60-d);},find=(d:number)=>{let best=m0+d;for(let k=-7;k<=7;k++)if(clear(m0+d+k)>clear(best)+.01&&clear(best)<8)best=m0+d+k;return best;};
- return extraPairs(m0,m0+1).length?[{m:find(-94),down:1},{m:find(94),down:-1}]:[{m:find(-94),down:1}];
+ return [{m:find(-94),down:1},{m:find(94),down:-1}];
 }
 /** The stretch of platform a footbridge and its stairs take up. */
 export const stairZone=(b:{m:number;down:number}):[number,number]=>b.down>0?[b.m-1.8,b.m+13.8]:[b.m-13.8,b.m+1.8];

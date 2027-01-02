@@ -3,6 +3,7 @@ import {street,type Land} from './land';
 import {outside} from './corridor';
 import {clamp,mix,noise,random,smooth} from './noise';
 import {crossingAt} from './trackside';
+import {underOverpass} from './overpasses';
 import {onTerminus} from './stationplan';
 import {tunnelAt,bridgeAt} from '../railway/structures';
 type V=[number,number,number];
@@ -71,7 +72,7 @@ export function createPlants(scene:Scene,root:TransformNode,land:Land,mats:{leaf
  function plant(i:number,j:number):Cell{
   const r=random(i,j,77),lists:Spot[][]=[[],[],[],[]],stones:Spot[]=[],cx=(i+.5)*SIZE,cz=(j+.5)*SIZE;
   for(let k=0;k<most*2;k++){
-   const x=i*SIZE+r()*SIZE,z=j*SIZE+r()*SIZE,q=r(),kind=r(),size=r(),a=r()*6.283,tint=r(),p=land.nearest(x,z),e=outside(p.side,p.m);if(p.d<200&&e<(q<.4?14.6:21.6)&&!tunnelAt(p.m,-45)||land.wet(p)||p.d<75&&bridgeAt(p.m,6)||p.d<78&&crossingAt(p.m,9)||onTerminus(p.m,p.side,6))continue; // bridges stay in clear view
+   const x=i*SIZE+r()*SIZE,z=j*SIZE+r()*SIZE,q=r(),kind=r(),size=r(),a=r()*6.283,tint=r(),p=land.nearest(x,z),e=outside(p.side,p.m);if(p.d<200&&e<(q<.4?14.6:21.6)&&!tunnelAt(p.m,-45)||land.wet(p)||p.d<75&&bridgeAt(p.m,6)||p.d<78&&crossingAt(p.m,9)||p.d<200&&underOverpass(p.m,e,5)||onTerminus(p.m,p.side,6))continue; // bridges stay in clear view
   
    const h=land.height(x,z),town=land.town(x,z,p),want=mix(land.forest(x,z,h)*.72+.05,p.d<200&&e<34?.40:.19,town);if(q>want||town>.3&&street(x,z)<(q<.1?7.5:9))continue;
    const slope=Math.abs(land.height(x+3,z)-h)+Math.abs(land.height(x,z+3)-h);if(slope>4.2)continue;

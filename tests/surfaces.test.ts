@@ -12,7 +12,7 @@ test('streets run through the rows of plots that hold no building',()=>{
 test('the stone bed marks the middle of every track, and never folds back',()=>{
  const engine=new NullEngine(),scene=new Scene(engine),root=new TransformNode('r',scene),m=new StandardMaterial('m',scene);
  for(const km of [40,137.6,150,182,183]){
-  const track=createTrack(scene,root,{sleeper:m,ballast:m,rail:m,concrete:m,pole:m,wire:m},true),at=metersAtKm(km);track.update(at,(n,x,z,y=0)=>n.position.set(x,y,z));
+  const track=createTrack(scene,root,{sleeper:m,ballast:m,rail:m,concrete:m,pole:m,wire:m,lamp:m},true),at=metersAtKm(km);track.update(at,(n,x,z,y=0)=>n.position.set(x,y,z));
   const from=Math.floor(at/120)*120,beds=scene.meshes.filter(x=>x.name==='ballast bed') as Mesh[],bed=beds.find(b=>{const o=poseAtMeters(from+60);return Math.hypot(b.position.x-o.x,b.position.z-o.z)<1;})!,p=bed.getVerticesData(VertexBuffer.PositionKind)!,c=bed.getVerticesData(VertexBuffer.ColorKind)!;
   const o=poseAtMeters(from),h=o.heading,row:[number,number][]=[];for(let i=0;i<p.length/3;i++){const x=p[i*3]+bed.position.x-o.x,z=p[i*3+2]+bed.position.z-o.z;if(Math.abs(x*Math.sin(h)+z*Math.cos(h))<.01)row.push([x*Math.cos(h)-z*Math.sin(h),c[i*4+3]]);}
   for(let i=1;i<row.length;i++)assert.ok(row[i][0]>=row[i-1][0]-1e-2,`km ${km} folds`);

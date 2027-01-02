@@ -1,11 +1,14 @@
 import {STATION_HALF,SECOND_TRACK,extraPairs,pairOffset,lastTrack} from './corridor';
 import {random} from './noise';
-import {furnish,isStall,decks} from './stationplan';
+import {furnish,isStall,decks,footbridges,BRIDGE_DECK} from './stationplan';
+import {footovers,footoverStairs} from './overpasses';
 // Where people stand, sit and walk at a station. Pure numbers, so tests can check them.
 /** A platform edge: its sideways position, and which way the platform lies from it. */
 export type Edge={side:number;into:1|-1;island:boolean;lane:number};
 export type Person={m:number;side:number;turn:number;figure:number;size:number;seed:number;bench:boolean};
 export type Walker={side:number;into:1|-1;start:number;speed:number;size:number;seed:number};
+/** Someone crossing a footbridge: `m` is where it stands, `from` and `to` its outer stairs. */
+export type Crosser={m:number;from:number;to:number;z:number;start:number;speed:number;size:number;seed:number};
 export const FIGURES=['personman','personstudent','personsaree','personkurta','personsitting','personsittingwoman'] as const;
 const BUSY:Record<string,number>={Dadar:1.5,'Mumbai CSMT':1.35,Kalyan:1.25,Pune:1.15};
 /** The benches stand under the shelter, one every nine metres. */
@@ -16,6 +19,13 @@ export function platformEdges(m0:number):Edge[]{
  out.push({side:R,into:1,island:false,lane:4.4});return out;
 }
 function hash(s:string){let h=7;for(const c of s)h=(h*31+c.charCodeAt(0))|0;return Math.abs(h);}
+/** People on a footbridge, in two files that keep left. */
+export function crossersOn(m:number,from:number,to:number,count:number,seed:number):Crosser[]{const r=random(seed,Math.round(m),23);return [0,1].flatMap(f=>{const pace=1+r()*.25,phase=r()*100;return Array.from({length:Math.ceil(count/2)},(_,k,n=Math.ceil(count/2))=>{const back=f===1;return {m,from:back?to:from,to:back?from:to,z:back?-.62:.62,start:phase+(k+r()*.6)*Math.abs(to-from)/n,speed:pace,size:.95+r()*.09,seed:Math.floor(r()*1e6)};});});}
+export const crossAt=(c:Crosser,seconds:number)=>{const l=Math.abs(c.to-c.from),d=(c.start+seconds*c.speed)%l,dir=Math.sign(c.to-c.from);return {m:c.m+c.z,side:c.from+dir*d,yaw:dir*Math.PI/2,phase:d*Math.PI/.65,up:BRIDGE_DECK};};
+export type Gathering={name:string;m:number};
+/** Public footbridges away from the stations have people too. */
+export const onFoot:Gathering[]=footovers.map(m=>({name:'footbridge '+m,m}));
+export const crowdOver=(m:number,low:boolean)=>{const [a,b]=footoverStairs(m);return {people:[] as Person[],walkers:[] as Walker[],crossers:crossersOn(m,a,b,low?4:9,Math.round(m))};};
 export function crowdAt(name:string,m0:number,low:boolean){
  const rnd=random(hash(name),0,21),busy=BUSY[name]??.8,people:Person[]=[],walkers:Walker[]=[],edges=platformEdges(m0);
  edges.forEach((e,i)=>{
@@ -31,13 +41,13 @@ export function crowdAt(name:string,m0:number,low:boolean){
   // Each shelter has one row of benches. On an island it sits nearer the first edge.
   if(!e.island||e.into>0){const width=e.island?(edges[i+1].side-e.side):0,at=e.island?width/2-.8:2.9,face=e.side<0?Math.PI/2:-Math.PI/2;
    for(const b of benches(m0))for(const d of [-.55,.12,.66])if(rnd()<.30*busy)people.push({m:b+d,side:e.side+e.into*at-Math.sin(face)*.10,turn:face,figure:rnd()<.55?4:5,size:1,seed:Math.floor(rnd()*1e6),bench:true});}
-  for(let k=0;k<(low?1:2);k++)walkers.push({side:e.side+e.into*e.lane,into:e.into,start:rnd()*400,speed:1+rnd()*.35,size:.96+rnd()*.08,seed:Math.floor(rnd()*1e6)});
+  const pace=1+rnd()*.3,many=Math.round((low?2:4)*Math.max(1,busy)),phase=rnd()*400;for(let k=0;k<many;k++)walkers.push({side:e.side+e.into*e.lane,into:e.into,start:phase+(k+rnd()*.6)*400/many,speed:pace,size:.96+rnd()*.08,seed:Math.floor(rnd()*1e6)});
  });
  // Someone minds each stall. On the side platforms, where there is room, customers stand at the counter.
  const sell=random(hash(name),1,22),island=decks(m0).filter(d=>d.island).map(d=>d.back);
  for(const f of furnish(m0))if(isStall(f.kind)){const front=-Math.sin(f.turn),turn=f.turn+Math.PI;people.push({m:f.m+(sell()-.5)*.9,side:f.side-front*.12,turn,figure:sell()<.7?0:3,size:1,seed:Math.floor(sell()*1e6),bench:false});
   if(!island.includes(f.side))for(const d of [-.75,.45])if(sell()<.55*busy)people.push({m:f.m+d+sell()*.3,side:f.side+front*1.13,turn:turn+Math.PI+(sell()-.5)*.5,figure:Math.floor(sell()*4),size:.95+sell()*.1,seed:Math.floor(sell()*1e6),bench:false});}
- return {people,walkers};
+ return {people,walkers,crossers:footbridges(m0).flatMap(b=>{const d=decks(m0).map(d=>d.back);return crossersOn(b.m,d[0],d.at(-1)!,Math.round((low?3:7)*busy),hash(name));})};
 }
 const REACH=100;
 /** Where a walker is: up and down the platform, keeping left of anyone coming the other way. */

@@ -57,7 +57,7 @@ function place(m:Float32Array,i:number,x:number,y:number,z:number,kind:number,fr
 /** Headlights of other trains, already in the viewer's own space. */
 export type Beacon={matrix:Float32Array;count:number;at:[number,number,number][]};
 export function createGlow(scene:Scene,root:TransformNode){
- const CAP=420,mesh=new Mesh('lamp glow',scene),pos=new Float32Array(CAP*12),col=new Float32Array(CAP*16),uv=new Float32Array(CAP*8),idx:number[]=[];
+ const CAP=640,mesh=new Mesh('lamp glow',scene),pos=new Float32Array(CAP*12),col=new Float32Array(CAP*16),uv=new Float32Array(CAP*8),idx:number[]=[];
  for(let i=0;i<CAP;i++){[-1,-1,-1,1,1,1,1,-1].forEach((v,j)=>uv[i*8+j]=v);idx.push(i*4,i*4+1,i*4+2,i*4,i*4+2,i*4+3);}
  const d=new VertexData();d.positions=pos;d.uvs=uv;d.colors=col;d.indices=idx;d.applyToMesh(mesh,true);mesh.isPickable=false;mesh.alwaysSelectAsActiveMesh=true;mesh.hasVertexAlpha=true;
  const m=new ShaderMaterial('lamp glow',scene,'railGlow',{attributes:['position','uv','color'],uniforms:['view','projection'],needAlphaBlending:true});m.alphaMode=Constants.ALPHA_ADD;m.backFaceCulling=false;m.disableDepthWrite=true;mesh.material=m;
@@ -67,7 +67,7 @@ export function createGlow(scene:Scene,root:TransformNode){
   update(eye:{x:number;y:number;z:number},density:number,dusk:number,lens:()=>[Mesh,number,number][],beacons:Beacon[],own?:Lamp[]){
    if(density<=0&&dusk<.05){mesh.setEnabled(false);this.count=0;return;}
    const c=Math.cos(root.rotation.y),s=Math.sin(root.rotation.y);
-   if(--wait<0){wait=20;fixed=lens().flatMap(([mesh,kind,front])=>lampsOf(mesh,kind,front)).filter(l=>l.kind!==STREET||Math.hypot(l.x*c+l.z*s+root.position.x-eye.x,-l.x*s+l.z*c+root.position.z-eye.z)<520);}
+   if(--wait<0){wait=20;fixed=lens().flatMap(([mesh,kind,front])=>lampsOf(mesh,kind,front)).filter(l=>l.kind!==STREET||Math.hypot(l.x*c+l.z*s+root.position.x-eye.x,-l.x*s+l.z*c+root.position.z-eye.z)<460);}
    const haze=Math.min(1,density/.003),strength=mix(.16,1,haze)*mix(.42,1,dusk);let n=0;
    const put=(l:Lamp)=>{const dx=eye.x-l.x,dy=eye.y-l.y,dz=eye.z-l.z,r=Math.hypot(dx,dy,dz);if(n>=CAP||r>1500||r<1.5)return;const k=KINDS[l.kind],face=l.kind===STATION?1-smooth(.02,.16,dy/r):l.kind===STREET?1:smooth(-.05,.55,(dx*l.fx+dz*l.fz)/r); // station lamps hang under roofs, so not from above
     // Scattered light carries further than the lamp's own outline does.
