@@ -55,15 +55,17 @@ const FLOOR=.985;
 export const RIDERS=6;
 /** Seats taken in the coach, as [row, sideways position, passenger, seed]. The two seats beside the viewer stay free, and so does the one beside a newspaper. */
 export const TAKEN:[number,number,number,number][]=[[2,1.245,1,31],[3,.755,0,407],[3,1.245,3,1222],[4,1.245,2,913],[5,1.245,4,58],[5,.755,5,2771]];
+/** Seats across the aisle, ahead of a viewer at the left-hand window: filled for that view and for the drone. */
+export const ACROSS:typeof TAKEN=[[2,-1.245,4,815],[3,-.755,2,950],[4,-1.245,1,1333],[4,-.755,5,583],[5,-1.245,0,2402]];
 /** Seats behind the viewer, where only the drone passes. */
-export const BEHIND:typeof TAKEN=[[1,-1.245,5,77],[1,-.755,3,690],[0,-.755,0,612],[-1,1.245,4,1501],[-1,-1.245,1,1260],[-2,.755,2,233],[-3,-1.245,0,908],[-3,-.755,1,1034],[-4,1.245,3,1717],[-4,.755,5,368],[-5,-.755,4,64],[-6,1.245,0,345],[-6,.755,1,1846],[-7,-1.245,2,2020],[-8,.755,3,1111],[-9,-1.245,5,496],[-9,.755,4,2205],[2,-1.245,4,815],[2,-.755,0,1419],[3,-.755,2,950],[4,-1.245,1,1333],[4,-.755,5,583]];
+export const BEHIND:typeof TAKEN=[[1,-1.245,5,77],[1,-.755,3,690],[0,-.755,0,612],[-1,1.245,4,1501],[-1,-1.245,1,1260],[-2,.755,2,233],[-3,-1.245,0,908],[-3,-.755,1,1034],[-4,1.245,3,1717],[-4,.755,5,368],[-5,-.755,4,64],[-6,1.245,0,345],[-6,.755,1,1846],[-7,-1.245,2,2020],[-8,.755,3,1111],[-9,-1.245,5,496],[-9,.755,4,2205]];
 const dressed=(kind:number,seed:number)=>kind===2?{skin:pick(SKIN,seed,1),top:rgb('#e6dfcf'),bottom:rgb('#ddd6c6')}:wear(kind===1||kind===3?2:0,seed);
 export function createPeople(scene:Scene,air:Air,parts:Part[],root:TransformNode,interior:TransformNode|undefined,low:boolean){
  const wardrobe=(name:string)=>Object.fromEntries(GROUPS.map(g=>[g,look(scene,air,`${name} ${g}`,g==='top'||g==='bottom'?'cloth':'solid',{color:'#ffffff',spec:.03})])) as Mats;
  const mats=wardrobe('people'),riders=wardrobe('riders'),make=(n:string,cap:number)=>figure(scene,parts,n,mats,cap,root);
  const near=FIGURES.map(n=>make(n,low?110:200)),far=make('personfar',900),body=make('walkbody',330),leg=make('walkleg',660),arm=make('walkarm',660),all=[...near,far,body,leg,arm],doors=[0,1,3,2].map(k=>figure(scene,parts,FIGURES[k],mats,low?40:130)),beyond=figure(scene,parts,'personfar',mats,low?300:1300);
  const board=(list:typeof TAKEN)=>{if(!interior)return [];return Array.from({length:RIDERS},(_,k)=>{const own=list.filter(t=>t[2]===k),f=figure(scene,parts,`rider${k}`,riders,own.length,interior);for(const [row,x,,seed] of own)f.add(x,1.02,2.42+row*.98-.07,((seed%7)-3)*.02,.97+(seed%5)*.012,dressed(k,seed));f.done();return f;});};
- board(TAKEN);let behind:ReturnType<typeof board>|undefined;
+ board(TAKEN);type Riders=ReturnType<typeof board>;let behind:Riders|undefined,across:Riders|undefined;const seat=(r:Riders|undefined,on:boolean)=>{for(const f of r??[])for(const m of f.meshes)if(m.isEnabled(false)!==on)m.setEnabled(on);};
  const things=look(scene,air,'things carried','solid',{color:'#ffffff',spec:.08}),carried=Object.fromEntries((Object.keys(PROPS) as Prop[]).map(k=>{const mesh=PROPS[k](kit()).mesh('carried '+k,scene),cap=k==='case'?140:4,matrix=new Float32Array(cap*16);mesh.material=things;mesh.parent=root;mesh.alwaysSelectAsActiveMesh=true;mesh.setEnabled(false);mesh.thinInstanceSetBuffer('matrix',matrix,16,false);return [k,{mesh,matrix,cap,count:0}];})) as Record<Prop,{mesh:Mesh;matrix:Float32Array;cap:number;count:number}>;
  const calls=new Set(stops.map(s=>s.name)),halt=(s:{name:string;m:number})=>{const p=stops.find(q=>q.name===s.name);return p?metersAtKm(p.km):s.m;};let parts_:Cast|undefined;
  let name='',split=1e9,level=0,origin=poseAtMeters(0),crowd:ReturnType<typeof crowdAt>={people:[],walkers:[],crossers:[]},close:typeof spots=[],spots:{p:Person;x:number;y:number;z:number;a:number}[]=[];
@@ -78,7 +80,8 @@ export function createPeople(scene:Scene,air:Air,parts:Part[],root:TransformNode
  }
  const carry=()=>{for(const p of Object.values(carried)){p.mesh.setEnabled(p.count>0);if(p.count){p.mesh.thinInstanceCount=p.count;p.mesh.thinInstanceBufferUpdated('matrix');}p.count=0;}};
  return {shadow:[...[...near,body,leg].flatMap(f=>f.casters),...Object.values(carried).map(p=>p.mesh)],
-  /** Fills the seats behind the viewer while the drone is in the coach. */full(on:boolean){if(!on&&!behind)return;behind??=board(BEHIND);for(const f of behind)for(const m of f.meshes)if(m.isEnabled(false)!==on)m.setEnabled(on);},
+  /** Fills the seats behind the viewer while the drone is in the coach. */full(on:boolean){if(on){behind??=board(BEHIND);across??=board(ACROSS);}seat(behind,on);seat(across,on);},
+  /** Fills the seats ahead of a viewer at the left-hand window. */across(on:boolean){if(on)across??=board(ACROSS);seat(across,on);},
   light(dusk:number){things.emissiveColor=new Color3(1,.80,.52).scale(.16*dusk);for(const g of GROUPS){mats[g].emissiveColor=new Color3(1,.80,.52).scale(.20*dusk);riders[g].emissiveColor=new Color3(1,1-.18*dusk,.95-.38*dusk).scale(.13+.06*dusk);}},
   /** `eye` is how far ahead of the train's origin the viewer is, `high` how far above the platforms. */
   update(meters:number,eye:number,high:number,seconds:number,place:(m:TransformNode,x:number,z:number,y?:number)=>void,/** The stop the train is making, if it is near one. */call:Call|null=null){

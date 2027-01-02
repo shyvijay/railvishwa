@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {trackAtKm} from '../src/engine/railway/geography';
+import {metersAtKm,poseAtMeters,trackAtKm} from '../src/engine/railway/geography';
 import {statusAt,timeAtKm} from '../src/engine/status/status';
 import {stops,START,END,istSeconds,istMidnight,clockText,durationText} from '../src/engine/status/timetable';
-import {readClock,replay,BASE_RATE,RATES} from '../src/engine/status/clock';
+import {readClock,replay,RATES} from '../src/engine/status/clock';
 import {sunPosition} from '../src/engine/status/daylight';
 import {route} from '../src/engine/railway/route';
 const at=(h:number,m:number,s=0)=>h*3600+m*60+s;
@@ -42,7 +42,7 @@ test('delay is unknown without a fresh report, and shifts everything with one',(
 });
 test('replay clock plays, pauses and stops at the ends',()=>{
  assert.equal(readClock(replay(START,1000,10),2000),START+10);
- assert.deepEqual(RATES.map(r=>r*BASE_RATE),[5,10]);assert.equal(readClock(replay(START,1000,BASE_RATE),3000),START+10);
+ assert.deepEqual(RATES,[1,5]);assert.equal(readClock(replay(START,1000),3000),START+2);
  assert.equal(readClock(replay(START,1000,10,false),9000),START);
  assert.equal(readClock(replay(END-1,0,10),60000),END);
 });
@@ -51,4 +51,8 @@ test('light follows the real sun',()=>{
  assert.ok(Math.abs(e(1,37)+.8)<1.2); // Pune sunrise in late December is about 07:07 IST
  assert.ok(Math.abs(at(1,37).azimuth-115)<4&&Math.abs(at(12,36).azimuth-245)<4&&Math.abs(at(7,6).azimuth-180)<4); // rises south of east, noon due south, sets south of west
  assert.ok(e(7,0,5)>60);
+});
+
+test('at 1x the train covers the ground at the speed shown',()=>{
+ for(let t=START+5;t<END-5;t+=37){const a=statusAt(t),b=statusAt(t+1);if(a.speed<5||b.speed<5)continue;const p=poseAtMeters(metersAtKm(a.km)),q=poseAtMeters(metersAtKm(b.km)),seen=Math.hypot(q.x-p.x,q.z-p.z)*3.6;assert.ok(Math.abs(seen-(a.speed+b.speed)/2)<.5,`${seen} km/h seen, ${a.speed} shown at ${t}`);}
 });

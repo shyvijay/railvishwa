@@ -8,6 +8,9 @@ import {inYard} from './yard';
 import {onTerminus} from './stationplan';
 import {DENSE,isPark,lotAt} from './blocks';
 import {tunnelAt,bridgeAt} from '../railway/structures';
+import {region} from '../railway/active';
+import {snowAt} from './winter';
+import {onFall,type Fall} from './scenery';
 type V=[number,number,number];
 class Shape{
  p:number[]=[];n:number[]=[];u:number[]=[];c:number[]=[];i:number[]=[];
@@ -36,6 +39,13 @@ function broadleaf(scene:Scene,seed:number,tall:number,wide:number,cards:number,
  }
  return s.mesh('broadleaf',scene);
 }
+/** A deodar: a straight stem and drooping tiers of needles, narrower towards the top. */
+function conifer(scene:Scene,seed:number,tall:number,wide:number,tiers:number,arms:number){
+ const s=new Shape(),r=random(seed,tiers,9);s.tube([[0,-.4,0],[0,tall*.5,0],[0,tall*.97,0]],[tall*.022,tall*.014,.02],tiers>8?7:4);
+ for(let j=0;j<tiers;j++){const t=j/(tiers-1),y=mix(tall*.16,tall*.95,t),R=wide*(1-t*.90)*(.85+.3*r());for(let k=0;k<arms;k++){const a=k/arms*6.283+j*2.4+r()*.4,c=Math.cos(a),q=Math.sin(a),w=R*(5.4/arms);
+  s.quad([c*R*.5,y-R*.16,q*R*.5],[c*R*.56,-R*.20,q*R*.56],[-q*w,0,c*w],[.005,.495,.01,.99],p=>unit([p[0]*.5,.9*wide*.4,p[2]*.5]),p=>clamp(.34+.34*Math.hypot(p[0],p[2])/wide+.26*t));}}
+ return s.mesh('conifer',scene);
+}
 function palmParts(scene:Scene,near:boolean){
  const trunk=new Shape(),leaf=new Shape(),H=9.5,bend=(y:number)=>.9*(y/H)**2;trunk.tube([0,.33,.66,1].map(t=>[bend(t*H),t*H-.3*(1-t),0] as V),[.24,.17,.14,.12],near?7:4);
  const n=near?15:8;for(let k=0;k<n;k++){const a=k/n*6.283+(k%2)*.2,up=k%3===0?.75:k%3===1?.35:.02;let o:V=[bend(H),H,0],pitch=up;const parts=near?4:2,L=3.9/parts;
@@ -62,8 +72,9 @@ export function fill(mesh:Mesh,list:Spot[]){
  mesh.thinInstanceSetBuffer('color',Float32Array.from(list.flatMap(p=>[p.r??1,p.g??1,p.b??1,1])),4,true);mesh.thinInstanceRefreshBoundingInfo();
 }
 export function createPlants(scene:Scene,root:TransformNode,land:Land,mats:{leaf:Material;frond:Material;grass:Material;stone:Material},low:boolean){
- const near=[[broadleaf(scene,1,9.5,4.6,low?64:120,1.30)],[broadleaf(scene,2,7,4.4,low?56:105,1.18)],[broadleaf(scene,3,13,4.0,low?64:120,1.35)],palmParts(scene,true)];
- const far=[[broadleaf(scene,1,9.5,4.6,18,2.5)],[broadleaf(scene,2,7,4.4,16,2.3)],[broadleaf(scene,3,13,4.0,18,2.5)],palmParts(scene,false)];
+ const cold=region==='kashmir';
+ const near=[[broadleaf(scene,1,9.5,4.6,low?64:120,1.30)],[broadleaf(scene,2,7,4.4,low?56:105,1.18)],[cold?conifer(scene,3,15,4.1,low?12:17,low?8:10):broadleaf(scene,3,13,4.0,low?64:120,1.35)],palmParts(scene,true)];
+ const far=[[broadleaf(scene,1,9.5,4.6,18,2.5)],[broadleaf(scene,2,7,4.4,16,2.3)],[cold?conifer(scene,3,15,4.1,9,5):broadleaf(scene,3,13,4.0,18,2.5)],palmParts(scene,false)];
  const paint=(set:Mesh[][])=>set.forEach((parts,k)=>parts.forEach((m,j)=>{m.material=k===3&&j===1?mats.frond:mats.leaf;}));paint(near);paint(far);
  const rock=boulder(scene);rock.material=mats.stone;const blade=tuft(scene);blade.material=mats.grass;
  const SIZE=256,reach=low?760:1500,detail=low?170:300,most=low?110:210;
@@ -71,7 +82,8 @@ export function createPlants(scene:Scene,root:TransformNode,land:Land,mats:{leaf
  const cells=new Map<string,Cell>(),shadow=new Set<Mesh>();
  // Instance buffers live on the geometry, so each copy needs its own.
  const clone=(m:Mesh)=>{const c=m.clone(m.name,root);c.makeGeometryUnique();c.isPickable=false;return c;};
- function plant(i:number,j:number):Cell{
+ function plant(i:number,j:number,falls:Fall[]):Cell{
+  const gaps=falls.filter(f=>Math.hypot(f.x-(i+.5)*SIZE,f.z-(j+.5)*SIZE)<SIZE+f.high);
   const r=random(i,j,77),lists:Spot[][]=[[],[],[],[]],stones:Spot[]=[],cx=(i+.5)*SIZE,cz=(j+.5)*SIZE;
   for(let k=0;k<most*2;k++){
    let x=i*SIZE+r()*SIZE,z=j*SIZE+r()*SIZE;const q=r(),kind=r(),size=r(),a=r()*6.283,tint=r();let p=land.nearest(x,z),avenue=false;
@@ -79,9 +91,9 @@ export function createPlants(scene:Scene,root:TransformNode,land:Land,mats:{leaf
    if(land.town(x,z,p)>DENSE-.02){const l=lotAt(x,z);if(!l||!isPark(l)){const u=(((x-16)%160)+160)%160,v=(((z-16)%192)+192)%192;if(Math.min(u,160-u)<Math.min(v,192-v))x+=u<80?7.6-u:152.4-u;else z+=v<96?7.6-v:184.4-v;avenue=true;if(street(x,z)<7.3)continue;p=land.nearest(x,z);}}
    const e=outside(p.side,p.m);if(p.d<200&&e<(q<.4?14.6:21.6)&&!tunnelAt(p.m,-45)||p.d<200&&Math.abs(e-27)<4.6||p.d<200&&inYard(p.m,e,1)||land.wet(p,x,z)||p.d<75&&bridgeAt(p.m,6)||onRoad(x,z,10)||p.d<200&&underOverpass(p.m,e,5)||onTerminus(p.m,p.side,6))continue; // bridges stay in clear view
   
-   const h=land.height(x,z),town=land.town(x,z,p),want=mix(land.forest(x,z,h)*.72+.05,p.d<200&&e<34?.40:.19,town);if(!avenue&&(q>want||town>.3&&street(x,z)<(q<.1?7.5:9))||avenue&&q>.55)continue;
+   if(gaps.some(f=>onFall(f,x,z)))continue;const h=land.height(x,z),town=land.town(x,z,p),want=mix(land.forest(x,z,h)*.72+.05,p.d<200&&e<34?.40:.19,town);if(!avenue&&(q>want||town>.3&&street(x,z)<(q<.1?7.5:9))||avenue&&q>.55)continue;
    const slope=Math.abs(land.height(x+3,z)-h)+Math.abs(land.height(x,z+3)-h);if(slope>4.2)continue;
-   const coast=h<130?.24+.2*town:town>.2&&h<400?.12:.03,t=kind<coast?3:kind<coast+(1-coast)*.42?0:kind<coast+(1-coast)*.72?1:2,s=(.62+size*.62)*(p.side>14&&p.side<31?.55:1)*(avenue?.72:1); // low growth where the overhead camera flies
+   const coast=cold?0:h<130?.24+.2*town:town>.2&&h<400?.12:.03,t=cold?kind<mix(.30,.72,smooth(600,1300,h))?2:kind<.86?0:1:kind<coast?3:kind<coast+(1-coast)*.42?0:kind<coast+(1-coast)*.72?1:2,s=(.62+size*.62)*(p.side>14&&p.side<31?.55:1)*(avenue?.72:1); // low growth where the overhead camera flies
    lists[t].push({x:x-cx,y:h-.15,z:z-cz,s,a,tall:s*(.88+.25*tint),r:.66+.40*tint,g:.84+.22*size,b:.72+.3*(1-tint)});
   }
   for(let k=0;k<(low?14:34);k++){const x=i*SIZE+r()*SIZE,z=j*SIZE+r()*SIZE,s=.25+r()**3*1.9,a=r()*6.283,p=land.nearest(x,z);if(p.d<200&&outside(p.side,p.m)<6.6)continue;const h=land.height(x,z);if(land.town(x,z,p)>.3)continue;stones.push({x:x-cx,y:h+s*.12,z:z-cz,s,a});}
@@ -96,17 +108,17 @@ export function createPlants(scene:Scene,root:TransformNode,land:Land,mats:{leaf
  // Grass lives only around the camera, in small cells reused as the train moves.
  const G=26,ring=3,count=low?900:1700,lawn=Array.from({length:(2*ring+1)**2},()=>({id:'',mesh:clone(blade)}));lawn.forEach(l=>l.mesh.receiveShadows=true);
  let pending:[number,number][]=[],lastCell='',lastLawn='';
- return {shadow,cells,update(x:number,z:number,budgetMs:number,place:(m:TransformNode,x:number,z:number)=>void){
+ return {shadow,cells,update(x:number,z:number,budgetMs:number,place:(m:TransformNode,x:number,z:number)=>void,/** The waterfalls around, which trees leave in view. */falls:()=>Fall[]=()=>[]){
   const ci=Math.floor(x/SIZE),cj=Math.floor(z/SIZE),id=ci+','+cj,end=performance.now()+budgetMs;
   if(id!==lastCell){lastCell=id;const R=Math.ceil(reach/SIZE);pending=[];for(let i=-R;i<=R;i++)for(let j=-R;j<=R;j++)if(Math.hypot(i,j)*SIZE<=reach&&!cells.has((ci+i)+','+(cj+j)))pending.push([ci+i,cj+j]);pending.sort((a,b)=>Math.hypot(a[0]-ci,a[1]-cj)-Math.hypot(b[0]-ci,b[1]-cj));
    for(const [k,c] of cells)if(Math.hypot(c.x-x,c.z-z)>reach+SIZE*1.5){for(const m of [...c.near,...c.far,c.rocks]){shadow.delete(m);m.dispose();}cells.delete(k);}}
-  while(pending.length&&performance.now()<end){const [i,j]=pending.shift()!,c=plant(i,j);cells.set(i+','+j,c);place(c.rocks,c.x,c.z);}
+  const gaps=pending.length?falls():[];while(pending.length&&performance.now()<end){const [i,j]=pending.shift()!,c=plant(i,j,gaps);cells.set(i+','+j,c);place(c.rocks,c.x,c.z);}
   for(const c of cells.values()){const d=Math.hypot(Math.max(0,Math.abs(c.x-x)-SIZE/2),Math.max(0,Math.abs(c.z-z)-SIZE/2));level(c,d<detail*(c.close?1.15:1),place);}
   const gi=Math.floor(x/G),gj=Math.floor(z/G),g=gi+','+gj;
   if(g!==lastLawn){
    const need:string[]=[];for(let i=-ring;i<=ring;i++)for(let j=-ring;j<=ring;j++)need.push((gi+i)+','+(gj+j));const have=new Set(lawn.map(l=>l.id)),free=lawn.filter(l=>!need.includes(l.id)),todo=need.filter(n=>!have.has(n));
    for(const n of todo){const l=free.shift()!,[i,j]=n.split(',').map(Number),r=random(i,j,131),list:Spot[]=[];l.id=n;
-    for(let k=0;k<count;k++){const px=i*G+r()*G,pz=j*G+r()*G,size=r(),s=.24+.62*size*size,a=r()*3.14,t=r(),thick=noise(px/9,pz/9,37)*.6+noise(px/31,pz/31,38)*.4;if(r()>.28+1.5*Math.max(0,thick+.12))continue;const p=land.nearest(px,pz);if(outside(p.side,p.m)<3.7+t*1.6||land.wet(p,px,pz)||inYard(p.m,outside(p.side,p.m),0)||onRoad(px,pz,5)||Math.abs(outside(p.side,p.m)-27)<(land.town(px,pz,p)>.25?5:1.5)||onTerminus(p.m,p.side))continue;if(land.town(px,pz,p)>.35&&(t<.5||street(px,pz)<7.4))continue;list.push({x:px-(i+.5)*G,y:land.height(px,pz)-.06,z:pz-(j+.5)*G,s,a,tall:s*(.55+.95*t*t),r:.82+.35*t,g:.92+.12*s,b:.8});}
+    for(let k=0;k<count;k++){const px=i*G+r()*G,pz=j*G+r()*G,size=r(),s=.24+.62*size*size,a=r()*3.14,t=r(),thick=noise(px/9,pz/9,37)*.6+noise(px/31,pz/31,38)*.4;if(r()>.28+1.5*Math.max(0,thick+.12))continue;const p=land.nearest(px,pz);if(outside(p.side,p.m)<3.7+t*1.6||land.wet(p,px,pz)||inYard(p.m,outside(p.side,p.m),0)||onRoad(px,pz,5)||Math.abs(outside(p.side,p.m)-27)<(land.town(px,pz,p)>.25?5:1.5)||onTerminus(p.m,p.side))continue;if(cold&&t<snowAt(p.y)*.93)continue;if(land.town(px,pz,p)>.35&&(t<.5||street(px,pz)<7.4))continue;list.push({x:px-(i+.5)*G,y:land.height(px,pz)-.06,z:pz-(j+.5)*G,s,a,tall:s*(.55+.95*t*t),r:.82+.35*t,g:.92+.12*s,b:.8});}
     fill(l.mesh,list);place(l.mesh,(i+.5)*G,(j+.5)*G);if(performance.now()>end+6)break;}
    if(need.every(n=>lawn.some(l=>l.id===n)))lastLawn=g;
   }

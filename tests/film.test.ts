@@ -14,11 +14,11 @@ test('blending keeps the loudness of two unrelated sounds',()=>{
  const c=new Float32Array([1,2]);blend(c,new Float32Array(0));assert.deepEqual([...c],[1,2]);
 });
 test('the prompt tells the length and size of the film',()=>{
- assert.equal(filmSeconds({from:END-600,to:END},2),60+HOLD);assert.equal(filmSeconds({from:START,to:START+600},2),60);assert.equal(lengthText(231),'3 min 51 s');assert.equal(lengthText(45),'45 s');assert.equal(lengthText(1500),'25 min');assert.equal(lengthText(7500),'2 h 5 min');
+ assert.equal(filmSeconds({from:END-600,to:END},5),120+HOLD);assert.equal(filmSeconds({from:START,to:START+600},1),600);assert.equal(lengthText(231),'3 min 51 s');assert.equal(lengthText(45),'45 s');assert.equal(lengthText(1500),'25 min');assert.equal(lengthText(7500),'2 h 5 min');
  assert.equal(sizeText(filmBytes(231,SHAPES[0])),'177 MB');assert.equal(sizeText(2.34e9),'2.3 GB');for(const s of SHAPES)assert.ok(s.width%2===0&&s.height%2===0);
 });
 test('a part of the journey fills the length asked for, and stays inside the journey',()=>{
- for(const speed of [1,2])for(const length of [15,60,300]){const p=partFrom(START+1800,length,speed);assert.equal(p.from,START+1800);assert.equal(filmSeconds(p,speed),length);}
+ for(const speed of [1,5])for(const length of [15,60,300]){const p=partFrom(START+1800,length,speed);assert.equal(p.from,START+1800);assert.equal(filmSeconds(p,speed),length);}
  assert.deepEqual(partFrom(START,null,1),{from:START,to:END});assert.equal(partFrom(0,60,1).from,START);const late=partFrom(END+5,600,2);assert.ok(late.from<late.to&&late.to===END);
 });
 test('only public-domain recordings go into a film, and the map credit is on it',()=>{

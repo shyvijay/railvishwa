@@ -8,13 +8,13 @@ import Export from './Export';
 import {geographyStatus} from '../engine/railway/geography';
 import {statusAt,timeAtKm} from '../engine/status/status';
 import {stops,START,END,clockText,durationText,service,istMidnight} from '../engine/status/timetable';
-import {BASE_RATE,RATES,readClock,replay,type Clock} from '../engine/status/clock';
+import {RATES,readClock,replay,type Clock} from '../engine/status/clock';
 import {sunPosition,PRESET,type Lighting,type Sun} from '../engine/status/daylight';
 import RouteMap from './RouteMap';
 import Hud,{delayText,headline,StationLabel} from './Hud';
 import {places,rideTo,beside} from '../engine/railway/scenic';
 import {stationNow} from '../engine/status/station';
-import type {View,Quality} from '../engine/scene';
+import type {View,Side,Quality} from '../engine/scene';
 import {createSound,type Sound} from '../engine/sound';
 import {notice} from '../engine/status/voices';
 import {callNow} from '../engine/status/call';
@@ -38,14 +38,14 @@ export default function Journey(){
  const canvas=useRef<HTMLCanvasElement>(null),sim=useRef<Sim|null>(null),viewer=useRef<HTMLDivElement>(null),sound=useRef<Sound|null>(null);
  const [audible,setAudible]=useState(false),[exporting,setExporting]=useState(false),[filming,setFilming]=useState(false);
  const [clock,setClock]=useState<Clock>({mode:'now'}),[time,setTime]=useState<number|null>(null);
- const [view,setView]=useState<View>('passenger'),[light,setLight]=useState<Light>('auto'),[telephoto,setTelephoto]=useState(false),[fog,setFog]=useState(false),[platform,setPlatform]=useState(true),[staged,setStaged]=useState(false),[quality,setQuality]=useState<Quality>('high'),[backend,setBackend]=useState('Loading engine'),[error,setError]=useState('');
- const state=useRef({clock,view,light,telephoto,fog,platform});state.current={clock,view,light,telephoto,fog,platform};
+ const [view,setView]=useState<View>('passenger'),[side,setSide]=useState<Side>('right'),[light,setLight]=useState<Light>('auto'),[telephoto,setTelephoto]=useState(false),[fog,setFog]=useState(false),[platform,setPlatform]=useState(true),[staged,setStaged]=useState(false),[quality,setQuality]=useState<Quality>('high'),[backend,setBackend]=useState('Loading engine'),[error,setError]=useState('');
+ const state=useRef({clock,view,side,light,telephoto,fog,platform});state.current={clock,view,side,light,telephoto,fog,platform};
  // Status keeps its own timer, so it still works when 3D is unavailable.
  useEffect(()=>{const tick=()=>{setTime(readClock(state.current.clock,Date.now()));setStaged(sim.current?.staged()??false);};tick();const id=setInterval(tick,250);return()=>clearInterval(id);},[clock]);
  useEffect(()=>{if(filming)return; // the film has the graphics to itself
   let cancelled=false;let stopResize=()=>{};setBackend('Loading engine');setError('');
   import('../engine/scene').then(async({createSimulation})=>{if(cancelled||!canvas.current)return;
-   const s=await createSimulation(canvas.current,quality);if(cancelled){s.dispose();return;}sim.current=s;setBackend(s.backend);s.setTelephoto(state.current.telephoto);s.setView(state.current.view);s.setFog(state.current.fog);s.setPlatform(state.current.platform);
+   const s=await createSimulation(canvas.current,quality);if(cancelled){s.dispose();return;}sim.current=s;setBackend(s.backend);s.setTelephoto(state.current.telephoto);s.setSide(state.current.side);s.setView(state.current.view);s.setFog(state.current.fog);s.setPlatform(state.current.platform);
    let last=performance.now(),elapsed=0,lit=-1e9,sun:Sun=PRESET.day,choice:Light|null=null;
    const resize=()=>s.engine.resize();const observer=new ResizeObserver(resize);observer.observe(canvas.current);stopResize=()=>observer.disconnect();
    s.engine.runRenderLoop(()=>{const now=performance.now(),dt=Math.min(.12,(now-last)/1000);last=now;
@@ -58,6 +58,7 @@ export default function Journey(){
   return()=>{cancelled=true;stopResize();sim.current?.dispose();sim.current=null;};
  },[quality,filming]);
  useEffect(()=>{sim.current?.setTelephoto(telephoto);sim.current?.setView(view);},[view,telephoto]);
+ useEffect(()=>{sim.current?.setSide(side);},[side]);
  useEffect(()=>{sim.current?.setFog(fog);},[fog]);
  useEffect(()=>{sim.current?.setPlatform(platform);},[platform]);
  // Sound keeps its own timer too, and starts only when the listener asks for it.
@@ -72,7 +73,7 @@ export default function Journey(){
  useEffect(()=>{const box=list.current,k=route.points.findIndex(p=>p.name===upcoming),item=box?.children[Math.max(0,k<0?route.points.length-1:k-1)] as HTMLElement|undefined;if(box&&item)box.scrollTop+=item.getBoundingClientRect().top-box.getBoundingClientRect().top;},[upcoming]);
  const now=clock.mode==='now',t=time??START,run=service(Date.now()),status=present(clock,t,Date.now()),{km}=status,geo=geographyStatus(km);
  const day=now&&!run.runs?`${DAYS[run.day]} `:''; // the train does not leave today
- const rate=now?BASE_RATE:clock.rate,playing=!now&&clock.playing&&t<END;
+ const rate=now?1:clock.rate,playing=!now&&clock.playing&&t<END;
  const ride=(from:number,r=rate,play=true)=>setClock(replay(from,Date.now(),r,play));
  const board=time===null?null:stationNow(status);
  const parked=now&&(status.phase==='waiting'||status.phase==='arrived');
@@ -92,9 +93,9 @@ export default function Journey(){
  {time!==null&&<Hud view={staged?'aerial':view} status={status} time={t} day={day}/>}
  <span className="simulated">{now?'Simulated view, timetable estimate':'Simulated view, replay'}{fog&&', fog added for effect'}</span>
  </div>
- <div className="controls"><div className="camera-group" role="group" aria-label="View from">{views.map(v=><button key={v.id} aria-pressed={view===v.id} title={v.title} onClick={()=>setView(v.id)} className={view===v.id?'active':''}><span aria-hidden>{v.symbol}</span> {v.label}</button>)}</div><div className="settings"><button aria-pressed={audible} title={`Running sound, horn, and stations announced in ${spokenOn(train).map(l=>LANGUAGE[l]).join(' and ')}`} className={audible?'active':''} onClick={()=>setAudible(!audible)}>{audible?'Sound on':'Sound off'}</button>{audible&&view==='locomotive'&&<button onClick={()=>sound.current?.horn()}>Horn</button>}<label className="quality">Light <select value={light} onChange={e=>setLight(e.target.value as Light)}>{Object.entries(LIGHTS).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label><button aria-pressed={fog} className={fog?'active':''} onClick={()=>setFog(!fog)} title="A visual effect, not the real weather">Fog</button><button aria-pressed={platform} className={platform?'active':''} onClick={()=>setPlatform(!platform)} title="At each stop, show the train from the platform">Platform at stops</button>{view==='aerial'&&<button aria-pressed={telephoto} className={telephoto?'active':''} onClick={()=>setTelephoto(!telephoto)}>Telephoto</button>}<label className="quality">Graphics <select value={quality} onChange={e=>setQuality(e.target.value as Quality)}><option value="high">Cinematic</option><option value="low">Balanced</option></select></label><button onClick={()=>{setAudible(false);setExporting(true);}}>Export video</button></div></div>
+ <div className="controls"><div className="camera-group" role="group" aria-label="View from">{views.map(v=><button key={v.id} aria-pressed={view===v.id} title={v.title} onClick={()=>setView(v.id)} className={view===v.id?'active':''}><span aria-hidden>{v.symbol}</span> {v.label}</button>)}</div>{view==='passenger'&&<div className="camera-group" role="group" aria-label="Window side, facing forwards">{(['left','right'] as const).map(s=><button key={s} aria-pressed={side===s} title={`Look out of the ${s}-hand side, facing forwards`} onClick={()=>setSide(s)} className={side===s?'active':''}>{s==='left'?'← Left':'Right →'}</button>)}</div>}<div className="settings"><button aria-pressed={audible} title={`Running sound, horn, and stations announced in ${spokenOn(train).map(l=>LANGUAGE[l]).join(' and ')}`} className={audible?'active':''} onClick={()=>setAudible(!audible)}>{audible?'Sound on':'Sound off'}</button>{audible&&view==='locomotive'&&<button onClick={()=>sound.current?.horn()}>Horn</button>}<label className="quality">Light <select value={light} onChange={e=>setLight(e.target.value as Light)}>{Object.entries(LIGHTS).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label><button aria-pressed={fog} className={fog?'active':''} onClick={()=>setFog(!fog)} title="A visual effect, not the real weather">Fog</button><button aria-pressed={platform} className={platform?'active':''} onClick={()=>setPlatform(!platform)} title="At each stop, show the train from the platform">Platform at stops</button>{view==='aerial'&&<button aria-pressed={telephoto} className={telephoto?'active':''} onClick={()=>setTelephoto(!telephoto)}>Telephoto</button>}<label className="quality">Graphics <select value={quality} onChange={e=>setQuality(e.target.value as Quality)}><option value="high">Cinematic</option><option value="low">Balanced</option></select></label><button onClick={()=>{setAudible(false);setExporting(true);}}>Export video</button></div></div>
  </section>
- {!now&&<section className="playback" aria-label="Replay controls"><button className="play" onClick={()=>ride(t>=END?START:t,rate,!playing)} aria-label={playing?'Pause replay':'Play replay'}>{playing?'Ⅱ':'▶'}</button><div className="slider-wrap"><label htmlFor="seek">Replay time <span>{clockText(t)}</span></label><input id="seek" type="range" min={START} max={END} step="10" value={t} aria-valuetext={clockText(t)} onChange={e=>ride(Number(e.target.value),rate,clock.playing)}/></div><div className="rate" role="group" aria-label="Replay speed" title={`At 1× the timetable runs ${BASE_RATE} times as fast as real time`}>{RATES.map(r=><button key={r} aria-pressed={rate===r*BASE_RATE} className={rate===r*BASE_RATE?'active':''} onClick={()=>ride(t,r*BASE_RATE,playing)}>{r}×</button>)}</div></section>}
+ {!now&&<section className="playback" aria-label="Replay controls"><button className="play" onClick={()=>ride(t>=END?START:t,rate,!playing)} aria-label={playing?'Pause replay':'Play replay'}>{playing?'Ⅱ':'▶'}</button><div className="slider-wrap"><label htmlFor="seek">Replay time <span>{clockText(t)}</span></label><input id="seek" type="range" min={START} max={END} step="10" value={t} aria-valuetext={clockText(t)} onChange={e=>ride(Number(e.target.value),rate,clock.playing)}/></div><div className="rate" role="group" aria-label="Replay speed" title="At 1× the train moves at the speed shown">{RATES.map(r=><button key={r} aria-pressed={rate===r} className={rate===r?'active':''} onClick={()=>ride(t,r,playing)}>{r}×</button>)}</div></section>}
  </div>
  <aside className="journey"><div className="stats"><div><small>Next stop</small><strong>{status.next?.name??'None'}</strong></div><div><small>{status.source==='live'?'Expected':'Scheduled'}</small><strong>{status.eta===null?'Arrived':clockText(status.eta)}</strong></div><div><small>Speed</small><strong>{Math.round(status.speed)} <em>km/h</em></strong></div><div><small>Delay</small><strong>{delayText(status)}</strong></div></div>
  <div className="progress"><div style={{width:km/route.distance*100+'%'}}/></div><p className="segment">{km.toFixed(1)} km from {train.from}, {(route.distance-km).toFixed(1)} km to go</p>
@@ -105,6 +106,6 @@ export default function Journey(){
  </aside>
  </div>
  <footer><span>Times come from the published timetable, not an official railway feed. Position and speed between stops are estimated. Check NTES or call 139 before you travel.</span><span><a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>{chosen&&<>, <a href="https://overturemaps.org/">Overture Maps</a></>} · <a href="https://www.opentopodata.org/datasets/srtm/">SRTM elevation (NASA/USGS)</a> · <a href="/sounds/credits.html">Sound recordings</a></span></footer>
- {exporting&&<Export at={parked?START:t} view={view} telephoto={telephoto} fog={fog} platform={platform} quality={quality} light={(t,km)=>sunAt(light,t,km)} lightName={LIGHTS[light].toLowerCase()} onBusy={setFilming} onClose={()=>setExporting(false)}/>}
+ {exporting&&<Export at={parked?START:t} view={view} side={side} telephoto={telephoto} fog={fog} platform={platform} quality={quality} light={(t,km)=>sunAt(light,t,km)} lightName={LIGHTS[light].toLowerCase()} onBusy={setFilming} onClose={()=>setExporting(false)}/>}
  </main>;
 }
