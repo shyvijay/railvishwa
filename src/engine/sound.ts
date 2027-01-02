@@ -1,11 +1,12 @@
 import type {View} from './scene';
+import type {Notice} from './status/voices';
 // Horns, running sound and wheel clacks are real recordings (public/sounds, see credits.html there). They load when the listener
 // turns sound on. Everything else, and the same sounds until the recordings arrive, is made here from noise and simple tones.
-export type Scene={speed:number;view:View;moving:boolean;station:number;passing:number;/** 0 to 1 inside a tunnel, and on a bridge. */tunnel:number;bridge:number;stopped:boolean;urban:boolean;night:boolean;/** The next stop: its name, the files of its announcement, and timetable seconds until it is reached. */next?:{name:string;files:string[];in:number}|null};
+export type Scene={speed:number;view:View;moving:boolean;station:number;passing:number;/** 0 to 1 inside a tunnel, and on a bridge. */tunnel:number;bridge:number;stopped:boolean;urban:boolean;night:boolean;/** The announcement that is due. */notice?:Notice|null};
 const WHEELS=[0,2.56,8.7,11.26]; // metres between the axles that pass one rail joint near the seat
 const JOINT=26;
-/** Timetable seconds before a stop at which it is announced. */
-const SPEAK=170;
+/** The announcement on leaving waits for the horn. */
+const AFTER_HORN=2.4;
 function noiseBuffer(ctx:BaseAudioContext,colour:'white'|'pink'|'brown',seconds=5){
  const n=Math.floor(ctx.sampleRate*seconds),fade=Math.floor(ctx.sampleRate*.4),raw=new Float32Array(n+fade);let brown=0,a=0,b=0,c=0;
  for(let i=0;i<raw.length;i++){const w=Math.random()*2-1;if(colour==='white')raw[i]=w*.5;else if(colour==='brown'){brown=(brown+.02*w)/1.02;raw[i]=brown*3.4;}else{a=.99765*a+w*.0990460;b=.96300*b+w*.2965164;c=.57000*c+w*1.0526913;raw[i]=(a+b+c+w*.1848)*.12;}}
@@ -15,7 +16,7 @@ function noiseBuffer(ctx:BaseAudioContext,colour:'white'|'pink'|'brown',seconds=
 export type Tape='run-coach'|'run-outside'|'run-tunnel'|'joints'|'horn-engine'|'horn-long'|'horn-emu';
 const CLACK=.25,CLACKS=8; // joints.mp3 holds eight clacks, one every quarter second
 /** What the sound remembers from one moment to the next. Times are seconds from now. */
-export type SoundState={travelled:number;previous:number;wasStopped:boolean;nextCall:number;chimed:boolean;blown:number;hornUntil:number;/** The stop announced last, and an announcement under way with the time it began. */told:string;voice?:{files:string[];from:number}};
+export type SoundState={travelled:number;previous:number;wasStopped:boolean;nextCall:number;chimed:boolean;blown:number;hornUntil:number;/** The announcement made last, and an announcement under way with the time it began. */told:string;voice?:{files:string[];from:number}};
 /** For a film: sound worked out ahead of time, with a clock the caller moves, and only the recordings given. */
 export type Offline={ctx:OfflineAudioContext;tapes:Partial<Record<Tape,AudioBuffer>>;/** Announcements by file name. */voices?:Map<string,AudioBuffer>;now():number;state?:SoundState};
 /** `emu`: the train has no locomotive (a Vande Bharat), so it takes the horn of an electric multiple unit. */
@@ -60,7 +61,7 @@ export function createSound(emu=false,film?:Offline){
   for(const b of list){const late=Math.max(0,now-at);if(late<b.duration){const s=ctx.createBufferSource();s.buffer=b;s.connect(talk);s.start(Math.max(now,at),late);}at+=b.duration+.35;}
   if(at<=now)return;voice={files,from};until=at;duck.gain.setTargetAtTime(.42,Math.max(now,from),.2);duck.gain.setTargetAtTime(1,Math.max(now,at-.1),.5);
  }
- const announce=(files:string[])=>{if(film)play(files,clock());else void Promise.allSettled(files.map(fetched)).then(()=>{if(on&&ctx.state==='running')play(files,clock()+.02);});};
+ const announce=(files:string[],wait:number)=>{if(film)play(files,clock()+wait);else void Promise.allSettled(files.map(fetched)).then(()=>{if(on&&ctx.state==='running')play(files,clock()+.02+wait);});};
  if(voice)play(voice.files,clock()+voice.from);
  let view:View='passenger',on=false,{travelled,previous,wasStopped,nextCall,chimed}=film?.state??{travelled:0,previous:0,wasStopped:true,nextCall:0,chimed:false};
  return {ctx,output:limit,horn,state:():SoundState=>({travelled,previous,wasStopped,nextCall:nextCall-clock(),chimed,blown,hornUntil:hornUntil-clock(),told,...(voice&&until>clock()?{voice:{files:voice.files,from:voice.from-clock()}}:{})}),
@@ -69,8 +70,8 @@ export function createSound(emu=false,film?:Offline){
   update(dt:number,s:Scene){if(!on||!film&&ctx.state!=='running')return;view=s.view;
    const v=s.moving?s.speed:0,k=Math.min(1.2,v/100),inside=s.view==='passenger',cab=s.view==='locomotive',open=!inside&&!cab,quiet=1-Math.min(1,k*1.6),now=clock();
    to(talk.gain,inside?1:cab?.55:.8);
-   // The next stop is announced once, shortly before it; after a jump back it can be heard again.
-   if(s.next){if(s.next.in>SPEAK+60&&told===s.next.name)told='';if(s.moving&&s.next.in<SPEAK&&s.next.in>15&&told!==s.next.name&&now>=until){told=s.next.name;announce(s.next.files);}}
+   // Each is made once, when the last one has ended; between stations it is forgotten, so that after a jump back it is heard again.
+   if(!s.notice)told='';else if(s.moving&&told!==s.notice.key&&now>=until){told=s.notice.key;announce(s.notice.files,s.notice.moment==='leaving'?AFTER_HORN:.6);}
    to(wall.frequency,inside?1150:cab?2400:9000);
    // Recorded running sound, louder and a little higher with speed. What it replaces is turned down.
    const aboard=!!runs.coach&&!!runs.outside,made=aboard?.15:1,hush=aboard?.4:1,run=v>.5?Math.min(1.15,k)**.75:0,rate=.68+.34*k;
@@ -88,7 +89,7 @@ export function createSound(emu=false,film?:Offline){
    // Wheels over rail joints: ta-tak, ta-tak.
    if(v>4){const ms=v/3.6;travelled+=ms*dt;if(travelled>JOINT){travelled%=JOINT;const level=(inside?1.7:cab?1.1:.8)*(.45+.55*Math.min(1,k));for(const d of WHEELS){const at=now+.03+d/ms,clacks=tapes.joints;if(clacks){const c=ctx.createBufferSource(),g=ctx.createGain();c.buffer=clacks;c.playbackRate.value=.92+Math.random()*.16;g.gain.value=level*.34;c.connect(g);g.connect(wall);c.start(at,Math.floor(Math.random()*CLACKS)*CLACK+.02,CLACK-.03);continue;}note(at,175,level*.17,.12,'sine',wall,70);burst(at,420,1,level*.75,.07);burst(at,1150,1.2,level*.6,.04);}}}
    if(now>nextCall){nextCall=now+.6+Math.random()*2.6;if(!s.night&&!s.urban&&quiet>.15&&!cab){const base=2300+Math.random()*2200,n=2+Math.floor(Math.random()*4);for(let i=0;i<n;i++)note(now+.05+i*.13,base*(1+.1*Math.random()),.020*quiet*(open?1:.8),.10,'sine',wall,base*(.8+Math.random()*.5));}}
-   if(s.stopped&&!chimed&&s.station>.6){chimed=true;[659.3,523.3,587.3,392].forEach((f,i)=>{note(now+.9+i*.42,f,.13,.9,'sine',wall);note(now+.9+i*.42,f*2,.018,.6,'sine',wall);});}
+   if(s.stopped&&!chimed&&s.station>.6&&!s.notice){chimed=true;[659.3,523.3,587.3,392].forEach((f,i)=>{note(now+.9+i*.42,f,.13,.9,'sine',wall);note(now+.9+i*.42,f*2,.018,.6,'sine',wall);});}
    if(!s.stopped&&v>1)chimed=false;if(wasStopped&&!s.stopped&&v>.5)horn();wasStopped=s.stopped||v<=.5;
   },
   dispose(){on=false;void live?.close();}};

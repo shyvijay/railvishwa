@@ -24,6 +24,8 @@ import {smooth,mix} from './world/noise';
 import {createPilot} from './world/drone';
 import {FOG_GLSL,LAMP_Y,HEADLIGHT,STATION,GREEN,YELLOW,RED,CLOCK,STREET,fogAt,cityAt,soften,createGlow} from './world/fog';
 import type {Sun} from './status/daylight';
+import type {Call} from './status/call';
+import {platformShot} from './world/platformshot';
 /** The drone keeps this far inside the line, clear of the terminus buildings. */
 const LINE_FROM=30,LINE_TO=(line.terminus==='end'?CSMT.m:totalGeometryM)-45;
 /** Where the camera stands for the arrival at CSMT, and what it looks at, in metres from the building's middle. */
@@ -99,8 +101,14 @@ export async function createSimulation(canvas:HTMLCanvasElement,quality:Quality,
  const calm=typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches;let heading=NaN,pilot=createPilot([LINE_FROM,LINE_TO]),flown=0,aboard=false; // the drone: its heading, eased, its flight, and whether it is inside the coach
  let held:AbstractMesh[]=fixed,openCoach:ReturnType<NonNullable<typeof model>['through']>;
  function setTelephoto(value:boolean){telephoto=value;setView(view);}
+ /** The view asked for. At a stop the platform takes over from it for a while: `staged`. */
+ let wished:View='passenger',platform=true,staged=false,ended=0;
  function setView(v:View){
-  view=v;heading=NaN;camera.rotation.z=0;aboard=false;openCoach?.show(0,true);people?.full(false);if(v==='drone'){pilot=createPilot([LINE_FROM,LINE_TO]);flown=life;if(!openCoach&&!calm){openCoach=model?.through();if(openCoach){for(const g of openCoach.groups)for(const m of g.getChildMeshes())m.receiveShadows=true;held=[...fixed,...openCoach.casters];openCoach.show(0,true);}}}train.setView(v==='drone'?'aerial':v);
+  if(v==='drone'){pilot=createPilot([LINE_FROM,LINE_TO]);if(!openCoach&&!calm){openCoach=model?.through();if(openCoach){for(const g of openCoach.groups)for(const m of g.getChildMeshes())m.receiveShadows=true;held=[...fixed,...openCoach.casters];openCoach.show(0,true);}}}
+  wished=v;staged=false;enter(v);
+ }
+ function enter(v:View){
+  view=v;heading=NaN;camera.rotation.z=0;aboard=false;openCoach?.show(0,true);people?.full(false);if(v==='drone')flown=life;train.setView(v==='drone'?'aerial':v);
   if(v==='passenger'){camera.position.copyFrom(seat);camera.setTarget(model?.furnished?new Vector3(25,1.2,18.2):new Vector3(25,1.7,18));camera.fov=1.0;camera.minZ=.12;}
   if(v==='locomotive'){camera.position.set(driver.x,driver.y,head+driver.z);camera.setTarget(new Vector3(driver.x,2.45,95));camera.fov=model?.furnished?1.0:.9;camera.minZ=.12;}
   if(v==='drone'){camera.fov=1.18;camera.minZ=.2;}
@@ -126,24 +134,29 @@ export async function createSimulation(canvas:HTMLCanvasElement,quality:Quality,
  // Slow devices trade sharpness for smoothness: two steps at most, judged over sixty frames.
  let frames=0,since=performance.now(),steps=0;
  function pace(){if(film||steps>1||++frames<60)return;const now=performance.now(),fps=60000/(now-since);frames=0;since=now;if(fps<27&&!document.hidden){steps++;engine.setHardwareScalingLevel(engine.getHardwareScalingLevel()*1.3);}}
- return {backend:'WebGL2',/** Whether the drone is inside the coach, for the sound. */aboard:()=>aboard,/** 0 to 1: how close another moving train is. */passing:()=>Math.max(traffic?.near??0,passing?.near??0),/** What the train is running through, for the sound. */around:(km:number)=>{const m=metersAtKm(km)+(view==='passenger'?6:head);return {tunnel:enclosed(m),bridge:bridgeAt(m)?1:0};},engine,scene,setView,setTelephoto,/** Fog on or off: a visual effect, not a weather report. */setFog(on:boolean){if(on===foggy)return;foggy=on;air.fog=0;if(lastSky)apply(...lastSky);},update(km:number,elapsed:number,light:Sun,speed=0,next='',time=0){
+ return {backend:'WebGL2',/** Whether the drone is inside the coach, for the sound. */aboard:()=>aboard,/** Whether the view is from the platform just now. */staged:()=>staged,/** Where the listener is. */heard:():View=>aboard?'passenger':view,/** Whether stops are shown from the platform. */setPlatform(on:boolean){platform=on;},/** 0 to 1: how close another moving train is. */passing:()=>Math.max(traffic?.near??0,passing?.near??0),/** What the train is running through, for the sound. */around:(km:number)=>{const m=metersAtKm(km)+(view==='passenger'?6:head);return {tunnel:enclosed(m),bridge:bridgeAt(m)?1:0};},engine,scene,setView,setTelephoto,/** Fog on or off: a visual effect, not a weather report. */setFog(on:boolean){if(on===foggy)return;foggy=on;air.fog=0;if(lastSky)apply(...lastSky);},update(km:number,elapsed:number,light:Sun,speed=0,next='',time=0,call:Call|null=null){
   pace();const moved=Math.abs(light.elevation-shown);
   if(first||moved>3){apply(computeSky(light.elevation*Math.PI/180),light.elevation);work=null;}
   else if(!work&&moved>(light.elevation>12?.6:.15)){target=light.elevation;work=skySteps(target*Math.PI/180);}
   for(let i=0;work&&i<4;i++){const r=work.next();if(r.done){apply(r.value,target);work=null;}}
   // People, birds and road traffic live in real seconds, however fast the replay runs, and stop when it is paused.
-  {const now=ticker.now()/1000;if(life<0)life=time%86400;else if(time!==clocked)life+=Math.min(.12,now-ticked);ticked=now;clocked=time;}
+  {const now=ticker.now()/1000;if(life<0)life=time%86400;else if(time!==clocked||call?.kind==='end'){const dt=Math.min(.12,now-ticked);life+=dt;ended=call?.kind==='end'&&call.t>=0?ended+dt:0;}if(!call)ended=0;ticked=now;clocked=time;}
+  // The clock of a replay stops with the train at its last station, but the people there go on.
+  if(call?.kind==='end'&&call.t>=0&&ended>call.t)call={...call,t:ended,near:ended<call.stay};
+  {const on=platform&&!!call?.near;if(on!==staged){staged=on;enter(on?'aerial':wished);}}
   const rush=Math.abs(km-placed)>.012;
   {const d=Math.abs(km-placed)*1000;if(d<3000)air.motion+=(Math.min(d,1.5)-air.motion)*(d?.25:1);}if(Math.abs(km-placed)>1.5)catching=true;placed=km; // after a jump the new place is built quickly
   world.places.clock(time);for(const m of world.signs)m.emissiveColor=lampColour(.75*evening,1);const w=world.update(km,first?900:film?400:catching?60:rush?12:low?3:5,time,life);first=false;catching=w.left>0&&catching;train.setAlignment(w.carriage);passing?.update(metersAtKm(km),time);traffic?.update(metersAtKm(km),time,passing?.locals);
+  if(staged&&call){const s=platformShot(call,metersAtKm(km)+head+9.7),m=metersAtKm(km),put=(q:{m:number;side:number;up:number})=>{const p=w.carriage(q.m-m);return new Vector3(p.x+Math.cos(p.yaw)*q.side,p.y+q.up,p.z-Math.sin(p.yaw)*q.side);};camera.fov=s.fov;camera.minZ=.2;camera.position.copyFrom(put(s.eye));camera.upVector.set(0,1,0);camera.setTarget(put(s.aim));}
+  model?.doors(!!call&&call.t>.35&&call.t<call.stay-.35);
   const outdoors=view==='aerial'||view==='drone';
   const covered=enclosed(metersAtKm(km)+(view==='passenger'?6:head),25,10),lit=Math.max(evening,covered,foggy?.4:0);if(Math.abs(lit-dark)>.02||lit!==dark&&(lit===0||lit===1)){dark=lit;model?.light(lit);traffic?.light(lit);passing?.light(lit);}air.beam=Math.max(evening*1.6,covered*1.3,foggy?.8:0);
   air.fog=foggy?fogAt(metersAtKm(km)):0;if(foggy){const lamps=evening*cityAt(metersAtKm(km));air.fogColour=[fogBase[0]+.030*lamps,fogBase[1]+.021*lamps,fogBase[2]+.012*lamps,fogBase[3]];}air.inside=outdoors&&!aboard?0:1;air.shaft=mix(.35,3.2,Math.min(1,air.fog/.005))*mix(.55,1,evening);
-  people?.update(metersAtKm(km),view==='passenger'?6:telephoto&&view==='aerial'?0:view==='drone'?camera.position.z:head+6,outdoors?camera.position.y-3:0,life,world.place);birds.update(metersAtKm(km),life,evening);if(view==='locomotive')model?.desk(speed,next);
+  people?.update(metersAtKm(km),staged?camera.position.z:view==='passenger'?6:telephoto&&view==='aerial'?0:view==='drone'?camera.position.z:head+6,outdoors&&!staged?camera.position.y-3:0,life,world.place,call);birds.update(metersAtKm(km),life,evening);if(view==='locomotive')model?.desk(speed,next);
   mirror.update(metersAtKm(km)+(outdoors?0:head),outdoors);
   if(view==='locomotive'){const p=w.carriage(head),c=Math.cos(p.yaw),s=Math.sin(p.yaw),rise=Math.sin(p.pitch);camera.position.set(p.x+driver.x*c+driver.z*s,p.y+driver.y+driver.z*rise+(Math.sin(elapsed*7.1)+.6*Math.sin(elapsed*11.7))*.005*Math.min(1.3,speed/100),p.z-driver.x*s+driver.z*c);camera.setTarget(new Vector3(camera.position.x+65*s,camera.position.y-driver.look+65*rise,camera.position.z+65*c));}
-  const bridge=view==='aerial'?watched(metersAtKm(km)+head):undefined;
-  if(bridge){ // from beside the bridge, turning to follow the train across
+  const bridge=view==='aerial'&&!staged?watched(metersAtKm(km)+head):undefined;
+  if(staged){/* set above */}else if(bridge){ // from beside the bridge, turning to follow the train across
    const m=metersAtKm(km);let s=stands.get(bridge);if(!s)stands.set(bridge,s=stand(bridge,world.land));
    const at=standAt(bridge,m+head),p=w.carriage(at-m),x=s.side<0?-s.out:lastTrack(at)+s.out,look_=aimAt(bridge,m+head),aim=w.carriage(look_.m-m);
    camera.fov=.86;camera.position.set(p.x+Math.cos(p.yaw)*x,p.y+s.y,p.z-Math.sin(p.yaw)*x);camera.setTarget(new Vector3(aim.x,aim.y+look_.y,aim.z));

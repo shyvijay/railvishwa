@@ -7,12 +7,13 @@ import {START,END,clockText} from '../status/timetable';
 import {BASE_RATE} from '../status/clock';
 import type {Sun} from '../status/daylight';
 import {ticker} from '../ticker';
-import {ahead,spokenBetween} from '../status/voices';
+import {notice,spokenBetween} from '../status/voices';
+import {callNow} from '../status/call';
 import {caption} from './caption';
 import {createSoundtrack} from './soundtrack';
 import {FPS,filmBytes,filmSeconds,type Part,type Shape} from './plan';
 // Makes a video file of the whole run on the viewer's own device. Every frame is drawn in turn, however long it takes, so the film is even on a slow one too.
-export type FilmOrder={view:View;telephoto:boolean;fog:boolean;light(time:number,km:number):Sun;/** What to show. */part:Part;speed:number;shape:Shape;quality:Quality;words:boolean;/** Shows each frame. */canvas:HTMLCanvasElement;progress(done:number,left:number|null):void;/** 'save' ends the film early, 'cancel' drops it. */wish():'go'|'save'|'cancel'};
+export type FilmOrder={view:View;telephoto:boolean;fog:boolean;/** Shows the stops from the platform. */platform:boolean;light(time:number,km:number):Sun;/** What to show. */part:Part;speed:number;shape:Shape;quality:Quality;words:boolean;/** Shows each frame. */canvas:HTMLCanvasElement;progress(done:number,left:number|null):void;/** 'save' ends the film early, 'cancel' drops it. */wish():'go'|'save'|'cancel'};
 export type Film={file:Blob;name:string;seconds:number};
 const TEMP='railvishwa-film';
 const folder=async()=>{try{return await navigator.storage?.getDirectory?.();}catch{return undefined;}};
@@ -35,8 +36,8 @@ export async function makeFilm(o:FilmOrder):Promise<Film|null>{
  try{
   ticker.set(0);const track=await createSoundtrack(chosen?.info.rake==='vande',from>START&&statusAt(from).speed>1,spokenBetween(from,to));
   const s=sim=await createSimulation(document.createElement('canvas'),o.quality,{width,height});s.engine.onContextLostObservable.add(()=>{lost=true;});
-  s.setTelephoto(o.telephoto);s.setView(o.view);s.setFog(o.fog);
-  let elapsed=0,sun=o.light(from,statusAt(from).km);const draw=(time:number)=>{const shown=Math.min(time,END),st=statusAt(shown);s.update(st.km,elapsed,sun,st.speed,st.next?`Next ${st.next.name}`:'Arrived',time);s.engine.beginFrame();s.scene.render();s.engine.endFrame();return st;};
+  s.setTelephoto(o.telephoto);s.setView(o.view);s.setFog(o.fog);s.setPlatform(o.platform);
+  let elapsed=0,sun=o.light(from,statusAt(from).km);const draw=(time:number)=>{const shown=Math.min(time,END),st=statusAt(shown);s.update(st.km,elapsed,sun,st.speed,st.next?`Next ${st.next.name}`:'Arrived',time,callNow(st,time,o.speed*BASE_RATE));s.engine.beginFrame();s.scene.render();s.engine.endFrame();return st;};
   // The place, its textures and its shaders are complete before the first frame.
   for(let i=0,end=performance.now()+2e4;i<6||performance.now()<end&&s.scene.textures.some(t=>!t.isReadyOrNotBlocking());i++){draw(from);await (i<6?breathe():new Promise(r=>setTimeout(r,50)));}s.setView(o.view);
   await output.start();const began=performance.now();let frame=0;
@@ -46,7 +47,7 @@ export async function makeFilm(o:FilmOrder):Promise<Film|null>{
    ticker.set((frame+1)*1000/FPS);const time=from+frame/FPS*o.speed*BASE_RATE;if(frame%FPS===0)sun=o.light(Math.min(time,END),statusAt(Math.min(time,END)).km);
    const st=draw(time);if(st.speed>0)elapsed+=1/FPS;g.drawImage(s.engine.getRenderingCanvas()!,0,0,width,height);caption(g,width,height,st,Math.min(time,END),o.words,o.fog);
    await picture.add(frame/FPS,1/FPS);
-   track.push({speed:st.speed,view:s.aboard()?'passenger':o.view,moving:time<END,passing:s.passing(),...s.around(st.km),stopped:st.speed<.5,station:Math.max(0,1-Math.min(...route.points.map(p=>Math.abs(p.km-st.km)))/.35),urban:chosen?inCity(st.km):landscape(st.km)==='Urban corridor',night:sun.elevation<-3,next:ahead(st,Math.min(time,END))});
+   track.push({speed:st.speed,view:s.heard(),moving:true,passing:s.passing(),...s.around(st.km),stopped:st.speed<.5,station:Math.max(0,1-Math.min(...route.points.map(p=>Math.abs(p.km-st.km)))/.35),urban:chosen?inCity(st.km):landscape(st.km)==='Urban corridor',night:sun.elevation<-3,notice:notice(st,Math.min(time,END))});
    const sound=await track.next();if(sound)await audio.add(sound);
    if(frame%10===0){const spent=(performance.now()-began)/1000;o.progress(frame/total,spent>6?spent/(frame+1)*(total-frame):null);}
    await breathe();

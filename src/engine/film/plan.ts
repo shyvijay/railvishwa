@@ -2,7 +2,7 @@ import {BASE_RATE} from '../status/clock';
 import {START,END} from '../status/timetable';
 export const FPS=30,RATE=48000;
 /** Seconds the film stays on after the arrival. */
-export const HOLD=3;
+export const HOLD=12;
 export const SHAPES=[{id:'wide',label:'Wide, 1280 × 720',width:1280,height:720,bitrate:6e6},{id:'full',label:'Wide, 1920 × 1080 (slower)',width:1920,height:1080,bitrate:11e6},{id:'tall',label:'Tall, 720 × 1280 (phone)',width:720,height:1280,bitrate:6e6}] as const;
 export type Shape=typeof SHAPES[number];
 /** The stretch of the journey a film shows, in timetable seconds. */
