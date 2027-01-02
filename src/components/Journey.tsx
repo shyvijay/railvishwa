@@ -41,6 +41,13 @@ export default function Journey(){
  const [view,setView]=useState<View>('passenger'),[side,setSide]=useState<Side>('right'),[light,setLight]=useState<Light>('auto'),[telephoto,setTelephoto]=useState(false),[fog,setFog]=useState(false),[platform,setPlatform]=useState(true),[staged,setStaged]=useState(false),[quality,setQuality]=useState<Quality>('high'),[backend,setBackend]=useState('Loading engine'),[error,setError]=useState('');
  const state=useRef({clock,view,side,light,telephoto,fog,platform});state.current={clock,view,side,light,telephoto,fog,platform};
  // Status keeps its own timer, so it still works when 3D is unavailable.
+ // Same paused replay frame for the grass comparison links.
+ useEffect(()=>{
+  if(!chosen&&new URLSearchParams(location.search).get('shot')==='khandala'){
+   setClock(replay(timeAtKm(69),Date.now(),1,false));
+   setView('aerial');
+  }
+ },[]);
  useEffect(()=>{const tick=()=>{setTime(readClock(state.current.clock,Date.now()));setStaged(sim.current?.staged()??false);};tick();const id=setInterval(tick,250);return()=>clearInterval(id);},[clock]);
  useEffect(()=>{if(filming)return; // the film has the graphics to itself
   let cancelled=false;let stopResize=()=>{};setBackend('Loading engine');setError('');
