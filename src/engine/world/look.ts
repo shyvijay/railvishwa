@@ -195,14 +195,35 @@ vec3 around(vec3 d){vec3 up=skyColor(vec3(d.x,abs(d.y),d.z));vec3 low=skyColor(v
   // Streets run in the gaps between the plots where buildings stand, and all of them join the road beside the line (see
   // street and SERVICE in roads.ts). Beyond the town the same roads go on as cart tracks, so that none simply ends.
   // vColor.a holds the distance from the outer track, up to 80 m.
-  {float pave=smoothstep(.22,.36,town)*(1.-smoothstep(.07,.17,steep))*(1.-smoothstep(.35,.6,woods)),aside=vColor.a*80.;vec2 q1=q+(a.gb-.5)*26.*(1.-pave),s=abs(mod(q1-16.+vec2(80.,96.),vec2(160.,192.))-vec2(80.,96.));float cross_=min(s.x,s.y),along=s.x<s.y?q.y:q.x,beside=vColor.a>.995?99.:abs(aside-27.),w=fwidth(cross_)+.02,wb=min(1.5,fwidth(aside)+.02);
-   float easy=1.-smoothstep(.20,.42,steep),open=easy*smoothstep(26.,27.,aside),half_=mix(1.25,5.,pave),side_=mix(1.3,3.6,pave);
+  {float pave=smoothstep(.22,.36,town)*(1.-smoothstep(.07,.17,steep))*(1.-smoothstep(.35,.6,woods)),aside=vColor.a*80.;vec2 q1=q+(a.gb-.5)*26.*(1.-pave);
+   #ifdef RV_SURFACE
+   // Long bends between blocks. Preserve town coordinates for lamp and traffic alignment.
+   float rural=1.-smoothstep(.12,.22,town);
+   q1=q+rural*vec2(5.*sin(q.y*.032)+2.*sin(q.y*.057),4.*sin(q.x*.036));
+   #endif
+   vec2 s=abs(mod(q1-16.+vec2(80.,96.),vec2(160.,192.))-vec2(80.,96.));float cross_=min(s.x,s.y),along=s.x<s.y?q.y:q.x,beside=vColor.a>.995?99.:abs(aside-27.),w=fwidth(cross_)+.02,wb=min(1.5,fwidth(aside)+.02);
+   float easy=1.-smoothstep(.20,.42,steep);
+   #ifdef RV_SURFACE
+   // Reject roads on cliffs using the actual triangle, before material detail.
+   vec3 plane=cross(dFdx(vPositionW),dFdy(vPositionW));
+   float grade=length(plane.xz)/max(abs(plane.y),.000001);
+   easy*=1.-smoothstep(.18,.38,grade);
+   #endif
+   float open=easy*smoothstep(26.,27.,aside),half_=mix(1.25,5.,pave),side_=mix(1.3,3.6,pave);
    float on=(1.-smoothstep(half_-w,half_+w,cross_))*open,by=(1.-smoothstep(side_-wb,side_+wb,beside))*easy,lane=min(cross_*3.6/5.,beside);
    float country=(1.-pave)*(1.-smoothstep(.40,.62,woods))*(1.-smoothstep(250.,800.,far))*.72;
    vec3 dust=mix(vec3(.20,.150,.100),vec3(.29,.225,.155),c.r)*(.8+.35*d.a);float rut=smoothstep(.25,.5,min(cross_,beside))*(1.-smoothstep(.9,1.2,min(cross_,beside)));dust*=1.-.22*rut*near;
    vec3 tar=vec3(.050,.049,.048)*(.75+.5*c.a)*(.85+.3*d.r);tar=mix(tar,vec3(.13,.115,.095),smoothstep(.55,.7,b.a)*.5);
    float dash=max((1.-smoothstep(.07,.07+w,cross_))*step(.5,fract(along/9.))*step(7.,max(s.x,s.y))*step(8.,beside),0.);tar=mix(tar,vec3(.42),dash*(1.-smoothstep(150.,500.,far)));
    float path=max(smoothstep(5.-w,5.+w,cross_)*(1.-smoothstep(7.-w,7.+w,cross_))*open,smoothstep(3.6-wb,3.6+wb,beside)*(1.-smoothstep(5.-wb,5.+wb,beside))*easy)*pave;vec3 slab=vec3(.23,.215,.19)*(.8+.4*d.a);
+   #ifdef RV_SURFACE
+   // Keep paint off crossing lanes. Blend gravel shoulders into the verge.
+   float shoulder=min(cross_-half_,beside-side_);
+   float shoulderMask=1.-smoothstep(0.,.95,shoulder+(d.a-.5)*.28);
+   grass=mix(grass,dust*.88,shoulderMask*easy*max(open,by)*mix(country,.54,pave)*near);
+   float edgePaint=(1.-smoothstep(.045,.045+w,abs(cross_-4.55)))*smoothstep(6.,8.,max(s.x,s.y))*smoothstep(5.,7.,beside);
+   tar=mix(tar,vec3(.52,.48,.39),edgePaint*near*pave*.68);
+   #endif
    grass=mix(grass,slab,path*.85);grass=mix(grass,mix(dust,tar,smoothstep(.35,.8,pave)),max(on,by)*mix(country,1.,pave));
    // After dark each street lamp lights a pool; the lamps stand every 32 m, on alternate sides (see onStreets in city.ts).
    if(uSunC.w>0.&&pave>0.){float d=abs(mod(along,32.)-16.);lookAdd=grass*vec3(1.,.70,.38)*uSunC.w*open*pave*(1.5*exp(-(d*d+cross_*cross_*1.3)/70.)+.10*exp(-cross_*cross_/90.))+grass*vec3(1.,.74,.44)*uSunC.w*easy*pave*.35*exp(-beside*beside/40.);}}
