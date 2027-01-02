@@ -51,7 +51,7 @@ export default function Journey(){
  useEffect(()=>{sim.current?.setView(view);sim.current?.setTelephoto(telephoto);},[view,telephoto]);
  useEffect(()=>{sim.current?.setFog(fog);},[fog]);
  // Sound keeps its own timer too, and starts only when the listener asks for it.
- useEffect(()=>{if(!audible)return;const s=sound.current??=createSound();s.start();let last=performance.now();
+ useEffect(()=>{if(!audible)return;const s=sound.current??=createSound(chosen?.info.rake==='vande');s.start();let last=performance.now();
   const id=setInterval(()=>{const now=performance.now(),dt=Math.min(.3,(now-last)/1000);last=now;const v=state.current,t=readClock(v.clock,Date.now()),st=present(v.clock,t,Date.now()),moving=v.clock.mode==='now'||(v.clock.playing&&t<END);
    s.update(dt,{speed:st.speed,view:v.view,moving,passing:sim.current?.passing()??0,...(sim.current?.around(st.km)??{tunnel:0,bridge:0}),stopped:st.speed<.5,station:Math.max(0,1-Math.min(...route.points.map(p=>Math.abs(p.km-st.km)))/.35),urban:chosen?inCity(st.km):landscape(st.km)==='Urban corridor',night:sunAt(v.light,t,st.km).elevation<-3});},50);
   const hide=()=>{if(document.hidden)s.stop();else s.start();};document.addEventListener('visibilitychange',hide);
@@ -91,6 +91,6 @@ export default function Journey(){
  <RouteMap km={km}/><p className="segment">{geo.lat.toFixed(4)}° N, {geo.lon.toFixed(4)}° E. {geo.mapped?'Mapped track here.':'Approximate track here.'}</p>
  </aside>
  </div>
- <footer><span>Times come from the published timetable, not an official railway feed. Position and speed between stops are estimated. Check NTES or call 139 before you travel.</span><span><a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>{chosen&&<>, <a href="https://overturemaps.org/">Overture Maps</a></>} · <a href="https://www.opentopodata.org/datasets/srtm/">SRTM elevation (NASA/USGS)</a></span></footer>
+ <footer><span>Times come from the published timetable, not an official railway feed. Position and speed between stops are estimated. Check NTES or call 139 before you travel.</span><span><a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>{chosen&&<>, <a href="https://overturemaps.org/">Overture Maps</a></>} · <a href="https://www.opentopodata.org/datasets/srtm/">SRTM elevation (NASA/USGS)</a> · <a href="/sounds/credits.html">Sound recordings</a></span></footer>
  </main>;
 }
