@@ -98,7 +98,7 @@ export async function createSimulation(canvas:HTMLCanvasElement,quality:Quality,
  if(!low&&SSAO2RenderingPipeline.IsSupported){const s=new SSAO2RenderingPipeline('contact',scene,{ssaoRatio:.5,blurRatio:.5},[camera],false,2);s.radius=1.1;s.totalStrength=1.15;s.base=.08;s.samples=12;s.maxZ=90;s.minZAspect=.4;s.expensiveBlur=true;s.textureSamples=4;}
  const pipeline=new DefaultRenderingPipeline('finish',true,scene,[camera]);pipeline.samples=low?2:4;pipeline.fxaaEnabled=true;pipeline.bloomEnabled=!low;pipeline.bloomThreshold=.9;pipeline.bloomWeight=.32;pipeline.bloomKernel=72;pipeline.bloomScale=.5;
  const grade=pipeline.imageProcessing;pipeline.imageProcessingEnabled=true;grade.toneMappingEnabled=true;grade.toneMappingType=ImageProcessingConfiguration.TONEMAPPING_ACES;grade.exposure=2.5;grade.contrast=1.06;grade.vignetteEnabled=true;grade.vignetteWeight=1.1;grade.vignetteColor=new Color4(0,0,0,0);grade.vignetteBlendMode=ImageProcessingConfiguration.VIGNETTEMODE_MULTIPLY;
- const seat=model?.furnished?new Vector3(.56,2.40,2.50):new Vector3(.72,2.40,1.98),driver=model?.furnished?{x:-.52,y:2.64,z:8.0,look:7.2}:{x:-.53,y:2.52,z:7.45,look:.9};
+ const seat=model?.furnished?new Vector3(.56,2.40,2.50):new Vector3(.72,2.40,1.98),driver=model?.furnished?{x:-.52,y:2.70,z:8.22,look:5.2}:{x:-.53,y:2.52,z:7.45,look:.9};
  const stands=new Map<Span,Stand>();let view:View='passenger',telephoto=false;
  const calm=typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches;let heading=NaN,pilot=createPilot([LINE_FROM,LINE_TO]),flown=0,aboard=false; // the drone: its heading, eased, its flight, and whether it is inside the coach
  let held:AbstractMesh[]=fixed,openCoach:ReturnType<NonNullable<typeof model>['through']>;
@@ -114,7 +114,7 @@ export async function createSimulation(canvas:HTMLCanvasElement,quality:Quality,
  function enter(v:View){
   view=v;heading=NaN;camera.rotation.z=0;aboard=false;openCoach?.show(0,true);people?.full(false);people?.across(v==='passenger'&&hand<0);curtain.mesh.scaling.x=hand;if(v==='drone')flown=life;train.setView(v==='drone'?'aerial':v);
   if(v==='passenger'){camera.position.set(seat.x*hand,seat.y,seat.z);camera.setTarget(new Vector3(25*hand,model?.furnished?1.2:1.7,model?.furnished?18.2:18));camera.fov=1.0;camera.minZ=.12;}
-  if(v==='locomotive'){camera.position.set(driver.x,driver.y,head+driver.z);camera.setTarget(new Vector3(driver.x,2.45,95));camera.fov=model?.furnished?1.0:.9;camera.minZ=.12;}
+  if(v==='locomotive'){camera.position.set(driver.x,driver.y,head+driver.z);camera.setTarget(new Vector3(driver.x,2.45,95));camera.fov=model?.furnished?1.1:.9;camera.minZ=.12;}
   if(v==='drone'){camera.fov=1.18;camera.minZ=.2;}
   if(v==='aerial'){camera.position.copyFrom(telephoto?new Vector3(74,30,-88):new Vector3(10.5,9.2,head+18));camera.setTarget(telephoto?new Vector3(0,3,2):new Vector3(0,1.9,head-5));camera.fov=telephoto?.40:.86;camera.minZ=1;}
  }

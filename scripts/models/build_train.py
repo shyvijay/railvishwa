@@ -382,20 +382,20 @@ def cab():
     p = Part(); CF = 1.02; L = 9.95
     # The raked front wall, matching the windscreens outside.
     slope = Vector((0, .87, .36)).normalized(); origin = Vector((0, L - (.16 + (2.70 - 2.25) * .4138) - .10, 2.70)); m = frame_at(origin, -slope); m = m @ Matrix.Diagonal((1, 1, 1, 1))
-    w, h = 1.24, .86; hole = lambda x: moved(rounded(w + .11, h + .11, .155), x, 0)
-    panel(p, 'panel', rect(-1.50, -.62, 1.50, .84), [hole(-.70), hole(.70)], m)
-    for x in (-.70, .70): opening(p, w, h, .10, m @ Matrix.Translation((x, 0, 0)), .10)
+    w, h, X, up = 1.34, 1.13, .745, .065; hole = lambda x: moved(rounded(w + .11, h + .11, .155), x, up)
+    panel(p, 'panel', rect(-1.50, -.62, 1.50, .84), [hole(-X), hole(X)], m)
+    for x in (-X, X): opening(p, w, h, .10, m @ Matrix.Translation((x, up, 0)), .10)
     out = lambda x, y, z: m @ Vector((x, y, z))
-    for x in (-.70, .70):                                              # wipers, parked low, and sun blinds
-        p.rod('black', out(x + .36, -.40, -.13), out(x - .18, -.33, -.13), .009, 5); p.rod('black', out(x + .30, -.33, -.12), out(x - .34, -.32, -.12), .011, 5)
-        p.box('trim', (1.10, .05, .055), out(x, .435, .035), .015); p.box('green', (1.08, .006, .09), out(x, .38, .03), .002, Matrix.Rotation(-.12, 3, 'X')); p.rod('chrome', out(x - .53, .335, .035), out(x + .53, .335, .035), .007, 6)
-    p.box('trim', (.13, .05, .92), out(0, 0, .02), .02, m.to_3x3() @ Matrix.Rotation(math.pi / 2, 3, 'X'))
+    for x in (-X, X):                                                  # wipers, parked low, and sun blinds
+        p.rod('black', out(x + .36, -.48, -.13), out(x - .18, -.42, -.13), .009, 5); p.rod('black', out(x + .30, -.42, -.12), out(x - .34, -.41, -.12), .011, 5)
+        p.box('trim', (1.10, .05, .055), out(x, .665, .035), .015); p.box('green', (1.08, .006, .09), out(x, .625, .03), .002, Matrix.Rotation(-.12, 3, 'X')); p.rod('chrome', out(x - .53, .58, .035), out(x + .53, .58, .035), .007, 6)
+    p.box('trim', (.09, .05, 1.16), out(0, up, .02), .02, m.to_3x3() @ Matrix.Rotation(math.pi / 2, 3, 'X'))
     # side walls with drop windows, doors behind
     for s in (-1, 1):
-        ms = frame_at((s * 1.47, 8.66, 2.62), (-s, 0, 0)); ow = moved(rounded(.62 + .11, .66 + .11, .135), 0, 0)
+        ms = frame_at((s * 1.47, 8.66, 2.62), (-s, 0, 0)); ow = rounded(.92 + .11, .80 + .11, .135)
         yy = lambda y: (y - 8.66) * ms.to_3x3()[1][0]
-        a, b = sorted((yy(6.2), yy(9.72))); panel(p, 'panel', rect(a, -1.62, b, .62), [moved(ow, yy(8.80), 0)], ms); opening(p, .62, .66, .08, ms @ Matrix.Translation((yy(8.80), 0, 0)), .08)
-        soft(p, 'black', (.10, .62, .05), (s * 1.42, 8.80, 2.225), None, .45); p.rod('chrome', (s * 1.42, 9.22, 1.9), (s * 1.42, 9.22, 2.9), .015, 8)
+        a, b = sorted((yy(6.2), yy(9.72))); panel(p, 'panel', rect(a, -1.62, b, .62), [moved(ow, yy(8.86), .02)], ms); opening(p, .92, .80, .08, ms @ Matrix.Translation((yy(8.86), .02, 0)), .08)
+        soft(p, 'black', (.10, .62, .05), (s * 1.42, 8.80, 2.16), None, .45); p.rod('chrome', (s * 1.42, 9.46, 1.9), (s * 1.42, 9.46, 2.9), .015, 8)
         p.box('trim', (.012, 3.4, .012), (s * 1.468, 8.0, 1.95), .003); p.box('trim', (.02, 3.4, .12), (s * 1.46, 8.0, CF + .06), .006)
         curve_sheet(p, 'panel', [(s * a, z) for a, z in ((1.47, 3.22), (1.45, 3.29), (1.38, 3.36), (1.24, 3.40), (1.0, 3.42), (0, 3.43))][::-s], 6.2, 9.72)
     p.box('floor', (2.96, 3.6, .05), (0, 7.98, CF - .025)); p.box('panel', (2.96, .06, 2.5), (0, 6.2, 2.25)); p.box('trim', (.74, .03, 1.95), (0, 6.24, 2.0), .01)
@@ -403,7 +403,7 @@ def cab():
     # ceiling lamps, fans, handset, notices
     for x in (-.75, .75): p.box('trim', (.20, .70, .035), (x, 8.55, 3.385), .015); p.box('light', (.13, .60, .012), (x, 8.55, 3.365), .004)
     for x in (-1.16, 1.16):
-        c = Vector((x, 9.10, 3.12)); p.rod('trim', c, c + Vector((0, .10, .24)), .016, 8); d = Vector((-x * .25, -1, -.12)).normalized(); f = frame_at(c, d); p.lathe('trim', [(.045, -.07), (.05, -.02), (.035, .03)], c, 'Y', 12)
+        c = Vector((x, 8.60, 3.14)); p.rod('trim', c, c + Vector((0, .10, .24)), .016, 8); d = Vector((-x * .25, -1, -.12)).normalized(); f = frame_at(c, d); p.lathe('trim', [(.045, -.07), (.05, -.02), (.035, .03)], c, 'Y', 12)
         for r, z in ((.15, 0), (.15, .055), (.10, .075), (.05, .085)): q = [f @ Vector((r * math.cos(t * math.pi / 10), r * math.sin(t * math.pi / 10), z)) for t in range(20)]; [p.rod('chrome', q[k], q[(k + 1) % 20], .0035, 4) for k in range(20)]
         for k in range(10): t = k * math.pi / 5; p.rod('chrome', f @ Vector((.15 * math.cos(t), .15 * math.sin(t), .055)), f @ Vector((.03 * math.cos(t), .03 * math.sin(t), .088)), .003, 4); p.rod('chrome', f @ Vector((.15 * math.cos(t), .15 * math.sin(t), 0)), f @ Vector((.15 * math.cos(t), .15 * math.sin(t), .055)), .003, 4)
         for k in range(3): p.box('amber', (.10, .05, .004), f @ (Matrix.Rotation(k * 2.094, 3, 'Z') @ Vector((.075, 0, .035))), .001, f.to_3x3() @ Matrix.Rotation(k * 2.094, 3, 'Z') @ Matrix.Rotation(.4, 3, 'X'))

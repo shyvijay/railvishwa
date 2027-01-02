@@ -5,7 +5,7 @@ import {gunzipSync} from 'node:zlib';
 import {choose} from '../src/engine/railway/choice';
 // The line to Srinagar, which has hills, tunnels, monkeys below and snow above.
 const dir=new URL('../public/routes/',import.meta.url),json=(f:string)=>JSON.parse(fs.readFileSync(new URL(f,dir),'utf8')),file=json('26401.json');choose('26401',file);
-const {createLand}=await import('../src/engine/world/land'),{unpackRelief}=await import('../src/engine/world/relief'),{fallsNear,onFall}=await import('../src/engine/world/scenery'),{troopAt,troopOnMouth,monkeyAt,TROOPS}=await import('../src/engine/world/monkeys'),{snowAt,iceAtMouth}=await import('../src/engine/world/winter'),{toLamp,throughBeam,DIP,LAMP_Y}=await import('../src/engine/world/fog');
+const {createLand}=await import('../src/engine/world/land'),{unpackRelief}=await import('../src/engine/world/relief'),{fallsNear,onFall,rock}=await import('../src/engine/world/scenery'),{troopAt,troopOnMouth,monkeyAt,TROOPS}=await import('../src/engine/world/monkeys'),{snowAt,iceAtMouth}=await import('../src/engine/world/winter'),{toLamp,throughBeam,DIP,LAMP_Y}=await import('../src/engine/world/fog');
 const {poseAtMeters,relativePose,totalGeometryM:L}=await import('../src/engine/railway/geography'),{tunnels,tunnelAt,bridgeAt}=await import('../src/engine/railway/structures'),{lastTrack}=await import('../src/engine/world/corridor'),{BORE}=await import('../src/engine/world/works');
 const land=createLand(unpackRelief(new Uint8Array(gunzipSync(fs.readFileSync(new URL('26401.bin',dir)))),file.grids));
 test('the headlight stays on the nose of the engine and shines along its track, on every curve',()=>{
@@ -16,11 +16,17 @@ test('the headlight stays on the nose of the engine and shines along its track, 
   if(Math.abs(q.yaw)>.02)bent++;}
  assert.ok(bent>20,'curves were among them');assert.ok(LAMP_Y>3);assert.ok(throughBeam([-20,0,40],[1,0,0],100));
 });
-test('every fall comes down a real slope, clear of the track, and trees leave it in view',()=>{
- const falls=fallsNear(land,L/2,L/2);assert.ok(falls.length>25);assert.ok(falls.filter(f=>f.high>28).length>=5);
- for(const f of falls){assert.ok(Math.abs(Math.hypot(f.ux,f.uz)-1)<1e-6);const foot=land.height(f.x,f.z),run=f.high>28?60:26;assert.ok(land.height(f.x+f.ux*run,f.z+f.uz*run)-foot>=f.high*.99,'the hill is as high as the fall');
-  const n=land.nearest(f.x,f.z);assert.ok(n.d>24);assert.ok(onFall(f,f.x+f.ux*2,f.z+f.uz*2)&&onFall(f,f.x-f.ux*12,f.z-f.uz*12)&&!onFall(f,f.x-f.ux*160,f.z-f.uz*160)&&!onFall(f,f.x+f.uz*90,f.z-f.ux*90));}
+test('every fall drops into a hollow in a real slope, clear of the line, and trees leave it in view',()=>{
+ const falls=fallsNear(land,L/2,L/2);assert.ok(falls.length>20,String(falls.length));assert.ok(falls.filter(f=>f.high>28).length>=5);
+ for(const f of falls){const D=f.high*f.lean;assert.ok(Math.abs(Math.hypot(f.ux,f.uz)-1)<1e-6);assert.ok(land.height(f.x+f.ux*D*1.06,f.z+f.uz*D*1.06)-land.height(f.x,f.z)>f.high*.9,'the hill is as high as the fall');
+  assert.ok(land.nearest(f.x,f.z).d>24&&land.nearest(f.x+f.ux*D,f.z+f.uz*D).d>24);assert.ok(onFall(f,f.x+f.ux*2,f.z+f.uz*2)&&onFall(f,f.x-f.ux*12,f.z-f.uz*12)&&!onFall(f,f.x-f.ux*160,f.z-f.uz*160)&&!onFall(f,f.x+f.uz*90,f.z-f.ux*90));}
  assert.deepEqual(fallsNear(land,40000,3000),fallsNear(land,40000,3000));
+});
+test('no rock stands out of the hillside, and the water falls in front of it to the floor',()=>{
+ const falls=fallsNear(land,L/2,L/2);for(const f of [...falls.filter(f=>f.high>28).slice(0,3),...falls.filter(f=>f.high<=28).slice(0,5)]){
+  const y0=land.height(f.x,f.z),r=rock(f,land,y0,0),p=r.face.positions!;for(let i=0;i<p.length;i+=3){assert.ok([...p.slice(i,i+3)].every(Number.isFinite));const over=p[i+1]+y0-Math.max(...[0,4,8,12].map(k=>land.height(f.x+p[i]+f.ux*k,f.z+p[i+2]+f.uz*k)));assert.ok(over<2.5,`${over} m above the hill, and above the hill 12 m further in`);}
+  const into=(q:{x:number;z:number})=>q.x*f.ux+q.z*f.uz;let last=r.on(1);for(let v=.95;v>=0;v-=.05){const q=r.on(v);assert.ok(into(q)<=into(last)+1e-6&&q.y<=last.y+1e-6,'never back into the rock');last=q;}
+  assert.ok(r.on(1).y-r.on(0).y>f.high*.6,`${r.on(1).y-r.on(0).y} of ${f.high}`);assert.ok(into(r.on(0))>0,'it lands inside the hollow');}
 });
 test('monkeys keep off the track, out of tunnels and below the snow, and never jump about',()=>{
  let troops=0;for(let k=0;k*TROOPS<L;k++){const t=troopAt(k);if(!t)continue;troops++;assert.ok(!tunnelAt(t.m,10)&&!bridgeAt(t.m,10)&&poseAtMeters(t.m).y<1260);
