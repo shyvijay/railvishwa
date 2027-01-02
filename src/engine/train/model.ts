@@ -15,16 +15,16 @@ export function readModel(glb:ArrayBuffer):Part[]{
  return g.meshes.flatMap(m=>m.primitives.map(p=>{
   // glTF is right-handed; Babylon's scene is left-handed, so z changes sign.
   const flip=(i:number)=>{const v=Float32Array.from(read(i).data);for(let k=2;k<v.length;k+=3)v[k]=-v[k];return v;};
-  const positions=flip(p.attributes.POSITION),normals=flip(p.attributes.NORMAL),n=positions.length/3,uvs=new Float32Array(n*2),colors=new Float32Array(n*4).fill(1);
+  const positions=flip(p.attributes.POSITION),normals=p.attributes.NORMAL===undefined?new Float32Array(positions.length):flip(p.attributes.NORMAL),n=positions.length/3,uvs=new Float32Array(n*2),colors=new Float32Array(n*4).fill(1);
   if(p.attributes.TEXCOORD_0!==undefined){const u=read(p.attributes.TEXCOORD_0).data;for(let k=0;k<n;k++){uvs[k*2]=u[k*2];uvs[k*2+1]=1-u[k*2+1];}}
   if(p.attributes.COLOR_0!==undefined){const {a,data}=read(p.attributes.COLOR_0),w=WIDTH[a.type],max=a.componentType===5126?1:a.componentType===5123?65535:255;for(let k=0;k<n;k++)for(let c=0;c<3;c++)colors[k*4+c]=(data[k*w+c]/max)**(1/2.2);}
-  return {vehicle:m.name,material:g.materials[p.material].name,positions,normals,uvs,colors,indices:Uint32Array.from(read(p.indices).data)};
+  const indices=Uint32Array.from(read(p.indices).data);if(p.attributes.NORMAL===undefined)VertexData.ComputeNormals(positions,indices,normals);return {vehicle:m.name,material:g.materials?.[p.material]?.name??'prototype',positions,normals,uvs,colors,indices};
  }));
 }
 const VANDE=service.rake==='vande',ICF=service.rake==='icf';
 export async function loadModel():Promise<Part[]|undefined>{
  // The Vande Bharat trainset has a file of its own. It takes the places of the locomotive and the coach.
- const [base,set]=await Promise.all([loadFile('train'),VANDE?loadFile('vande'):undefined]);if(!base||!set)return base;
+ const [base,set]=await Promise.all([loadFile('train'),VANDE?loadFile('vande'):undefined]);if(!base)return base;if(!VANDE){const names=['wap7','general','sleeper','ac3tier','chaircar','vistadome','dining','generator'];const extra=await Promise.all(names.map(async name=>{try{const r=await fetch(`/models/${name}.glb`);if(!r.ok)return [];return readModel(await r.arrayBuffer()).map(p=>({...p,vehicle:'prototype-'+name,material:'prototype'}));}catch{return [];}}));return [...base,...extra.flat()];}if(!set)return base;
  return [...base.filter(p=>p.vehicle!=='loco'&&p.vehicle!=='coach'),...set.flatMap(p=>p.vehicle==='vbfront'&&p.material==='glass'?splitGlass(p):[p]).map(p=>({...p,vehicle:p.vehicle==='vbfront'?'loco':'coach'}))];
 }
 /** A driving car has passengers behind its side windows, which are lit, and the crew's dark cab ahead of z = 6. */
@@ -78,9 +78,9 @@ export function fitModel(scene:Scene,air:Air,train:Train,parts:Part[],coaches:nu
   if(name==='decal'&&letters)m=look(scene,air,'train board','solid',{map:letters,alphaTest:true});else if(name==='dials'&&desk)m=look(scene,air,'train dials','solid',{map:desk.t});else{const [kind,color,spec]=skins[name]??skins.trim;m=look(scene,air,'train '+key,kind,{color,spec});}
   if(name==='clear')m.alpha=.06;if(name==='panel'||name==='cover')m.backFaceCulling=false;(name==='light'?lit:name==='clear'||name==='glass'?[]:rooms).push({m,cab});made.set(key,m);return m;}
  const skin=(p:Pick<Part,'vehicle'|'material'>)=>ICF&&p.vehicle==='coach'&&(p.material==='livery'||p.material==='grey'||p.material==='sand')?mats[p.material==='grey'?'icf':'icfBand']:mats[p.material];
- const sources=new Map<string,Mesh[]>();
+ mats.prototype=make('prototype','solid','#ffffff',.15);mats.prototype.backFaceCulling=false;const sources=new Map<string,Mesh[]>();
  for(const p of parts){if(/^(emu|pass|person|rider|walk)/.test(p.vehicle))continue;const m=meshOf(scene,p);
-  m.material=ROOMS.has(p.vehicle)?room(p.vehicle==='cab',p.material):p.material==='glass'?(p.vehicle==='coach'?pane:VANDE&&p.vehicle==='loco'&&p.side?pane:cabPane):p.material==='tail'&&p.vehicle==='loco'?unlit:p.material==='grey'&&p.vehicle==='loco'&&!VANDE?mats.slate:p.material==='decal'&&p.vehicle==='coach'&&plain?plain:skin(p);const list=sources.get(p.vehicle)??[];list.push(m);sources.set(p.vehicle,list);}
+  m.material=ROOMS.has(p.vehicle)?room(p.vehicle==='cab',p.material):p.material==='glass'?(p.vehicle==='coach'?pane:VANDE&&p.vehicle==='loco'&&p.side?pane:cabPane):p.material==='tail'&&p.vehicle==='loco'?unlit:p.material==='grey'&&p.vehicle==='loco'&&!VANDE?mats.slate:p.material==='decal'&&p.vehicle==='coach'&&plain?plain:skin(p);if(p.vehicle.startsWith('prototype-'))m.isVisible=false;const list=sources.get(p.vehicle)??[];list.push(m);sources.set(p.vehicle,list);}
  // A soft shade beneath each vehicle, where little daylight reaches.
  const S=32,px=new Uint8Array(S*S*4);for(let y=0;y<S;y++)for(let x=0;x<S;x++){const u=1-Math.abs(x/(S-1)*2-1),v=1-Math.abs(y/(S-1)*2-1),e=(t:number)=>{const q=Math.min(1,t);return q*q*(3-2*q);};px[(y*S+x)*4+3]=Math.round(205*e(u*1.7)*e(v*14));}
  const soft=look(scene,air,'shade under train','solid',{color:'#000000'}),mask=RawTexture.CreateRGBATexture(px,S,S,scene,false,false,Texture.BILINEAR_SAMPLINGMODE);mask.hasAlpha=true;mask.wrapU=mask.wrapV=Texture.CLAMP_ADDRESSMODE;soft.opacityTexture=mask;soft.disableDepthWrite=true;
@@ -89,14 +89,14 @@ export function fitModel(scene:Scene,air:Air,train:Train,parts:Part[],coaches:nu
  function fit(vehicle:string,group:TransformNode,length:number,last=false,near=true){
   for(const old of group.getChildMeshes())old.dispose();
   for(const source of sources.get(vehicle)??[]){if(vehicle==='coach'&&source.name.endsWith('tail')){source.isVisible=false;if(!last)continue;} // red lamps mark the end of the train
-   let m:AbstractMesh=source;if(vehicle==='coach'){source.isVisible=false;m=source.createInstance(source.name);}m.parent=group;m.isPickable=false;if(near&&solid.test(source.name))casters.push(m);}
+   let m:AbstractMesh=source;if(vehicle==='coach'||vehicle.startsWith('prototype-')){source.isVisible=false;m=source.createInstance(source.name);}m.parent=group;m.isPickable=false;if(near&&solid.test(source.name))casters.push(m);}
   if(!shades){shades=MeshBuilder.CreateGround('shade under train',{width:4.4,height:1},scene);shades.material=soft;shades.isVisible=false;}
   const shade=shades.createInstance('shade under train');shade.parent=group;shade.position.y=-.08;shade.scaling.z=length;shade.isPickable=false;
  }
  const at=(group:TransformNode,offset:number)=>{const have=train.alignment.find(a=>a.group===group);if(have)have.offset=offset;else train.alignment.push({group,offset});};
- fit('loco',train.locomotiveExterior,20.4);at(train.locomotiveExterior,HEAD);at(train.cab,HEAD);fit('coach',train.exterior,PITCH,coaches===1);
+ const pick=(name:string,fallback:string)=>sources.has('prototype-'+name)?'prototype-'+name:fallback;const experimental=!VANDE&&/Deccan/i.test(service.name);fit(experimental?pick('wap7','loco'):'loco',train.locomotiveExterior,20.4);at(train.locomotiveExterior,HEAD);at(train.cab,HEAD);fit('coach',train.exterior,PITCH,coaches===1);
  for(const a of [...train.alignment])if(a.group.name==='carriage'){a.group.dispose();train.alignment.splice(train.alignment.indexOf(a),1);}
- for(let k=1;k<coaches;k++){const g=new TransformNode('carriage',scene);g.parent=train.root;fit('coach',g,PITCH,k===coaches-1&&!VANDE,k<18);at(g,-k*PITCH);}
+ for(let k=1;k<coaches;k++){const g=new TransformNode('carriage',scene);g.parent=train.root;const kind=experimental?(k===coaches-1?'generator':k===Math.floor(coaches/2)?'dining':k===coaches-2?'vistadome':'chaircar'):ICF?'general':k===coaches-1?'generator':k===1||k===coaches-2?'general':k<Math.ceil(coaches*.4)?'ac3tier':'sleeper';fit(VANDE?'coach':pick(kind,'coach'),g,PITCH,k===coaches-1&&!VANDE,k<18);at(g,-k*PITCH);}
  // Coach-specific exterior detailing, sharing one mesh per class across the rake.
  // Illustrative formations until individual service formations are verified.
  if(!VANDE){
@@ -133,7 +133,7 @@ export function fitModel(scene:Scene,air:Air,train:Train,parts:Part[],coaches:nu
   for(let i=0;i<coaches;i++){
    const kind=ICF?'general':i===0?'ac':i===coaches-1?'generator':chair?(i===Math.floor(coaches/2)?'dining':'chair'):(i===1||i===coaches-2?'general':i<Math.ceil(coaches*.4)?'ac':'sleeper');
    const group=i===0?train.exterior:train.alignment.find(a=>a.offset===-i*PITCH)?.group;
-   if(group){const m=coachDetail(kind).createInstance('coach detail '+kind);m.parent=group;m.isPickable=false;}
+   if(group&&(i===0||!sources.has('prototype-'+(experimental?(i===coaches-1?'generator':i===Math.floor(coaches/2)?'dining':i===coaches-2?'vistadome':'chaircar'):kind==='ac'?'ac3tier':kind)))){const m=coachDetail(kind).createInstance('coach detail '+kind);m.parent=group;m.isPickable=false;}
   }
  }
  if(!VANDE){ // the last vehicle carries a yellow cross and an LV board, so that staff can see the train is complete
