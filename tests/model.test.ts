@@ -1,3 +1,4 @@
+import {cutBox,doorway} from '../src/engine/train/through';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -31,4 +32,12 @@ test('the model replaces the plain train at the right spacing and hides with eac
  for(const o of [HEAD,-PITCH,-2*PITCH,-3*PITCH,-4*PITCH])assert.ok(seen.some(s=>Math.abs(s-o)<1e-6),`no vehicle at ${o}: ${seen}`);
  assert.ok(!seen.includes(-20)&&Number.isFinite(z(train.exterior)));fit.light(1);fit.desk(80,'Next Dadar');assert.ok(fit.furnished&&!scene.meshes.some(m=>/window pillar|cab side pillar/.test(m.name)));assert.ok(!curtain.mesh.isDisposed()&&curtain.mesh.position.z>3);assert.ok(fit.casters.length>20);
  train.setView('passenger');assert.equal(train.exterior.getChildMeshes()[0].isEnabled(),false);train.setView('aerial');assert.equal(train.exterior.getChildMeshes()[0].isEnabled(),true);scene.dispose();engine.dispose();
+});
+
+test('the walk-through coach has open doors and closes again',()=>{
+ const engine=new NullEngine(),scene=new Scene(engine),train=createTrain(scene),fit=fitModel(scene,createAir(scene,new Texture(null,scene)),train,parts,3),t=fit.through()!;assert.ok(t);
+ // No triangle is left in the middle of either doorway.
+ for(const p of parts.filter(p=>p.vehicle==='coach')){let q=p;for(const z of [9.72,-9.72])q=cutBox(q,doorway(z));assert.equal(q.positions.length/3,q.normals.length/3);for(let i=0;i<q.indices.length;i+=3){const c=[0,1,2].map(a=>(q.positions[q.indices[i]*3+a]+q.positions[q.indices[i+1]*3+a]+q.positions[q.indices[i+2]*3+a])/3);assert.ok(!(c[0]>1.25&&c[1]>1&&c[1]<2.95&&Math.abs(Math.abs(c[2])-9.72)<.42),`${p.material} at ${c}`);}}
+ const open=()=>[train.exterior.isEnabled(),t.groups[0].isEnabled(),t.groups[1].isEnabled()];train.setView('aerial');t.show(0,true);assert.deepEqual(open(),[true,false,false]);t.show(1,true);assert.deepEqual(open(),[false,true,true]);t.show(2,true);assert.deepEqual(open(),[false,true,false]);
+ t.show(0,true);train.setView('passenger');assert.ok(train.interior.isEnabled()&&!train.exterior.isEnabled()&&scene.meshes.some(m=>/^train saloon/.test(m.name)&&m.isEnabled()));engine.dispose();
 });
