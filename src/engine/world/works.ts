@@ -56,8 +56,8 @@ export const waterLevel=(s:Span)=>poseAtMeters((s.from+s.to)/2).y-surfaceOf(s);
 export function waterNear(m:number,reach=260){let best:Span|undefined,least=reach;for(const s of spans){if(!s.water||s.depth>100)continue;const d=Math.max(s.from-m,m-s.to,0);if(d<least){least=d;best=s;}}return best;}
 export function createWorks(scene:Scene,root:TransformNode,mats:{lining:Material;stone:Material;trim:Material;steel:Material;/** Light paint of the newest bridges. */pale:Material;water:Material;lamp:Material},low:boolean,ground:(m:number,side:number)=>number=()=>-40,/** Whether mapped water already lies below a bridge. */mapped:(s:Span)=>boolean=()=>false){
  const live=new Map<Span,Mesh[]>(),shadow=new Set<Mesh>(),reach=(s:Span)=>s.known?5200:low?1500:2600;
- /** Around the Pamban bridge the sea lies on both sides, out to the horizon. */
- let sea:Mesh|undefined,seaAt=1e9;const strait=region==='tamil'?spans.find(s=>s.known==='pamban'):undefined;
+ /** Around the Pamban bridge the sea lies on both sides, out to the horizon; in Kerala it is never far. */
+ let sea:Mesh|undefined,seaAt=1e9;const strait=region==='tamil'?spans.find(s=>s.known==='pamban'):undefined,coast=region==='kerala';
  function build(s:Span,place:(m:TransformNode,x:number,z:number,y?:number)=>void){
   const o=poseAtMeters((s.from+s.to)/2),list:Mesh[]=[],data:Partial<Record<keyof typeof mats,VertexData>>=s.kind==='tunnel'?(({lining,stone,trim,lamps})=>({lining,stone,trim,lamp:lamps}))(tunnel(s,o,low)):s.known?landmark(s,o,low,ground):s.arch?viaduct(s,o):paler(s,girders(s,o,low));
   if(s.known==='chenab'){const c=focusOf(s);data.water=sweep(c-340,c+340,40,m=>{const y=waterLevel(s)-poseAtMeters(m).y;return [[-1500,y],[1500,y]];},o,.02);}
@@ -66,7 +66,7 @@ export function createWorks(scene:Scene,root:TransformNode,mats:{lining:Material
   live.set(s,list);
  }
  return {shadow,live,update(meters:number,place:(m:TransformNode,x:number,z:number,y?:number)=>void){
-  if(strait&&meters>strait.from-3e4&&Math.abs(meters-seaAt)>1500){
+  if((coast||strait&&meters>strait.from-3e4)&&Math.abs(meters-seaAt)>1500){
    if(!sea){sea=new Mesh('sea',scene);const d=new VertexData(),n=low?10:20,R=16000;d.positions=[];d.normals=[];d.uvs=[];d.indices=[];for(let j=0;j<=n;j++)for(let i=0;i<=n;i++){d.positions.push((i/n*2-1)*R,0,(j/n*2-1)*R);d.normals.push(0,1,0);d.uvs.push(i,j);if(i<n&&j<n){const a=j*(n+1)+i;d.indices.push(a,a+1,a+n+2,a,a+n+2,a+n+1);}}
     d.applyToMesh(sea);sea.parent=root;sea.material=mats.water;sea.isPickable=false;sea.receiveShadows=true;}
    seaAt=meters;const p=poseAtMeters(meters);place(sea,p.x,p.z,0);}

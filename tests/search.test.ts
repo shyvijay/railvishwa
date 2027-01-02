@@ -16,7 +16,8 @@ test('trains are found by number, name, station and older names, in English and 
  for(const q of ['jalna','aurangabad','संभाजीनगर'])assert.deepEqual(ids(q).sort(),['11001','11002','20705','20706'],q);
  assert.deepEqual(ids('kolhapur up').sort(),['11030','17412']);assert.equal(findTrains('igatpuri')[0].via,'Igatpuri');assert.deepEqual(ids('zzz'),[]);
  for(const q of ['chenab','Chinab bridge','srinagar','श्रीनगर'])assert.deepEqual(ids(q).sort(),['26401','26402'],q);for(const q of ['rameshwaram','pamban','रामेश्वरम'])assert.deepEqual(ids(q).sort(),['56711','56712'],q);
- assert.ok(ALL.every(t=>t.away===/^(264|567)/.test(t.id)));assert.ok(!ids('up').includes('26402'));
+ for(const q of ['dudhsagar','goa','Vasco','दूधसागर'])assert.deepEqual(ids(q).sort(),['18047','18048'],q);for(const q of ['20631','trivandrum','Mangalore','calicut','kochi'])assert.deepEqual(ids(q).sort(),['26659','26660'],q);
+ assert.ok(ALL.every(t=>t.away===/^(264|567|180|266)/.test(t.id)));assert.ok(!ids('up').includes('26402'));
  assert.equal(linkTo('12124'),'/');assert.equal(linkTo('12123'),'/?train=12123');
 });
 test('a line turned round twice is the same line',()=>{

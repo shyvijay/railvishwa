@@ -93,7 +93,7 @@ export function createPlants(scene:Scene,root:TransformNode,land:Land,mats:{leaf
   
    if(gaps.some(f=>onFall(f,x,z)))continue;const h=land.height(x,z),town=land.town(x,z,p),want=mix(land.forest(x,z,h)*.72+.05,p.d<200&&e<34?.40:.19,town);if(!avenue&&(q>want||town>.3&&street(x,z)<(q<.1?7.5:9))||avenue&&q>.55)continue;
    const slope=Math.abs(land.height(x+3,z)-h)+Math.abs(land.height(x,z+3)-h);if(slope>4.2)continue;
-   const coast=cold?0:h<130?.24+.2*town:town>.2&&h<400?.12:.03,t=cold?kind<mix(.30,.72,smooth(600,1300,h))?2:kind<.86?0:1:kind<coast?3:kind<coast+(1-coast)*.42?0:kind<coast+(1-coast)*.72?1:2,s=(.62+size*.62)*(p.side>14&&p.side<31?.55:1)*(avenue?.72:1); // low growth where the overhead camera flies
+   const coast=cold?0:region==='kerala'&&h<90?.62:h<130?.24+.2*town:town>.2&&h<400?.12:.03,t=cold?kind<mix(.30,.72,smooth(600,1300,h))?2:kind<.86?0:1:kind<coast?3:kind<coast+(1-coast)*.42?0:kind<coast+(1-coast)*.72?1:2,s=(.62+size*.62)*(p.side>14&&p.side<31?.55:1)*(avenue?.72:1); // low growth where the overhead camera flies
    lists[t].push({x:x-cx,y:h-.15,z:z-cz,s,a,tall:s*(.88+.25*tint),r:.66+.40*tint,g:.84+.22*size,b:.72+.3*(1-tint)});
   }
   for(let k=0;k<(low?14:34);k++){const x=i*SIZE+r()*SIZE,z=j*SIZE+r()*SIZE,s=.25+r()**3*1.9,a=r()*6.283,p=land.nearest(x,z);if(p.d<200&&outside(p.side,p.m)<6.6)continue;const h=land.height(x,z);if(land.town(x,z,p)>.3)continue;stones.push({x:x-cx,y:h+s*.12,z:z-cz,s,a});}

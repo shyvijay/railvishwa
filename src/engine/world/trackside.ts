@@ -14,7 +14,7 @@ export type Item={kind:Kind;m:number;side:number;/** Turn from the direction of 
 const nearStation=(m:number,d:number)=>stationGap(m)<d;
 const clear=(m:number,margin=30)=>!tunnelAt(m,margin)&&!bridgeAt(m,margin);
 export const SIGNALS=1020;
-export const boards=spans.filter(s=>s.kind==='tunnel'||s.to-s.from>30).map(s=>({m:s.from-26,text:`${s.known?LANDMARKS[s.known][1].toUpperCase():region==='tamil'?'BRIDGE':region?s.kind==='tunnel'?'सुरंग  TUNNEL':'पुल  BRIDGE':s.kind==='tunnel'?'बोगदा  TUNNEL':'पूल  BRIDGE'}|${Math.round(s.to-s.from)} m`}));
+export const boards=spans.filter(s=>s.kind==='tunnel'||s.to-s.from>30).map(s=>({m:s.from-26,text:`${s.known?LANDMARKS[s.known][1].toUpperCase():region==='tamil'||region==='kerala'&&s.kind==='bridge'?'BRIDGE':region?s.kind==='tunnel'?'सुरंग  TUNNEL':'पुल  BRIDGE':s.kind==='tunnel'?'बोगदा  TUNNEL':'पूल  BRIDGE'}|${Math.round(s.to-s.from)} m`}));
 const PYLONS=280;
 /** Everything standing between two points of the line. Pure, so tests can walk the whole route. */
 export function itemsBetween(from:number,to:number):Item[]{

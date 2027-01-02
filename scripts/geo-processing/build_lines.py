@@ -112,7 +112,7 @@ def tile(la,lo):
   if k not in T:
     p=GEO+f'/hgt/N{la:02d}E{lo:03d}.hgt.gz'
     a=np.frombuffer(gzip.open(p).read(),'>i2').astype(np.float32) if os.path.exists(p) else np.zeros(3601*3601,np.float32)
-    a=a.reshape(3601,3601).copy();a[a<-100]=0;T[k]=a
+    a=a.reshape(3601,3601).copy();a[a<-500]=0;a[a<-30]=-30;T[k]=a # the sea floor, as far as it shows
   return T[k]
 def dem(lat,lon):
   lat=np.asarray(lat,float);lon=np.asarray(lon,float);la=np.floor(lat).astype(int);lo=np.floor(lon).astype(int);out=np.zeros(lat.shape,np.float32)
@@ -125,7 +125,8 @@ allst=[]
 for r in pq.read_table(GEO+'/transit.parquet').to_pylist():
   if r['class'] in('railway_station','railway_halt'):
     b=r['bbox'];c=dict((r['names'] or {}).get('common') or []);n=(r['names'] or {}).get('primary')
-    if n:allst.append((n,c.get('en') or n,c.get('mr'),c.get('hi'),((b['xmin']+b['xmax'])/2,(b['ymin']+b['ymax'])/2)))
+    if n and ';' in n:n=n.split(';')[0];c={} # a sponsor's name added to the station's
+    if n and 'West Entry' not in n:allst.append((n,c.get('en') or n,c.get('mr') or c.get('ml'),c.get('hi'),((b['xmin']+b['xmax'])/2,(b['ymin']+b['ymax'])/2)))
 def S(name):
   return next(p for n,e,_,_,p in allst if name in(n,e))
 # Where to pass. The timetables are in src/engine/railway/trains.ts.
@@ -141,6 +142,10 @@ VIA={'22225':SUB+['Pune Junction','Daund Junction','Kurduvadi Junction','Solapur
 # Also the line of 11029.
 '17411':SUB+['Pune Junction','Satara','Karad','Sangli','Miraj Junction','Shri Chatrapati Shahu Maharaj Terminus'],
 '20670':['Pune Junction','Satara','Kirloskarvadi','Sangli','Miraj Junction','Belagavi','Dharwad','Hubballi'],
+# Braganza Ghat, past the Dudhsagar Falls. The train runs on from Hubballi to Kolkata; the line shown ends there.
+'18048':['Vasco da Gama','Madgaon Junction','Kulem','Dudhsagar','Castle Rock','Londa Junction','Dharwad','Hubballi'],
+# Kerala needs its own download: 74.5,8.2,77.3,13.1.
+'26659':['Mangaluru Central','Kasaragod','Kannur','Kozhikode','Tirur','Shoranur Junction','Thrissur','Ernakulam Junction','Alappuzha','Kayamkulam Junction','Kollam Junction','Thiruvananthapuram Central'],
 # These two need their own downloads: 74.5,32.5,75.3,34.3 and 77.9,9.0,79.6,10.1.
 '26401':['Jammu Tawi','Shri Mata Vaishno Devi Katra','Reasi Road','Sangaldan','Banihal','Anantnag','Srinagar Railway Station'],
 '56711':['Madurai Junction','Manamadurai Junction','Ramanathapuram','Mandapam','Pamban','Rameswaram']}

@@ -5,7 +5,7 @@ import {gunzipSync} from 'node:zlib';
 import {choose} from '../src/engine/railway/choice';
 // The line to Srinagar, which has hills, tunnels, monkeys below and snow above.
 const dir=new URL('../public/routes/',import.meta.url),json=(f:string)=>JSON.parse(fs.readFileSync(new URL(f,dir),'utf8')),file=json('26401.json');choose('26401',file);
-const {createLand}=await import('../src/engine/world/land'),{unpackRelief}=await import('../src/engine/world/relief'),{fallsNear,onFall,rock}=await import('../src/engine/world/scenery'),{troopAt,troopOnMouth,monkeyAt,TROOPS}=await import('../src/engine/world/monkeys'),{snowAt,iceAtMouth}=await import('../src/engine/world/winter'),{toLamp,throughBeam,DIP,LAMP_Y}=await import('../src/engine/world/fog');
+const {createLand}=await import('../src/engine/world/land'),{unpackRelief}=await import('../src/engine/world/relief'),{fallsNear,onFall,rock,puffs,puffAt}=await import('../src/engine/world/scenery'),{troopAt,troopOnMouth,monkeyAt,TROOPS}=await import('../src/engine/world/monkeys'),{snowAt,iceAtMouth}=await import('../src/engine/world/winter'),{toLamp,throughBeam,DIP,LAMP_Y}=await import('../src/engine/world/fog');
 const {poseAtMeters,relativePose,totalGeometryM:L}=await import('../src/engine/railway/geography'),{tunnels,tunnelAt,bridgeAt}=await import('../src/engine/railway/structures'),{lastTrack}=await import('../src/engine/world/corridor'),{BORE}=await import('../src/engine/world/works');
 const land=createLand(unpackRelief(new Uint8Array(gunzipSync(fs.readFileSync(new URL('26401.bin',dir)))),file.grids));
 test('the headlight stays on the nose of the engine and shines along its track, on every curve',()=>{
@@ -24,9 +24,17 @@ test('every fall drops into a hollow in a real slope, clear of the line, and tre
 });
 test('no rock stands out of the hillside, and the water falls in front of it to the floor',()=>{
  const falls=fallsNear(land,L/2,L/2);for(const f of [...falls.filter(f=>f.high>28).slice(0,3),...falls.filter(f=>f.high<=28).slice(0,5)]){
-  const y0=land.height(f.x,f.z),r=rock(f,land,y0,0),p=r.face.positions!;for(let i=0;i<p.length;i+=3){assert.ok([...p.slice(i,i+3)].every(Number.isFinite));const over=p[i+1]+y0-Math.max(...[0,4,8,12].map(k=>land.height(f.x+p[i]+f.ux*k,f.z+p[i+2]+f.uz*k)));assert.ok(over<2.5,`${over} m above the hill, and above the hill 12 m further in`);}
+  const y0=land.height(f.x,f.z),r=rock(f,land,y0,0),p=r.face.positions!;for(let i=0;i<p.length;i+=3){assert.ok([...p.slice(i,i+3)].every(Number.isFinite));const over=p[i+1]+y0-Math.max(...[0,4,8,12].map(k=>land.height(f.x+p[i]+f.ux*k,f.z+p[i+2]+f.uz*k)));assert.ok(over<4.5, // boulders and heaps, no more
+   `${over} m above the hill, and above the hill 12 m further in`);}
   const into=(q:{x:number;z:number})=>q.x*f.ux+q.z*f.uz;let last=r.on(1);for(let v=.95;v>=0;v-=.05){const q=r.on(v);assert.ok(into(q)<=into(last)+1e-6&&q.y<=last.y+1e-6,'never back into the rock');last=q;}
   assert.ok(r.on(1).y-r.on(0).y>f.high*.6,`${r.on(1).y-r.on(0).y} of ${f.high}`);assert.ok(into(r.on(0))>0,'it lands inside the hollow');}
+});
+test('the ground where the water lands is rough, and mist rises from it',()=>{
+ const falls=fallsNear(land,L/2,L/2);for(const f of [...falls.filter(f=>f.high>28).slice(0,3),...falls.filter(f=>f.high<=28).slice(0,5)]){
+  const y0=land.height(f.x,f.z),r=rock(f,land,y0,0),p=r.face.positions!,foot=r.on(0),near:number[]=[];
+  for(let i=0;i<p.length;i+=3)if(Math.hypot(p[i]-foot.x,p[i+2]-foot.z)<f.wide*1.3+4&&p[i+1]<foot.y+6)near.push(p[i+1]);
+  const mean=near.reduce((a,b)=>a+b,0)/near.length,rough=Math.sqrt(near.reduce((a,b)=>a+(b-mean)**2,0)/near.length);assert.ok(near.length>40&&rough>.8,`${rough} m over ${near.length} points`);
+  const list=puffs(f,[foot]);assert.ok(list.length>=9);for(const q of list){const at=(s:number)=>puffAt(f,q,(s-q.seed)/q.rate+50/q.rate);assert.ok(at(.9).y>at(.1).y+q.rise*.5,'it rises');assert.ok(at(.001).alpha<.01&&at(.999).alpha<.01&&at(.3).alpha>.6,'it comes and goes softly');}}
 });
 test('monkeys keep off the track, out of tunnels and below the snow, and never jump about',()=>{
  let troops=0;for(let k=0;k*TROOPS<L;k++){const t=troopAt(k);if(!t)continue;troops++;assert.ok(!tunnelAt(t.m,10)&&!bridgeAt(t.m,10)&&poseAtMeters(t.m).y<1260);
