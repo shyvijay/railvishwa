@@ -26,11 +26,12 @@ export function landscape(km:number) {
   if(inCity(km))return 'Urban corridor';
   if(lineId==='11003')return inGhats(km)?'Konkan hills':'Konkan coast';
   if(inGhats(km))return 'Western Ghats';
-  // Past a place, as seen from the end the map file starts at.
-  const back=chosen.info.back,past=(map:string)=>chosen!.file.stations.some(s=>s[1]===map&&(back?km<=s[0]/1000:km>=s[0]/1000)),has=(map:string)=>chosen!.file.stations.some(s=>s[1]===map);
+  const past=(map:string)=>chosen!.file.stations.some(s=>s[1]===map&&(chosen!.info.back?km<=s[0]/1000:km>=s[0]/1000)),has=(map:string)=>chosen!.file.stations.some(s=>s[1]===map);
   if(has('Karjat')&&!past('Karjat')||has('Kasara')&&!past('Kasara'))return 'Konkan plain';
   if(lineId==='12135'&&past('Badnera Junction'))return 'Vidarbha';
   if(past('Nandgaon'))return 'Tapi valley';
   if(lineId==='20670'&&past('Belagavi'))return 'Belagavi hills';
+  if(lineId==='11001'&&past('Kinwat'))return 'Vidarbha';
+  if(past('Chhatrapati Sambhajinagar'))return 'Marathwada';
   return 'Deccan plateau';
 }

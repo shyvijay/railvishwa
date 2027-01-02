@@ -135,6 +135,9 @@ VIA={'22225':SUB+['Pune Junction','Daund Junction','Kurduvadi Junction','Solapur
 '11011':SUB+['Igatpuri','Nashik Road','Manmad Junction','Chalisgaon Junction','Dhule'],
 '12135':['Pune Junction','Daund Junction Chord Line','Kopargaon Railway Station','Manmad Junction','Chalisgaon Junction','Jalgaon Junction','Bhusaval Junction','Akola Junction','Badnera Junction','Wardha Junction','Ajni','Nagpur Junction railway station'],
 '22143':SUB+['Pune Junction','Daund Junction','Kurduvadi Junction','Dharashiv','Latur Railway Station','Latur Road','Udgir','Bhalki','Bidar'],
+'12123':SUB+['Karjat','Lonavala','Pune Junction'],
+'11001':SUB+['Igatpuri','Nashik Road','Manmad Junction','Chhatrapati Sambhajinagar','Jalna','Parbhani Junction','Purna Junction','Hazur Sahib Nanded','Kinwat','Adilabad','Wani','Chandrapur','Balharshah'],
+'20706':SUB+['Igatpuri','Nashik Road','Manmad Junction','Chhatrapati Sambhajinagar','Jalna','Parbhani Junction','Purna Junction','Hazur Sahib Nanded'],
 # Also the line of 11029.
 '17411':SUB+['Pune Junction','Satara','Karad','Sangli','Miraj Junction','Shri Chatrapati Shahu Maharaj Terminus'],
 '20670':['Pune Junction','Satara','Kirloskarvadi','Sangli','Miraj Junction','Belagavi','Dharwad','Hubballi']}

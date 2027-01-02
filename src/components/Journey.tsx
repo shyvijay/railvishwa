@@ -2,12 +2,13 @@
 import {useEffect,useRef,useState} from 'react';
 import {route,landscape} from '../engine/railway/route';
 import {chosen,train,inCity} from '../engine/railway/active';
+import {linkTo} from '../engine/railway/search';
+import Picker from './Picker';
 import {geographyStatus} from '../engine/railway/geography';
 import {statusAt,timeAtKm} from '../engine/status/status';
 import {stops,START,END,clockText,durationText,service,istMidnight} from '../engine/status/timetable';
 import {readClock,replay,type Clock} from '../engine/status/clock';
 import {sunPosition,PRESET,type Lighting,type Sun} from '../engine/status/daylight';
-import TrainPicker from './TrainPicker';
 import RouteMap from './RouteMap';
 import Hud,{delayText,headline} from './Hud';
 import type {View,Quality} from '../engine/scene';
@@ -66,7 +67,7 @@ export default function Journey(){
  const parked=now&&(status.phase==='waiting'||status.phase==='arrived');
  return <main className="shell">
  <header className="header"><a className="brand" href="/" aria-label="RailVishwa home"><span className="brandmark">R<span>╱</span></span><span>RailVishwa <small>रेलविश्व</small></span></a><div className="switch" role="group" aria-label="Time shown"><button className={now?'active':''} aria-pressed={now} onClick={()=>setClock({mode:'now'})}>Now</button><button className={now?'':'active'} aria-pressed={!now} onClick={()=>{if(now)ride(parked?START:t);}}>Replay</button></div></header>
- <section className="intro"><div><div className="trainline"><TrainPicker/> <span>{train.from} to {train.to}. {runsOn}.</span></div><h1 aria-live="polite">{time===null?'Finding the train…':headline(status,t,day)}</h1>
+ <section className="intro"><div><div className="trainline"><Picker/> <span>{train.up?'Up':'Down'} train, {train.from} to {train.to}. {runsOn}.</span> <a className="return" href={linkTo(train.pair)}>See the return train, {train.pair}</a></div><h1 aria-live="polite">{time===null?'Finding the train…':headline(status,t,day)}</h1>
   <p>{now?<>Timetable estimate for {clockText(t)} IST. Not live tracking.</>:<>Replay of the timetable at {clockText(t)}. <button className="link" onClick={()=>setClock({mode:'now'})}>Back to now</button></>}</p></div></section>
  {parked&&time!==null&&<div className="parked"><span>{run.until>86400?`The next train leaves ${train.from} on ${DAYS[run.day]} at ${clockText(START)}.`:`The next train leaves ${train.from} in ${durationText(run.until)}.`}</span><button onClick={()=>ride(START)}>Ride from {train.from}</button><button onClick={()=>ride(timeAtKm(sceneKm))}>{chosen?.info.scene.label??'Ride the ghats'}</button></div>}
  <div className="workspace">

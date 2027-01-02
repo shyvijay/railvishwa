@@ -1,22 +1,22 @@
 # RailVishwa
 
-A train status site you can ride. It shows where the train is, its next stop and when it is due, from the coach window, the cab or overhead. Eighteen trains, nine pairs out and back. Pick one at the top of the page, by scrolling or by typing a number, name or station, or open `/?train=<number>`:
+A train status site you can ride. It shows where the train is, its next stop and when it is due, from the coach window, the cab or overhead. Eleven pairs of trains so far, up (towards Mumbai) and down (away from it). Search the list at the top of the page by number, name or station, in English or Marathi, or open `/?train=<number>`:
 
-| Train | Line | Days |
-|---|---|---|
-| 12124 / 12123 Deccan Queen | Pune – Mumbai CSMT | daily |
-| 22225 / 22226 Solapur Vande Bharat | Mumbai CSMT – Solapur | not Wednesday / not Thursday |
-| 11003 / 11004 Tutari Express | Dadar – Sawantwadi Road | daily |
-| 11011 / 11012 Mumbai Dhule Express | Mumbai CSMT – Dhule | daily |
-| 12135 / 12136 Pune Nagpur Express | Pune – Nagpur | Tue, Thu, Sun / Mon, Wed, Sat |
-| 22143 / 22144 Mumbai Bidar Express | Mumbai CSMT – Bidar | Wed, Fri, Sat / Thu, Sat, Sun |
-| 17411 / 17412 Mahalaxmi Express | Mumbai CSMT – Kolhapur | daily |
-| 11029 / 11030 Koyna Express | Mumbai CSMT – Kolhapur | daily |
-| 20670 / 20669 Pune Hubballi Vande Bharat | Pune – Belagavi – SSS Hubballi | Mon, Thu, Sat / Wed, Fri, Sun |
+| Train | Down | Days | Up | Days |
+|---|---|---|---|---|
+| Deccan Queen, Mumbai CSMT – Pune | 12123 | daily | 12124 | daily |
+| Solapur Vande Bharat, Mumbai CSMT – Solapur | 22225 | not Wed | 22226 | not Thu |
+| Tutari Express, Dadar – Sawantwadi Road | 11003 | daily | 11004 | daily |
+| Mumbai Dhule Express, Mumbai CSMT – Dhule | 11011 | daily | 11012 | daily |
+| Pune Nagpur Express, Pune – Nagpur | 12135 | Tue, Thu, Sun | 12136 | Mon, Wed, Sat |
+| Mumbai Bidar Express, Mumbai CSMT – Bidar | 22143 | Wed, Fri, Sat | 22144 | Thu, Sat, Sun |
+| Mahalaxmi Express, Mumbai CSMT – Kolhapur | 17411 | daily | 17412 | daily |
+| Koyna Express, Mumbai CSMT – Kolhapur | 11029 | daily | 11030 | daily |
+| Pune Hubballi Vande Bharat, Pune – Belagavi – SSS Hubballi | 20670 | Mon, Thu, Sat | 20669 | Sun, Wed, Fri |
+| Nandigram Express, Mumbai CSMT – Jalna – Ballarshah | 11001 | daily | 11002 | daily |
+| Sambhajinagar Nanded Vande Bharat, Mumbai CSMT – Jalna – Nanded | 20706 | not Thu | 20705 | not Wed |
 
-The second number runs the other way. Its times were compared across ixigo, RailYatri, ConfirmTkt and etrain.info on 2027-01-02. Two published times are impossible for the distance and are shown as not confirmed: Khed on 11004 and Bhalki on 22144.
-
-**The newer lines.** Track, stations, tunnels, bridges and river crossings come from OpenStreetMap through Overture Maps, and the hills from SRTM heights (48 m apart near the line, 192 m further out). Timetables were compared across public timetable sites on 2026-12-31 and are not an official feed; at Niphad, Lasalgaon and Belapur the sites disagree, so the page says the time is not confirmed. Some smaller halts of the Koyna Express are left out for the same reason. Simplified: every line is drawn with two tracks, although parts are single; the driver's cab in the Vande Bharat is the locomotive's; which stations have which buildings is generated; the Vande Bharat model follows the general shape and is not a measured copy.
+**The newer lines.** Track, stations, tunnels, bridges and river crossings come from OpenStreetMap through Overture Maps, and the hills from SRTM heights (48 m apart near the line, 192 m further out). Timetables were compared across public timetable sites on 2026-12-31 and 2027-01-02 and are not an official feed. Where the sites disagree, give no time, or give one no train could keep, the page says the time is not confirmed. Some smaller halts of the down Koyna Express (11029) are left out for the same reason. Simplified: every line is drawn with two tracks, although parts are single; the driver's cab in the Vande Bharat is the locomotive's; which stations have which buildings is generated; the Vande Bharat model follows the general shape and is not a measured copy.
 
 **Now** follows Indian time and the published timetable. **Replay** runs the same journey on a clock you control. No live feed is connected: position and speed between stops are estimates, and delay reads "Not known".
 

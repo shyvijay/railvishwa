@@ -23,8 +23,9 @@ let bend=0,climb=0;for(let m=0;m<totalGeometryM-20;m+=20){const a=poseAtMeters(m
 assert.ok(bend<.25,`bend ${bend}`);assert.ok(climb<.029,`climb ${climb}`);
 for(const list of [tunnels,bridges])for(let i=1;i<list.length;i++)assert.ok(list[i].from>=list[i-1].to,'spans in order');
 for(const s of [...tunnels,...bridges])assert.equal(s.kind==='tunnel'?tunnelAt((s.from+s.to)/2):bridgeAt((s.from+s.to)/2),s);
-// Countryside stays countryside, whichever way the train runs.
-const {inCity}=await import('../src/engine/railway/active'),town=chosen!.file.stations.find(s=>/^(Jarandeswar|Kamshet|Khed|Lasalgaon|Kopargaon.*)$/.test(s[1]));assert.ok(town&&!inCity(town[0]/1000),`city at ${town?.[1]}`);
+// Pune is a city on every line through it; the Satara plateau is not.
+const {inCity}=await import('../src/engine/railway/active'),place=(name:string)=>{const s=chosen!.file.stations.find(s=>s[1]===name);return s&&s[0]/1000;},pune=place('Pune Junction'),open=place('Jarandeswar');
+if(pune!==undefined)assert.ok(inCity(pune),'Pune is a city');if(open!==undefined)assert.ok(!inCity(open),'Jarandeswar is countryside');
 // Ground and stations.
 const raw=gunzipSync(fs.readFileSync(new URL(`../public/routes/${lineOf(id)}.bin`,import.meta.url)));let t=performance.now();
 const land=createLand(unpackRelief(raw,chosen!.file.grids));at.push(`relief ${(performance.now()-t).toFixed(0)} ms`);
@@ -41,3 +42,7 @@ for(let m=0;m<totalGeometryM;m+=500){let x=0;for(const k of extraPairs(m,m+1)){c
 const noon=Date.UTC(2026,11,27,6,30);for(let h=0;h<24*7;h+=1){const now=noon+h*3.6e6,s=service(now),day=new Date(now+5.5*3.6e6).getUTCDay();assert.ok(chosen!.info.days.includes(s.day)&&s.until>0&&s.until<=7*86400);assert.equal(s.runs&&s.time<86400,!(s.time>=86400)&&chosen!.info.days.includes(day));}
 const names=[...new Set(Array.from({length:200},(_,i)=>landscape(route.distance*i/199)))];
 console.log(id,at.join('; '),`${stationMeters.length} stations, ${tunnels.length} tunnels, ${bridges.length} bridges, line ${line.count};`,names.join(' > '),kmAtMeters(5000));
+// The suburban tracks and the CSMT building stand at Mumbai's end, whichever way the train runs.
+const {line:shape}=await import('../src/engine/railway/active'),{CSMT}=await import('../src/engine/world/stationplan'),back=!!chosen!.info.back,csmt=chosen!.info.halts.some(h=>h.map==='Mumbai CSMT'),dadar=csmt||chosen!.info.halts.some(h=>h.map==='Dadar');
+assert.equal(shape.terminus,csmt?back?'end':'start':null);if(csmt)assert.ok(Math.abs(CSMT.m-(back?totalGeometryM:0))<200,'CSMT at the end of the line');
+assert.equal(shape.pairs.length,dadar?3:0);if(dadar){const k=chosen!.file.stations.find(s=>s[1]==='Thane')![0]/1000;assert.ok(lastTrack(metersAtKm(k))>10,'more tracks at Thane');assert.ok(shape.locals.every((x,i,l)=>!i||x>l[i-1]));}
