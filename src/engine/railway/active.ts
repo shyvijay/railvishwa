@@ -5,8 +5,13 @@ export type {LineFile} from './choice';
 /** Undefined for the Deccan Queen, whose line is part of the program. */
 export const chosen=store.railvishwaTrain;
 export const train=chosen?.info??DECCAN;
+/** How far the train reaches behind the middle of its first coach, in metres. Coaches stand 23.6 m apart; a Vande Bharat
+ * has its own driving cars at both ends, the first of them ahead of that coach. */
+export const TAIL=(train.coaches-(train.rake==='vande'?2:1))*23.6+12;
 /** Which mapped line it runs on. */
 export const lineId=chosen&&(chosen.info.line??chosen.info.id);
+/** The two lines far from Maharashtra: Jammu to Srinagar, and Madurai to Rameswaram. */
+export const region=lineId==='26401'?'kashmir':lineId==='56711'?'tamil':null;
 type Span=[number,number];
 /** What the world needs to know about the line, in kilometres from the train's first station. */
 export type LineShape={
@@ -22,8 +27,8 @@ function shape():LineShape{
  // Worked out from the line's own start, then turned round for a train that runs it the other way.
  const {file,info}=chosen,end=file.length/1000,first=info.halts[info.back?info.halts.length-1:0].map,last=info.halts[info.back?0:info.halts.length-1].map,at=(name:string)=>{if(name===first)return 0;if(name===last)return end;const s=file.stations.find(s=>s[1]===name);return s?info.back?end-s[0]/1000:s[0]/1000:undefined;},between=(a:string,b:string,x=0,y=0):Span[]=>{const p=at(a),q=at(b);return p===undefined||q===undefined?[]:[[p+x,q+y]];};
  const mumbai=at('Mumbai CSMT')!==undefined,konkan=lineId==='11003',dadar=konkan?0:mumbai?at('Dadar'):undefined,kalyan=at('Kalyan Junction')??(konkan?at('Diva Junction'):undefined),thane=at('Thane'),suburban=dadar!==undefined&&kalyan!==undefined&&thane!==undefined;
- const ghats=[...between('Karjat','Khandala',0,3),...between('Kasara','Igatpuri',-3,0),...(konkan?[...between('Mangaon','Sawantwadi Road',0,-12)]:[]),...between('Valha','Wathar',2,-2)];
- const city:Span[]=[...(suburban?[[-1e4,kalyan!+4] as Span]:[]),...between('Talegaon','Hadapsar',0,3),...(mumbai||konkan?[]:[[-1e4,7] as Span]),...(lineId==='12123'?between('Talegaon','Pune Junction'):[]),...(konkan?[]:[[end-5,1e4] as Span])]; // Sawantwadi Road is a country station
+ const ghats:Span[]=region==='kashmir'?[[6,at('Qazigund')!-4]]:region?[]:[...between('Karjat','Khandala',0,3),...between('Kasara','Igatpuri',-3,0),...(konkan?[...between('Mangaon','Sawantwadi Road',0,-12)]:[]),...between('Valha','Wathar',2,-2)];
+ const city:Span[]=region?[[-1e4,region==='kashmir'?1.6:7],[end-(region==='kashmir'?4:2),1e4]]:[...(suburban?[[-1e4,kalyan!+4] as Span]:[]),...between('Talegaon','Hadapsar',0,3),...(mumbai||konkan?[]:[[-1e4,7] as Span]),...(lineId==='12123'?between('Talegaon','Pune Junction'):[]),...(konkan?[]:[[end-5,1e4] as Span])]; // Sawantwadi Road is a country station
  const there:LineShape={pairs:suburban?[[[-1e4,kalyan!+2.5]],[[dadar!-4.6,dadar!+4.4],[dadar!+6.5,kalyan!+2.5]],[[dadar!-4.6,dadar!+4.4]]]:[],wide:suburban?[mumbai?TERMINUS_AT:0,...(mumbai?[dadar!]:[]),thane!,...(at('Kalyan Junction')!==undefined?[kalyan!]:[])]:[],
   locals:suburban?mumbai?[TERMINUS_AT,dadar!,kalyan!]:[0,thane!,kalyan!]:[],shared:between('Kalyan Junction','Karjat')[0]??null,ghats,city,terminus:mumbai?'start':null,far:end-3};
  if(!info.back)return there;

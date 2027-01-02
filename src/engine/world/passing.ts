@@ -1,11 +1,11 @@
 import {Color3,type Material,type Mesh,type Scene} from '@babylonjs/core';
-import {poseAtMeters,metersAtKm,relativePose,totalGeometryM} from '../railway/geography';
+import {poseAtMeters,metersAtKm,relativePose,setVehicle,totalGeometryM} from '../railway/geography';
 import {line} from '../railway/active';
 import {meshOf,type Part} from '../train/model';
 import {look,type Air} from './look';
 import {OVERRUN} from './land';
 import type {Beacon} from './fog';
-import {SECOND_TRACK} from './corridor';
+import {SECOND_TRACK,suburbanAt} from './corridor';
 import {smooth} from './noise';
 import type {Local} from './traffic';
 // Trains coming the other way on the second track, all along the route. Like the locals they are
@@ -17,7 +17,8 @@ export const SERVICES=LOOP/SPACING;
 export function oncomingAt(id:number,time:number){const d=(((time*ONCOMING+id*SPACING)%LOOP)+LOOP)%LOOP;return {m:FROM-d,age:d/ONCOMING,trip:Math.floor((time*ONCOMING+id*SPACING)/LOOP)};}
 export type Kind='express'|'goods'|'local';
 /** Between Karjat and Kalyan most trains are locals; the ghat sees expresses and coal trains. */
-export function kindFor(id:number,trip:number,m:number):Kind{const q=(((id*7+trip*3)%5)+5)%5;return line.shared&&m>metersAtKm(line.shared[0])&&m<metersAtKm(line.shared[1])&&q!==1&&q!==3?'local':q===1||q===4?'goods':'express';}
+export function kindFor(id:number,trip:number,m:number):Kind{const q=(((id*7+trip*3)%5)+5)%5;if(suburbanAt(m))return 'express'; // tracks 5 and 6
+ return line.shared&&m>metersAtKm(line.shared[0])&&m<metersAtKm(line.shared[1])&&q!==1&&q!==3?'local':q===1||q===4?'goods':'express';}
 type Car={vehicle:string;back:number};
 export function consist(kind:Kind,low:boolean):Car[]{
  const goods=kind==='goods',n=goods?low?24:40:low?11:16,pitch=goods?10.75:21.75,first=goods?16.4:21.8;
@@ -38,11 +39,11 @@ export function createPassing(scene:Scene,air:Air,parts:Part[],low:boolean){
    for(let id=0;id<SERVICES;id++){const t=oncomingAt(id,time);if(t.m>meters+reach||t.m<meters-reach-600){seen.delete(id);continue;}
     // The kind is settled out of sight; a train that sets out within view stays out of the picture.
     let kind=seen.get(id);if(!kind)seen.set(id,kind=t.age<3||line.terminus==='start'&&meters<reach+1200?'hidden':kindFor(id,t.trip,t.m));if(kind==='hidden')continue;
-    if(kind==='local'){this.locals.push({id:1000+id,m:t.m+127,up:false,speed:ONCOMING,side:()=>SECOND_TRACK});continue;}
+    if(kind==='local'){this.locals.push({id:1000+id,line:'main',m:t.m+127,up:false,speed:ONCOMING,side:()=>SECOND_TRACK});continue;}
     for(const car of cars[kind]){const q=t.m+car.back;if(Math.abs(q-meters)>reach||q<-OVERRUN+12||q>totalGeometryM)continue;
-     const p=relativePose(poseAtMeters(q),o),x=p.x+Math.cos(p.yaw)*SECOND_TRACK,z=p.z-Math.sin(p.yaw)*SECOND_TRACK,yaw=p.yaw+Math.PI,c=Math.cos(yaw),n=Math.sin(yaw),far=Math.hypot(x,z)>(low?110:240);
+     const p=relativePose(poseAtMeters(q),o),x=p.x+Math.cos(p.yaw)*SECOND_TRACK,z=p.z-Math.sin(p.yaw)*SECOND_TRACK,yaw=p.yaw+Math.PI,far=Math.hypot(x,z)>(low?110:240);
      this.near=Math.max(this.near,1-smooth(4,60,Math.hypot(x-2,z)));
-     for(const s of sets){if(s.vehicle!==car.vehicle||far&&/steel|rubber|copper|red/.test(s.material))continue;s.matrix.set([c,0,-n,0,0,1,0,0,n,0,c,0,x,p.y,z,1],s.count++*16);}
+     for(const s of sets){if(s.vehicle!==car.vehicle||far&&/steel|rubber|copper|red/.test(s.material))continue;setVehicle(s.matrix,s.count++*16,x,p.y,z,yaw,-p.pitch);}
     }
    }
    beacons.length=0;for(const s of sets)if(s.vehicle==='passloco'&&s.material==='lamp'&&s.count)beacons.push({matrix:s.matrix,count:s.count,at:[[0,3.73,9.6],[-.92,1.74,10.2],[.92,1.74,10.2]]});

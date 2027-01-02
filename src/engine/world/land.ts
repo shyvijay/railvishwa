@@ -1,5 +1,5 @@
 import {poseAtMeters,line,geoSegments,metersAtKm,kmAtMeters,unproject} from '../railway/geography';
-import {chosen} from '../railway/active';
+import {chosen,region} from '../railway/active';
 import {stationMeters,stationGap} from './stations';
 import {unpackRelief,type Relief} from './relief';
 import {STATION_HALF,outside} from './corridor';
@@ -16,6 +16,8 @@ export async function loadHeights():Promise<Heights|undefined>{
   return unpackHeights(new Int16Array(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()));
  }catch{return undefined;}
 }
+/** Near Rameswaram the heights of sea level are sea: there the ground goes under. */
+const SEA=region==='tamil';
 /** Track laid past each terminus. */
 export const OVERRUN=600;
 export {SECOND_TRACK,STATION_HALF} from './corridor';
@@ -24,7 +26,7 @@ export {stationMeters};
 export function street(x:number,z:number){const d=(v:number,p:number)=>Math.abs((((v-16+p/2)%p)+p)%p-p/2);return Math.min(d(x,160),d(z,192));}
 type Town={m:number;size:number;reach:number};
 /** How large the places on the mapped lines are: size from 0 to 1, and how far they reach along the line. */
-const CITIES:[RegExp,number,number][]=[[/^(Mumbai CSMT|Dadar|Thane|Kalyan Junction|Pune Junction|Shivajinagar|Chinchwad|Pimpri|Nagpur Junction.*)$/,1,8000],[/^(Panvel|Nashik Road|Solapur|Belagavi|Hubballi|Dharwad|Chhatrapati Sambhajinagar|Hazur Sahib Nanded|Mukundawadi|Shri Chatrapati Shahu Maharaj Terminus|Sangli|Miraj Junction|Ahmadnagar|Akola Junction|Jalgaon Junction|Hadapsar|Navade Road|Kalamboli|Ajni)$/,.9,4500],[/^(Ulhasnagar|Ambarnath|Badlapur|Titwala|Bhusaval Junction|Dhule|Latur Railway Station|Bidar|Badnera Junction|Wardha Junction|Satara|Karad|Jalna|Parbhani Junction|Chandrapur|Balharshah|Adilabad|Talegaon|Devlali)$/,.75,3000],[/^(Manmad Junction|Daund Junction|Chalisgaon Junction|Lonavala|Karjat|Igatpuri|Kurduvadi Junction|Barsi Town|Dharashiv|Udgir|Ratnagiri|Chiplun|Roha|Pen|Kudal|Shegaon|Malkapur|Kopargaon.*|Ghataprabha|Murtajapur|Pulgaon Junction|Kankavali|Khed|Pachora Junction|Belapur|Nandura|Purna Junction|Selu|Partur|Kinwat|Wani|Mudkhed Junction|Bhokar|Himayatnagar|Lasur|Bhandak)$/,.55,1500]];
+const CITIES:[RegExp,number,number][]=[[/^(Madurai Junction|Madurai East|Jammu Tawi|Mumbai CSMT|Dadar|Thane|Kalyan Junction|Pune Junction|Shivajinagar|Chinchwad|Pimpri|Nagpur Junction.*)$/,1,8000],[/^(Srinagar Railway Station|Panvel|Nashik Road|Solapur|Belagavi|Hubballi|Dharwad|Chhatrapati Sambhajinagar|Hazur Sahib Nanded|Mukundawadi|Shri Chatrapati Shahu Maharaj Terminus|Sangli|Miraj Junction|Ahmadnagar|Akola Junction|Jalgaon Junction|Hadapsar|Navade Road|Kalamboli|Ajni)$/,.9,4500],[/^(Ramanathapuram|Rameswaram|Shri Mata Vaishno Devi Katra|Udhampur|Anantnag|Ulhasnagar|Ambarnath|Badlapur|Titwala|Bhusaval Junction|Dhule|Latur Railway Station|Bidar|Badnera Junction|Wardha Junction|Satara|Karad|Jalna|Parbhani Junction|Chandrapur|Balharshah|Adilabad|Talegaon|Devlali)$/,.75,3000],[/^(Manamadurai Junction|Paramakkudi|Mandapam|Pamban|Banihal|Qazigund|Bijbiara|Awantipura|Pampur|Manmad Junction|Daund Junction|Chalisgaon Junction|Lonavala|Karjat|Igatpuri|Kurduvadi Junction|Barsi Town|Dharashiv|Udgir|Ratnagiri|Chiplun|Roha|Pen|Kudal|Shegaon|Malkapur|Kopargaon.*|Ghataprabha|Murtajapur|Pulgaon Junction|Kankavali|Khed|Pachora Junction|Belapur|Nandura|Purna Junction|Selu|Partur|Kinwat|Wani|Mudkhed Junction|Bhokar|Himayatnagar|Lasur|Bhandak)$/,.55,1500]];
 const settled=():Town[]=>chosen!.file.stations.map(([m,name],i,all)=>{const c=CITIES.find(c=>c[0].test(name)),suburb=all.length>0&&all.some(s=>s[1]==='Dadar')&&(k=>!!k&&(chosen!.info.back?m>k[0]:m<k[0]))(all.find(s=>s[1]==='Kalyan Junction'||s[1]==='Kalamboli'));return suburb?{m,size:1,reach:5000}:{m,size:c?.[1]??.34,reach:c?.[2]??900};});
 const towns:Town[]=chosen?settled():[[0,1,9000],[34,.45,1800],[48,.35,900],[61.2,.5,420],[64,.55,1700],[69,.3,600],[92,.5,1500],[119,.6,2600],[138,.9,5000],[158,.95,8000],[170,1,8000],[183,1,8000],[192,1,8000]].map(([km,size,reach])=>({m:metersAtKm(km),size,reach}));
 export type Near={d:number;side:number;m:number;y:number};
@@ -33,7 +35,7 @@ const BIN=2000,bins=new Map<number,Town[]>();
 /** The towns that reach a place on the line. */
 function townsAt(m:number){const k=Math.floor(m/BIN);let list=bins.get(k);if(!list)bins.set(k,list=towns.filter(t=>t.m+t.reach>k*BIN&&t.m-t.reach<(k+1)*BIN));return list;}
 /** Wooded west of the crest of the Ghats, drier to the east, greener again towards Vidarbha. */
-function lush(x:number,z:number){const {lat,lon}=unproject(x,z),east=(lon-73.5-Math.max(0,18.7-lat)*.27)*105;return .24-.52*smooth(4,55,east)+.16*smooth(330,420,east);}
+function lush(x:number,z:number){if(region)return region==='kashmir'?.14:-.10;const {lat,lon}=unproject(x,z),east=(lon-73.5-Math.max(0,18.7-lat)*.27)*105;return .24-.52*smooth(4,55,east)+.16*smooth(330,420,east);}
 export function createLand(heights?:Heights){
  const ghats=heights instanceof Float32Array?heights:undefined,relief_=ghats?undefined:heights as Relief|undefined;
  const cell=200,key=(i:number,j:number)=>i*100003+j,index=new Map<number,number[]>();
@@ -67,19 +69,20 @@ export function createLand(heights?:Heights){
  function height(x:number,z:number,coarse=4){
   let h:number;const edge=ghats?Math.min(HALF-Math.abs(x-CX),HALF-Math.abs(z-CZ)):0,w=smooth(200,2600,edge);
   if(relief_)h=0;else if(w<=0)h=generated(x,z);else{h=relief(x,z)+2.2*fbm(x/70,z/70,3,43);if(w<1)h=mix(generated(x,z),h,w);}
-  const p=nearest(x,z);if(relief_){const d=p.d<200?p.d:field(away,x,z),r=relief_.height(x,z,d);h=r===undefined?generated(x,z):r+(.5+1.7*smooth(60,400,d))*fbm(x/70,z/70,3,43);}
+  const p=nearest(x,z);if(relief_){const d=p.d<200?p.d:field(away,x,z),r=relief_.height(x,z,d);h=r===undefined?generated(x,z):r+(.5+1.7*smooth(60,400,d))*fbm(x/70,z/70,3,43)*(SEA?smooth(.4,6,r):1);if(SEA&&r!==undefined)h-=4*(1-smooth(.25,.9,r));}
   if(p.d<190){
    // Rail formation: level bed, earth slopes for banks and cuttings, then natural ground.
    const wide=1-smooth(STATION_HALF,STATION_HALF+60,stationGap(p.m)),bed=p.y-.55,e=Math.max(0,outside(p.side,p.m)-3.05-wide*11-Math.min(coarse,70)*1.45);
-   const natural=h;h=mix(h,bed,1-smooth(0,95,e));h=clamp(h,bed-e*.62,bed+e*.75);
+   const natural=h;h=mix(h,bed,1-smooth(0,95,e));h=clamp(h,bed-e*.62,bed+e*.75);if(region==='kashmir')h=mix(h,natural,smooth(95,188,p.d)); // mountains rise far above the cutting: meet them without a step
    const spread=Math.max(0,e-9)*1.3,t=tunnelAt(p.m,spread),b=bridgeAt(p.m);
    if(t)h=mix(h,Math.max(natural,bed+12+Math.min(26,Math.max(0,Math.min(p.m-t.from,t.to-p.m)-8)*.45)-Math.max(0,e-6)*.42),coverAt(t,p.m,coarse,spread)); // the hill closes over the line
-   if(b){const g=gapAt(b,p.m),floor=bed-b.depth*g+(b.water?0:Math.max(0,e-20)*.10);h=mix(h,Math.min(natural,floor),smooth(0,.6,g)*(1-(b.water?smooth(95,170,e):0)));}
+   if(b?.open){const g=smooth(b.from,b.from+16,p.m)*(1-smooth(b.to-16,b.to,p.m));h=mix(h,Math.min(natural,bed-5),g);} // the measured valley
+   else if(b){const g=gapAt(b,p.m),floor=bed-b.depth*g+(b.water?0:Math.max(0,e-20)*.10);h=mix(h,Math.min(natural,floor),smooth(0,.6,g)*(1-(b.water?smooth(95,170,e):0)));}
   }
   return h;
  }
  /** Places where nothing grows or stands: bridges, and creeks below them. */
- const wet=(p:Near)=>p.d<190&&!!bridgeAt(p.m,4)&&(p.d<20||!!bridgeAt(p.m,4)!.water);
+ const wet=(p:Near,x?:number,z?:number)=>SEA&&x!==undefined&&z!==undefined&&height(x,z)<.45||p.d<190&&!!bridgeAt(p.m,4)&&(p.d<20||!!bridgeAt(p.m,4)!.water);
  /** 0 to 1: how built-up a place is. */
  function town(x:number,z:number,p:Near){
   const d=Number.isFinite(p.d)?p.d:field(away,x,z);if(d>2600)return 0;let m=p.m;
@@ -87,7 +90,7 @@ export function createLand(heights?:Heights){
   let v=0;for(const t of townsAt(m))v=Math.max(v,t.size*(1-smooth(t.reach*.45,t.reach,Math.abs(t.m-m))));
   return v*(1-smooth(200+1500*v,700+1900*v,d))*smooth(-.55,-.1,noise(x/420,z/420,51));
  }
- const forest=(x:number,z:number,h:number)=>smooth(-.16,.3,fbm(x/640,z/640,3,61)+(chosen?lush(x,z):ghats&&Math.abs(x-CX)<HALF&&Math.abs(z-CZ)<HALF?.2:-.12)-smooth(420,700,h)*(chosen?.05:.12));
+ const forest=(x:number,z:number,h:number)=>smooth(-.16,.3,fbm(x/640,z/640,3,61)+(chosen?lush(x,z):ghats&&Math.abs(x-CX)<HALF&&Math.abs(z-CZ)<HALF?.2:-.12)-smooth(420,700,h)*(chosen?.05:.12)-(region==='kashmir'?smooth(2500,3300,h):0));
  return {wet,height,nearest,town,forest,hasRelief:!!heights};
 }
 export type Land=ReturnType<typeof createLand>;

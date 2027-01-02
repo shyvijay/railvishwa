@@ -92,13 +92,17 @@ function onLine(m:number){
  const u=m/STEP,i=clamp(Math.floor(u),0,count-2),t=u-i;
  return {x:lerp(line.x[i],line.x[i+1],t),y:lerp(line.y[i],line.y[i+1],t),z:lerp(line.z[i],line.z[i+1],t)};
 }
-export type GeoPose={x:number;y:number;z:number;heading:number;km:number;source:string;feature:string};
+export type GeoPose={x:number;y:number;z:number;heading:number;/** Climb of the track, as an angle: positive when it rises ahead. */pitch:number;km:number;source:string;feature:string};
 export function poseAtMeters(m:number):GeoPose{
  const p=onLine(m),a=onLine(m-6),b=onLine(m+6),raw=position(m);
- return {...p,heading:Math.atan2(b.x-a.x,b.z-a.z),km:kmAtMeters(m),source:raw.segment.source,feature:raw.feature};
+ return {...p,heading:Math.atan2(b.x-a.x,b.z-a.z),pitch:Math.atan2(b.y-a.y,Math.hypot(b.x-a.x,b.z-a.z)),km:kmAtMeters(m),source:raw.segment.source,feature:raw.feature};
 }
 export function poseAtKm(km:number){return poseAtMeters(metersAtKm(km));}
-export function relativePose(p:GeoPose,origin:GeoPose){const dx=p.x-origin.x,dz=p.z-origin.z,c=Math.cos(origin.heading),s=Math.sin(origin.heading);return {x:dx*c-dz*s,y:p.y-origin.y,z:dx*s+dz*c,yaw:p.heading-origin.heading};}
+export function relativePose(p:GeoPose,origin:GeoPose){const dx=p.x-origin.x,dz=p.z-origin.z,c=Math.cos(origin.heading),s=Math.sin(origin.heading);return {x:dx*c-dz*s,y:p.y-origin.y,z:dx*s+dz*c,yaw:p.heading-origin.heading,pitch:p.pitch};}
+/** Writes the placement of one vehicle: turned by `yaw`, its nose raised by `pitch`. Rows are the vehicle's own axes. */
+export function setVehicle(out:Float32Array,at:number,x:number,y:number,z:number,yaw:number,pitch:number){
+ const c=Math.cos(yaw),n=Math.sin(yaw),u=Math.cos(pitch),v=Math.sin(pitch),m=[c,0,-n,0,-n*v,u,-c*v,0,n*u,v,c*u,0,x,y,z,1];for(let i=0;i<16;i++)out[at+i]=m[i];
+}
 export function terrainElevation(x:number,z:number,fallback:number):{height:number;sampled:boolean}{
  const ix=Math.floor(x/cellSize),iz=Math.floor(z/cellSize);const near:{d:number;y:number}[]=[];
  for(let dz=-2;dz<=2;dz++)for(let dx=-2;dx<=2;dx++)for(const p of cells.get(`${ix+dx},${iz+dz}`)??[]){const d=(p.x-x)**2+(p.z-z)**2;if(d<1)return {height:p.y,sampled:true};if(d<1_200**2)near.push({d,y:p.y});}
@@ -107,3 +111,9 @@ export function terrainElevation(x:number,z:number,fallback:number):{height:numb
  return {height:sum/weight,sampled:near[0].d<600**2};
 }
 export function geographyStatus(km:number){const segment=segmentAtKm(km);const pose=poseAtKm(km);const location=unproject(pose.x,pose.z);const demReady=centerRows.some(r=>r.segment===segment.index&&Math.abs(r.km-km)<1.0);return {...location,elevation:demReady?pose.y:null,mapped:segment.source==='osm',demReady,feature:pose.feature};}
+
+// Metres really covered along the drawn centre line. Published distances are rounded and smoothing shortens corners,
+// so speed has to be worked out on this length for the view to move as fast as the speed shown.
+const covered=new Float64Array(count);for(let i=1;i<count;i++)covered[i]=covered[i-1]+Math.hypot(line.x[i]-line.x[i-1],line.z[i]-line.z[i-1]);
+export function trackAtKm(km:number){const m=metersAtKm(km)/STEP,i=Math.min(count-2,Math.floor(m));return covered[i]+(covered[i+1]-covered[i])*(m-i);}
+export function kmAtTrack(d:number){let a=0,b=count-1;while(b-a>1){const c=(a+b)>>1;if(covered[c]<=d)a=c;else b=c;}return kmAtMeters((a+(d-covered[a])/(covered[b]-covered[a]))*STEP);}

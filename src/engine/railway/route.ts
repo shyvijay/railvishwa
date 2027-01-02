@@ -1,4 +1,4 @@
-import {chosen,train,lineId,inGhats,inCity} from './active';
+import {chosen,train,lineId,region,inGhats,inCity} from './active';
 export type RoutePoint={name:string;km:number;kind:'origin'|'reference'|'destination';unsure?:boolean};
 const deccan:RoutePoint[]=[
     {name:'Pune Junction',km:0,kind:'origin'},
@@ -24,6 +24,8 @@ export function currentLeg(km:number) {
 export function landscape(km:number) {
   if(!chosen)return km>=60 && km<100 ? 'Western Ghats' : km>=138 || km<8 ? 'Urban corridor' : 'Deccan countryside';
   if(inCity(km))return 'Urban corridor';
+  if(region){const start=chosen.info.back?total-km:km,from=(map:string)=>{const s=stationKm(map);return start>=(chosen!.info.back?total-s:s);};
+    return region==='kashmir'?from('Qazigund')?'Kashmir valley':from('Sangaldan')?'Pir Panjal range':from('Udhampur')?'Chenab hills':'Jammu hills':from('Pamban')?'Rameswaram island':from('Uchippuli')?'Palk Strait coast':'Tamil plains';}
   if(lineId==='11003')return inGhats(km)?'Konkan hills':'Konkan coast';
   if(inGhats(km))return 'Western Ghats';
   const past=(map:string)=>chosen!.file.stations.some(s=>s[1]===map&&(chosen!.info.back?km<=s[0]/1000:km>=s[0]/1000)),has=(map:string)=>chosen!.file.stations.some(s=>s[1]===map);

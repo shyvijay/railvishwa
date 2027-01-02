@@ -1,12 +1,13 @@
+import {NAMES} from '../railway/names';
 import {Mesh,MeshBuilder,VertexData,DynamicTexture,TransformNode,type Scene,type Material,type StandardMaterial,type BaseTexture} from '@babylonjs/core';
 import {poseAtMeters} from '../railway/geography';
 import {stationMeters,STATION_HALF,type Land} from './land';
+import {underOverpass} from './overpasses';
 import {SECOND_TRACK,extraPairs,pairOffset,lastTrack,outside} from './corridor';
 import {fill,type Spot} from './plants';
 import {sweep} from './track';
 import {createFurniture,type FurnitureMats} from './furniture';
-import {footbridges,stairZone,onTerminus} from './stationplan';
-import {chosen} from '../railway/active';
+import {footbridges,stairZone,onTerminus,LINE_START} from './stationplan';
 import {random} from './noise';
 type Place=(m:TransformNode,x:number,z:number,y?:number)=>void;
 type V=[number,number,number];
@@ -19,7 +20,6 @@ function solid(scene:Scene,name:string,faces:{p:V[];uv:[number,number][]}[]){
 /** Walls carry one facade repeat per window bay and storey. */
 function walls(w:number,d:number,h:number,bay:number,storey:number,y0=0){const x=w/2,z=d/2,c:[number,number][]=[[-x,-z],[x,-z],[x,z],[-x,z]];return c.map((a,i)=>{const b=c[(i+1)%4],n=Math.max(1,Math.round(Math.hypot(b[0]-a[0],b[1]-a[1])/bay)),f=Math.round((h-y0)/storey);return {p:[[a[0],y0,a[1]],[a[0],h,a[1]],[b[0],h,b[1]],[b[0],y0,b[1]]] as V[],uv:[[i*7,0],[i*7,f],[i*7+n,f],[i*7+n,0]] as [number,number][]};});}
 const slab=(w:number,d:number,y:number)=>({p:[[-w/2,y,-d/2],[-w/2,y,d/2],[w/2,y,d/2],[w/2,y,-d/2]] as V[],uv:[[0,0],[0,d/2],[w/2,d/2],[w/2,0]] as [number,number][]});
-const HINDI:Record<string,[string,string,string]>={...Object.fromEntries((chosen?.info.halts??[]).map(h=>[h.name,[h.mr,h.hi,h.name.toUpperCase()]])),...Object.fromEntries((chosen?.file.stations??[]).filter(s=>s[2]||s[3]).map(s=>[s[1],[s[2]||s[3],s[3]||s[2],s[1].toUpperCase()]])),'Pune Junction':['पुणे जंक्शन','पुणे जंक्शन','PUNE JN.'],Lonavala:['लोणावळा','लोनावला','LONAVLA'],Khandala:['खंडाळा','खंडाला','KHANDALA'],Karjat:['कर्जत','कर्जत','KARJAT'],Kalyan:['कल्याण','कल्याण','KALYAN'],Dadar:['दादर','दादर','DADAR'],'Mumbai CSMT':['मुंबई छ.शि.म.ट.','मुंबई छ.शि.म.ट.','MUMBAI CSMT']};
 export function createPlaces(scene:Scene,root:TransformNode,land:Land,mats:{facade:Material;tiles:Material;sheet:Material;concrete:Material;pole:Material;paving:Material;lamp:StandardMaterial;sign:(t:BaseTexture)=>Material;furniture:FurnitureMats},low:boolean){
  const kinds=[
   {body:solid(scene,'house walls',walls(9,7,3.4,3,3.4)),top:solid(scene,'house roof',[{p:[[-5.2,3.1,-4.3],[-5.2,5.3,0],[5.2,5.3,0],[5.2,3.1,-4.3]],uv:[[0,0],[0,2.4],[5,2.4],[5,0]]},{p:[[5.2,3.1,4.3],[5.2,5.3,0],[-5.2,5.3,0],[-5.2,3.1,4.3]],uv:[[0,0],[0,2.4],[5,2.4],[5,0]]},{p:[[-4.5,3.4,-3.5],[-4.5,3.4,3.5],[-4.5,5.15,0]],uv:[[0,0],[1,0],[.5,.5]]},{p:[[4.5,3.4,3.5],[4.5,3.4,-3.5],[4.5,5.15,0]],uv:[[0,0],[1,0],[.5,.5]]}]),roof:'tiles'},
@@ -32,7 +32,7 @@ export function createPlaces(scene:Scene,root:TransformNode,land:Land,mats:{faca
  function build(i:number,j:number,place:Place):Cell{
   const r=random(i,j,303),lists:Spot[][]=[[],[],[]],cx=(i+.5)*SIZE,cz=(j+.5)*SIZE,LOT=32;
   for(let a=0;a<SIZE/LOT;a++)for(let b=0;b<SIZE/LOT;b++){
-   const q=r(),kind=r(),x=i*SIZE+(a+.35+r()*.3)*LOT,z=j*SIZE+(b+.35+r()*.3)*LOT,tone=plaster[Math.floor(r()*plaster.length)],g=.72+r()*.3,vary=r(),p=land.nearest(x,z);if(p.d<200&&(outside(p.side,p.m)<27.6||land.wet(p))||onTerminus(p.m,p.side,12))continue;
+   const q=r(),kind=r(),x=i*SIZE+(a+.35+r()*.3)*LOT,z=j*SIZE+(b+.35+r()*.3)*LOT,tone=plaster[Math.floor(r()*plaster.length)],g=.72+r()*.3,vary=r(),p=land.nearest(x,z);if(p.d<200&&(outside(p.side,p.m)<27.6||land.wet(p,x,z)||underOverpass(p.m,outside(p.side,p.m),16))||onTerminus(p.m,p.side,12))continue;
    if((a+i*16)%5===0||(b+j*16)%6===0)continue;const t=land.town(x,z,p);if(t<.12||q>t*.95+.08)continue;const h=land.height(x,z);if(Math.abs(land.height(x+9,z)-h)+Math.abs(land.height(x,z+9)-h)>4)continue;
    const v=t>.72&&kind<.16&&h<60?2:t>.55&&kind<.72?1:0;lists[v].push({x:x-cx,y:h-.3,z:z-cz,s:1,tall:v===0?1:v===1?[.4,.6,.8,1][Math.floor(vary*4)]:.6+.7*vary,w:.85+vary*.3,d:.9+.25*q,a:(Math.floor(vary*8)%2)*Math.PI/2+.3,r:tone[0]*g,g:tone[1]*g,b:tone[2]*g});
   }
@@ -46,36 +46,39 @@ export function createPlaces(scene:Scene,root:TransformNode,land:Land,mats:{faca
  const furniture=createFurniture(scene,root,mats.furniture,hip);
  function board(name:string){
   if(typeof document==='undefined')return mats.lamp;
-  const t=new DynamicTexture('board '+name,{width:1024,height:420},scene,true),c=t.getContext() as unknown as CanvasRenderingContext2D,[a,b,e]=HINDI[name]??[name,name,name.toUpperCase()];
+  const t=new DynamicTexture('board '+name,{width:1024,height:420},scene,true),c=t.getContext() as unknown as CanvasRenderingContext2D,[a,b,e]=NAMES[name]??[name,name,name.toUpperCase()];
   c.fillStyle='#f5c518';c.fillRect(0,0,1024,420);c.strokeStyle='#111';c.lineWidth=10;c.strokeRect(14,14,996,392);c.fillStyle='#111';c.textAlign='center';c.textBaseline='middle';const font=(px:number)=>{c.font=`700 ${px}px "Noto Sans Devanagari","Mukta","Kohinoor Devanagari","Nirmala UI",Arial,sans-serif`;};
   if(a===name){font(170);c.fillText(e,512,215,930);}else if(a===b){font(120);c.fillText(a,512,140,940);font(118);c.fillText(e,512,295,940);}else{font(92);c.fillText(a,512,88,940);c.fillText(b,512,208,940);font(104);c.fillText(e,512,330,940);}t.update();return mats.sign(t);
  }
- function station(name:string,m0:number,place:Place){
-  const o=poseAtMeters(m0),from=m0-STATION_HALF,to=m0+STATION_HALF,out:Mesh[]=[],part=(n:string,d:VertexData,m:Material)=>{const x=new Mesh(n,scene);x.parent=root;d.applyToMesh(x);x.material=m;x.receiveShadows=true;x.isPickable=false;out.push(x);shadow.add(x);return x;};
+ function station(name:string,m0:number,back:number,place:Place){
+  // The train's own platform is the long one. At the terminus where the line begins, all of them reach the buffers.
+  const rear=m0-back,others=LINE_START>-1e6&&/CSMT/.test(name)?rear:m0-STATION_HALF;
+  const o=poseAtMeters(m0),from=others,to=m0+STATION_HALF,out:Mesh[]=[],part=(n:string,d:VertexData,m:Material)=>{const x=new Mesh(n,scene);x.parent=root;d.applyToMesh(x);x.material=m;x.receiveShadows=true;x.isPickable=false;out.push(x);shadow.add(x);return x;};
   const L=-1.72,Rr=lastTrack(m0)+1.72,W=7.5;
   // Island platforms fill the gaps between pairs of tracks.
-  const islands=extraPairs(from,to).map((k,i,all)=>[(i?pairOffset(all[i-1],m0):0)+SECOND_TRACK+1.72,pairOffset(k,m0)-1.72]);
-  part('platform walls',islands.reduce((d,[a,b])=>d.merge(sweep(from,to,5,[[a,-1],[a,.98],[b,.98],[b,-1]],o,.35)),sweep(from,to,5,[[L-W,-1],[L-W,.98],[L,.98],[L,-1]],o,.35)).merge(sweep(from,to,5,[[Rr,-1],[Rr,.98],[Rr+W,.98],[Rr+W,-1]],o,.35)),mats.paving);
-  part('platform edge',islands.reduce((d,[a,b])=>d.merge(sweep(from,to,5,[[a+.2,.99],[a+.55,.99]],o,1)).merge(sweep(from,to,5,[[b-.55,.99],[b-.2,.99]],o,1)),sweep(from,to,5,[[L-.55,.99],[L-.2,.99]],o,1)).merge(sweep(from,to,5,[[Rr+.2,.99],[Rr+.55,.99]],o,1)),mats.sign(null as unknown as BaseTexture));
+  const islands=extraPairs(m0-STATION_HALF,to).map((k,i,all)=>[(i?pairOffset(all[i-1],m0):0)+SECOND_TRACK+1.72,pairOffset(k,m0)-1.72]);
+  part('platform walls',islands.reduce((d,[a,b])=>d.merge(sweep(from,to,5,[[a,-1],[a,.98],[b,.98],[b,-1]],o,.35)),sweep(rear,to,5,[[L-W,-1],[L-W,.98],[L,.98],[L,-1]],o,.35)).merge(sweep(from,to,5,[[Rr,-1],[Rr,.98],[Rr+W,.98],[Rr+W,-1]],o,.35)),mats.paving);
+  part('platform edge',islands.reduce((d,[a,b])=>d.merge(sweep(from,to,5,[[a+.2,.99],[a+.55,.99]],o,1)).merge(sweep(from,to,5,[[b-.55,.99],[b-.2,.99]],o,1)),sweep(rear,to,5,[[L-.55,.99],[L-.2,.99]],o,1)).merge(sweep(from,to,5,[[Rr+.2,.99],[Rr+.55,.99]],o,1)),mats.sign(null as unknown as BaseTexture));
   const roof=(s:number):[number,number][]=>s<0?[[L-6.6,4.35],[L-3.7,4.75],[L-.7,4.35]]:[[Rr+.7,4.35],[Rr+3.7,4.75],[Rr+6.6,4.35]];const half=STATION_HALF*.55;
   part('platform roof',islands.reduce((d,[a,b])=>d.merge(sweep(m0-half,m0+half,5,[[a+.7,4.75],[(a+b)/2,4.35],[b-.7,4.75]],o,.6)),sweep(m0-half,m0+half,5,roof(-1),o,.6)).merge(sweep(m0-half,m0+half,5,roof(1),o,.6)),mats.sheet);
   const at=(m:number,side:number,y:number,turn=0):Spot=>{const p=poseAtMeters(m);return {x:p.x-o.x+Math.cos(p.heading)*side,y:p.y-o.y+y,z:p.z-o.z-Math.sin(p.heading)*side,s:1,a:p.heading+turn};};
   const add=(src:Mesh,list:Spot[],mat?:Material)=>{const c=clone(src);if(mat)c.material=mat;fill(c,list);out.push(c);shadow.add(c);};
   const zones=footbridges(m0).map(stairZone),lamps:Spot[]=[],poles:Spot[]=[],boards:Spot[]=[],legs:Spot[]=[];
   for(let m=m0-half+3;m<m0+half;m+=9)for(const s of [L-3.7,Rr+3.7,...islands.map(([a,b])=>(a+b)/2)]){lamps.push(at(m+4,s,4.2));}
-  for(let m=from+6;m<to;m+=22)if(Math.abs(m-m0)>half+4&&!zones.some(([a,b])=>m>a-1&&m<b+1))for(const s of [L-6,Rr+6,...islands.map(([a,b])=>(a+b)/2)]){poles.push(at(m,s,3.2));lamps.push(at(m,s+(s<0?.5:-.5),5.5));}
+  for(let m=m0-STATION_HALF+6-22*Math.floor((back-STATION_HALF)/22);m<to;m+=22)if(Math.abs(m-m0)>half+4&&!zones.some(([a,b])=>m>a-1&&m<b+1))for(const s of m<from?[L-6]:[L-6,Rr+6,...islands.map(([a,b])=>(a+b)/2)]){poles.push(at(m,s,3.2));lamps.push(at(m,s+(s<0?.5:-.5),5.5));}
   for(const m of [m0-STATION_HALF+9,m0-34,m0+2,m0+38,m0+STATION_HALF-9])for(const s of [L-5.1,Rr+5.1,...islands.map(([a,b])=>(a+b)/2)]){const across=Math.abs(m-m0)>60;boards.push(at(m,s,2.85,across?Math.PI/2:0));for(const e of [-1.3,1.3])legs.push(across?at(m,s+e,1.7):at(m+e,s,1.7));}
+  if(back>STATION_HALF+60){const m=rear+9;boards.push(at(m,L-5.1,2.85,Math.PI/2));for(const e of [-1.3,1.3])legs.push(at(m,L-5.1+e,1.7));}
   add(lampPost,poles);add(lamp,lamps);add(plate,boards,board(name));add(leg,legs);
   // A painted board along the edges of every roof.
   const eave=(x:number,y:number)=>sweep(m0-half,m0+half,5,[[x-.03,y-.14],[x-.03,y+.10],[x+.03,y+.10],[x+.03,y-.14]],o,1,true),eaves=[[L-6.6,4.35],[L-.7,4.35],[Rr+.7,4.35],[Rr+6.6,4.35],...islands.flatMap(([a,b])=>[[a+.7,4.75],[b-.7,4.75]])].map(([x,y])=>eave(x,y));
   part('roof edge',eaves.slice(1).reduce((a,b)=>a.merge(b),eaves[0]),mats.pole);
-  const f=furniture.build(name,m0,at,time);for(const m of f.meshes){out.push(m);if(/footbridge|house|roof|bench|post|terminus|trees/.test(m.name))shadow.add(m);} // the rest is small, and mostly under the roof
+  const f=furniture.build(name,m0,back,at,time);for(const m of f.meshes){out.push(m);if(/footbridge|house|roof|bench|post|terminus|trees/.test(m.name))shadow.add(m);} // the rest is small, and mostly under the roof
 out.push(...f.flat);
   out.forEach(m=>place(m,o.x,o.z,o.y));return out;
  }
  let last='',pending:[number,number][]=[];
  return {shadow,stations,/** Sets the platform clocks. */clock(seconds:number){time=seconds;furniture.tell(seconds);},update(x:number,z:number,meters:number,place:Place){
-  for(const s of stationMeters){const d=Math.abs(s.m-meters),have=stations.get(s.name);if(d<1700&&!have)stations.set(s.name,station(s.name,s.m,place));else if(d>2200&&have){have.forEach(m=>{shadow.delete(m);m.dispose();});stations.delete(s.name);}}
+  for(const s of stationMeters){const d=Math.abs(s.m-meters),have=stations.get(s.name);if(d<1700&&!have)stations.set(s.name,station(s.name,s.m,s.back,place));else if(d>2200&&have){have.forEach(m=>{shadow.delete(m);m.dispose();});stations.delete(s.name);}}
   const ci=Math.floor(x/SIZE),cj=Math.floor(z/SIZE),id=ci+','+cj;if(id!==last){last=id;const R=Math.ceil(reach/SIZE);pending=[];for(let i=-R;i<=R;i++)for(let j=-R;j<=R;j++)if(Math.hypot(i,j)*SIZE<reach&&!cells.has((ci+i)+','+(cj+j)))pending.push([ci+i,cj+j]);pending.sort((a,b)=>Math.hypot(a[0]-ci,a[1]-cj)-Math.hypot(b[0]-ci,b[1]-cj));
    for(const [k,c] of cells)if(Math.hypot(c.x-x,c.z-z)>reach+SIZE*1.5){c.meshes.forEach(m=>{shadow.delete(m);m.dispose();});cells.delete(k);}}
   const next=pending.shift();if(next)cells.set(next.join(','),build(next[0],next[1],place));

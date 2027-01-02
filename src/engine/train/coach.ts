@@ -126,8 +126,8 @@ export function createTrain(scene:Scene){
    }
  }
  const alignment=root.getChildTransformNodes(true).map(group=>({group,offset:group.position.z}));
- function setAlignment(resolve?: (offset:number)=>{x:number;y:number;z:number;yaw:number}){
-  for(const {group,offset} of alignment){const p=resolve?.(offset)??{x:0,y:0,z:offset,yaw:0};group.position.set(p.x,p.y,p.z);group.rotation.y=p.yaw;}
+ function setAlignment(resolve?: (offset:number)=>{x:number;y:number;z:number;yaw:number;pitch?:number}){
+  for(const {group,offset} of alignment){const p=resolve?.(offset)??{x:0,y:0,z:offset,yaw:0};group.position.set(p.x,p.y,p.z);group.rotation.set(-(p.pitch??0),p.yaw,0);}
  }
  setView('passenger');
  return {root,interior,exterior,locomotiveExterior,cab,alignment,setView,setAlignment};

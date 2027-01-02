@@ -1,8 +1,8 @@
-"""Downloads one Overture theme for Maharashtra: python fetch_overture.py THEME TYPE OUT.parquet"""
+"""Downloads one Overture theme for Maharashtra, or another box: python fetch_overture.py THEME TYPE OUT.parquet [WEST,SOUTH,EAST,NORTH]"""
 import pyarrow.fs as fs, pyarrow.dataset as ds, pyarrow.compute as pc, pyarrow.parquet as pq, pyarrow as pa, sys, time
 from concurrent.futures import ThreadPoolExecutor
 theme,ty,out=sys.argv[1:4]
-B=(72.7,15.1,79.4,21.4)
+B=tuple(map(float,sys.argv[4].split(','))) if len(sys.argv)>4 else (72.7,15.1,79.4,21.4)
 s3=fs.S3FileSystem(anonymous=True,region='us-west-2')
 base=f'overturemaps-us-west-2/release/2026-12-16.0/theme={theme}/type={ty}'
 files=[f.path for f in s3.get_file_info(fs.FileSelector(base)) if f.size]
