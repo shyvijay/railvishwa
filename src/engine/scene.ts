@@ -24,13 +24,16 @@ import type {Sun} from './status/daylight';
 /** Where the camera stands for the arrival at CSMT, and what it looks at, in metres from the building's middle. */
 const ARRIVE={along:80,side:158,high:40,aim:14,aside:36,up:16};
 export type View='passenger'|'locomotive'|'aerial';
+/** One of several views drawn side by side. */
+export type Pane={view:View;canvas:HTMLCanvasElement};
 export type Quality='low'|'high';
 Effect.ShadersStore.railSkyVertexShader=`precision highp float;attribute vec3 position;uniform mat4 viewProjection;uniform vec3 eye;varying vec3 vDir;void main(){vDir=position;vec4 p=viewProjection*vec4(position*900.+eye,1.);gl_Position=p.xyww;gl_Position.z=p.w*.99999;}`;
 Effect.ShadersStore.railSkyFragmentShader=`precision highp float;varying vec3 vDir;uniform vec4 uSunA;uniform vec4 uSunC;uniform vec4 uTurn;uniform vec4 uCloud;uniform float uTime;uniform float uStars;uniform sampler2D uSkyT;uniform sampler2D uNoiseT;uniform vec4 uAir;uniform vec4 uFog;uniform vec4 uFogC;uniform vec3 eye;uniform vec4 uMoon;uniform float uGlow;
 ${SKY_GLSL}${FOG_GLSL}
 float h31(vec3 p){p=fract(p*.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*p.z);}
 float soft(vec2 p){vec2 w=uTime*vec2(.00042,.00024);return texture2D(uNoiseT,p*.019+w).r*.56+texture2D(uNoiseT,p*.053+w*1.6+.31).a*.44;}
-float puff(vec2 p){vec2 w=uTime*vec2(.00042,.00024);return texture2D(uNoiseT,p*.019+w).r*.50+texture2D(uNoiseT,p*.053+w*1.6+.31).a*.27+texture2D(uNoiseT,p*.16+w*2.2).r*.15+texture2D(uNoiseT,p*.47+w*3.).a*.08;}
+// Fine detail (q) hardly moves from layer to layer: copies of it side by side would show as a comb of lines at the edges.
+float puff(vec2 p,vec2 q){vec2 w=uTime*vec2(.00042,.00024);return texture2D(uNoiseT,p*.019+w).r*.50+texture2D(uNoiseT,p*.053+w*1.6+.31).a*.27+texture2D(uNoiseT,q*.16+w*2.2).r*.15+texture2D(uNoiseT,q*.47+w*3.).a*.08;}
 void main(){vec3 d=normalize(vDir);vec3 c=skyColor(vec3(d.x,max(d.y,.002),d.z));vec3 s=normalize(vec3(uSunA.x*uCloud.w,uSunA.w,uSunA.y*uCloud.w));float nu=dot(d,s);
  c+=uSunC.rgb*(smoothstep(.99994,.99998,nu)*22.+.55*pow(max(nu,0.),900.)+.05*pow(max(nu,0.),60.));
  if(uStars>0.&&d.y>0.){vec3 w=vec3(d.x*uTurn.x+d.z*uTurn.y,d.y,-d.x*uTurn.y+d.z*uTurn.x)*170.;vec3 id=floor(w);float r=h31(id);vec3 f=fract(w)-.5;c+=vec3(.9,.95,1.)*step(.9965,r)*smoothstep(.30,.0,length(f))*(r-.9965)*320.*uStars*smoothstep(0.,.25,d.y);}
@@ -40,7 +43,7 @@ void main(){vec3 d=normalize(vDir);vec3 c=skyColor(vec3(d.x,max(d.y,.002),d.z));
  // Heaped clouds: a few layers between flat bases and domed tops, lit from the sun's side.
  if(d.y>.012){vec2 v=d.xz/(d.y+.055);vec2 p=vec2(v.x*uTurn.x+v.y*uTurn.y,-v.x*uTurn.y+v.y*uTurn.x)*1.5+uTurn.zw;vec2 sv=vec2(uSunA.x*uTurn.x+uSunA.y*uTurn.y,-uSunA.x*uTurn.y+uSunA.y*uTurn.x);
   vec2 away=normalize(p-uTurn.zw+1e-4)*min(1.5,length(v)*.22+.25);float left_=1.;vec3 sum=vec3(0.);float fade=smoothstep(.012,.15,d.y),moon=uMoon.w*(.030+.10*pow(max(dot(d,uMoon.xyz),0.),12.));
-  for(int i=0;i<STEPS;i++){float h=(float(i)+.5)/float(STEPS);vec2 pp=p+away*h;float n=puff(pp)-.515-.085*h*h,a=smoothstep(0.,.055,n)*(h<.34?.62:.85);
+  for(int i=0;i<STEPS;i++){float h=(float(i)+.5)/float(STEPS);vec2 pp=p+away*h;float n=puff(pp,p+away*h*.12)-.515-.085*h*h,a=smoothstep(0.,.055,n)*(h<.34?.62:.85);
    if(a>.004){float toward=soft(pp+sv*.75)-.49,shade=exp(-max(0.,toward)*11.)*mix(.50,1.,h);float rim=pow(max(nu,0.),8.)*(1.-a);
     vec3 lit=uCloud.rgb*mix(.40,.66,h)+uSunC.rgb*(.92*shade+1.2*rim*shade)+vec3(.62,.74,1.)*moon*(.5+shade)+vec3(1.,.58,.30)*uGlow*.55*(1.-h*.6);sum+=lit*a*left_;left_*=1.-a;}
    if(left_<.04)break;}
@@ -89,6 +92,7 @@ export async function createSimulation(canvas:HTMLCanvasElement,quality:Quality)
  const grade=pipeline.imageProcessing;pipeline.imageProcessingEnabled=true;grade.toneMappingEnabled=true;grade.toneMappingType=ImageProcessingConfiguration.TONEMAPPING_ACES;grade.exposure=2.5;grade.contrast=1.06;grade.vignetteEnabled=true;grade.vignetteWeight=1.1;grade.vignetteColor=new Color4(0,0,0,0);grade.vignetteBlendMode=ImageProcessingConfiguration.VIGNETTEMODE_MULTIPLY;
  const seat=model?.furnished?new Vector3(.56,2.40,2.50):new Vector3(.72,2.40,1.98),driver=model?.furnished?{x:-.52,y:2.64,z:8.0,look:7.2}:{x:-.53,y:2.52,z:7.45,look:.9};
  const stands=new Map<Span,Stand>();let view:View='passenger',telephoto=false;
+ let panes:Pane[]|null=null,each=3,turn=0,slow=0,drawn=0,pose=()=>{};
  function setTelephoto(value:boolean){telephoto=value;setView(view);}
  function setView(v:View){
   view=v;train.setView(v);
@@ -116,8 +120,19 @@ export async function createSimulation(canvas:HTMLCanvasElement,quality:Quality)
  // Slow devices trade sharpness for smoothness: two steps at most, judged over sixty frames.
  let frames=0,since=performance.now(),steps=0;
  function pace(){if(steps>1||++frames<60)return;const now=performance.now(),fps=60000/(now-since);frames=0;since=now;if(fps<27&&!document.hidden){steps++;engine.setHardwareScalingLevel(engine.getHardwareScalingLevel()*1.3);}}
- return {backend:'WebGL2',/** 0 to 1: how close another moving train is. */passing:()=>Math.max(traffic?.near??0,passing?.near??0),/** What the train is running through, for the sound. */around:(km:number)=>{const m=metersAtKm(km)+(view==='passenger'?6:head);return {tunnel:enclosed(m),bridge:bridgeAt(m)?1:0};},engine,scene,setView,setTelephoto,/** Fog on or off: a visual effect, not a weather report. */setFog(on:boolean){if(on===foggy)return;foggy=on;air.fog=0;if(lastSky)apply(...lastSky);},update(km:number,elapsed:number,light:Sun,speed=0,next='',time=0){
-  pace();const moved=Math.abs(light.elevation-shown);
+ /** Draws the picture, or all pictures of a split view. A device that cannot draw three in time draws fewer per frame, in turn. */
+ function draw(){
+  if(!panes){pose();scene.render();return;}
+  const now=performance.now();if(++drawn>20){slow+=(now-since-slow)*.06;if(drawn>50&&slow>30&&each>1){each--;drawn=0;}}else slow=0;since=now;
+  const from=engine.getRenderingCanvas()!;
+  for(let i=0;i<each;i++){
+   const {view:v,canvas}=panes[turn++%panes.length];if(i){engine.endFrame();engine.beginFrame();} // the engine keeps some buffers per frame
+   setView(v);pose();scene.render();
+   if(canvas.width!==from.width||canvas.height!==from.height){canvas.width=from.width;canvas.height=from.height;}canvas.getContext('2d')!.drawImage(from,0,0);
+  }
+ }
+ return {backend:'WebGL2',/** 0 to 1: how close another moving train is. */passing:()=>Math.max(traffic?.near??0,passing?.near??0),/** What the train is running through, for the sound. */around:(km:number)=>{const m=metersAtKm(km)+(view==='passenger'&&!panes?6:head);return {tunnel:enclosed(m),bridge:bridgeAt(m)?1:0};},engine,scene,setView,setTelephoto,draw,/** Draws these views in turn, each onto its own canvas; null for the one view on the engine's. */setPanes(list:Pane[]|null,alone:View){panes=list;each=3;drawn=0;frames=0;since=performance.now();setView(alone);},/** Fog on or off: a visual effect, not a weather report. */setFog(on:boolean){if(on===foggy)return;foggy=on;air.fog=0;if(lastSky)apply(...lastSky);},update(km:number,elapsed:number,light:Sun,speed=0,next='',time=0){
+  if(!panes)pace();const moved=Math.abs(light.elevation-shown);
   if(first||moved>3){apply(computeSky(light.elevation*Math.PI/180),light.elevation);work=null;}
   else if(!work&&moved>(light.elevation>12?.6:.15)){target=light.elevation;work=skySteps(target*Math.PI/180);}
   for(let i=0;work&&i<4;i++){const r=work.next();if(r.done){apply(r.value,target);work=null;}}
@@ -126,8 +141,9 @@ export async function createSimulation(canvas:HTMLCanvasElement,quality:Quality)
   const rush=Math.abs(km-placed)>.012;
   {const d=Math.abs(km-placed)*1000;if(d<3000)air.motion+=(Math.min(d,1.5)-air.motion)*(d?.25:1);}if(Math.abs(km-placed)>1.5)catching=true;placed=km; // after a jump the new place is built quickly
   world.places.clock(time);for(const m of world.signs)m.emissiveColor=lampColour(.75*evening,1);const w=world.update(km,first?900:catching?60:rush?12:low?3:5,time,life);first=false;catching=w.left>0&&catching;train.setAlignment(w.carriage);passing?.update(metersAtKm(km),time);traffic?.update(metersAtKm(km),time,passing?.locals);
+  pose=()=>{
   const covered=enclosed(metersAtKm(km)+(view==='passenger'?6:head),25,10),lit=Math.max(evening,covered,foggy?.4:0);if(Math.abs(lit-dark)>.02||lit!==dark&&(lit===0||lit===1)){dark=lit;model?.light(lit);traffic?.light(lit);passing?.light(lit);}air.beam=Math.max(evening*1.6,covered*1.3,foggy?.8:0);
-  air.fog=foggy?fogAt(metersAtKm(km)):0;if(foggy){const lamps=evening*cityAt(metersAtKm(km));air.fogColour=[fogBase[0]+.030*lamps,fogBase[1]+.021*lamps,fogBase[2]+.012*lamps,fogBase[3]];}air.inside=view==='aerial'?0:1;{const at=metersAtKm(km)+camera.position.z,t=tunnelAt(at);air.deep=t?Math.max(.01,Math.min(at-t.from,t.to-at)):0;}air.shaft=mix(.35,3.2,Math.min(1,air.fog/.005))*mix(.55,1,evening);
+  air.fog=foggy?fogAt(metersAtKm(km)):0;if(foggy){const lamps=evening*cityAt(metersAtKm(km));air.fogColour=[fogBase[0]+.030*lamps,fogBase[1]+.021*lamps,fogBase[2]+.012*lamps,fogBase[3]];}air.inside=view==='aerial'?0:1;air.shaft=mix(.35,3.2,Math.min(1,air.fog/.005))*mix(.55,1,evening);
   people?.update(metersAtKm(km),view==='passenger'?6:telephoto&&view==='aerial'?0:head+6,view==='aerial'?camera.position.y-3:0,life,world.place);birds.update(metersAtKm(km),life,evening);if(view==='locomotive')model?.desk(speed,next);
   mirror.update(metersAtKm(km)+(view==='aerial'?0:head),view==='aerial');
   if(view==='locomotive'){const p=w.carriage(head),c=Math.cos(p.yaw),s=Math.sin(p.yaw),rise=Math.sin(p.pitch);camera.position.set(p.x+driver.x*c+driver.z*s,p.y+driver.y+driver.z*rise+(Math.sin(elapsed*7.1)+.6*Math.sin(elapsed*11.7))*.005*Math.min(1.3,speed/100),p.z-driver.x*s+driver.z*c);camera.setTarget(new Vector3(camera.position.x+65*s,camera.position.y-driver.look+65*rise,camera.position.z+65*c));}
@@ -149,6 +165,7 @@ export async function createSimulation(canvas:HTMLCanvasElement,quality:Quality)
    else{const x=74,z=-88,o=w.origin,c=Math.cos(o.heading),s=Math.sin(o.heading);camera.fov=.40;camera.position.set(x,Math.max(30,world.land.height(o.x+x*c+z*s,o.z-x*s+z*c)-o.y+9),z);camera.setTarget(new Vector3(0,3,2));}
   }
   curtain.update(elapsed);if(view==='passenger'){const p=w.carriage(0).pitch;camera.rotation.z=-p;camera.position.y=2.40+seat.z*Math.sin(p)+Math.sin(elapsed*5.2)*(.003+.008*Math.min(1.3,speed/100));}else camera.rotation.z=0;
+  {const at=metersAtKm(km)+camera.position.z,t=tunnelAt(at);air.deep=t?Math.max(.01,Math.min(at-t.from,t.to-at)):0;}
   // Sun direction, turned into the train's own frame.
   const a=light.azimuth*Math.PI/180,e=light.elevation*Math.PI/180,sx=Math.sin(a)*air.cos-Math.cos(a)*air.sin,sz=Math.sin(a)*air.sin+Math.cos(a)*air.cos,low_=Math.max(e,.02);
   air.sunX=sx;air.sunZ=sz;air.time=performance.now()/1000;
@@ -162,5 +179,6 @@ export async function createSimulation(canvas:HTMLCanvasElement,quality:Quality)
   glow.update(camera.position,air.fog,evening,()=>[...[...world.places.stations.values()].flat().filter(m=>m.name==='station lamp'||m.name==='terminus clock').map(m=>(m.name==='station lamp'?[m,STATION,0]:[m,CLOCK,-1]) as [Mesh,number,number]),...world.trackside.lens.map(({c,m})=>[m,c==='green'?GREEN:c==='yellow'?YELLOW:RED,-1] as [Mesh,number,number]),[world.city.lamps,STREET,0],...[...world.track.lamps(),...world.overpasses.lamps()].map(m=>[m,STREET,0] as [Mesh,number,number])],[...(passing?.beacons??[]),...(traffic?.beacons??[])],own);
   skyMat.setVector4('uAir',{x:air.time,y:air.mist,z:air.beam,w:air.nose} as never);skyMat.setVector4('uFog',{x:air.fog,y:air.inside,z:air.shaft,w:air.deep} as never);skyMat.setVector4('uFogC',{x:air.fogColour[0],y:air.fogColour[1],z:air.fogColour[2],w:air.fogColour[3]} as never);
   list.renderList=[...fixed,...world.plants.shadow,...world.places.shadow,...world.works.shadow,...world.trackside.shadow,...world.city.shadow,...world.overpasses.shadow,...(passing?.shadow??[]),...(traffic?.shadow??[]),...(people?.shadow??[])].filter(m=>m.isEnabled());
+  };
  },dispose(){scene.dispose();engine.dispose();}};
 }

@@ -57,3 +57,19 @@ ol.stations{list-style:none;margin:0;padding:0}
 .intro .picker-panel p{margin:8px 4px 0;font-size:12px;color:var(--muted)}.return{color:var(--accent);display:inline-block;padding:10px 0;margin-left:6px}
 .trainline span{display:inline-block;padding:4px 0}
 .stations{max-height:384px;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+
+/* A station name board, in the yellow and black of the real ones. */
+.station-label{position:absolute;z-index:2;top:16px;left:50%;transform:translateX(-50%);max-width:62%;text-align:center;pointer-events:none;display:grid;justify-items:center;gap:5px}
+.station-label div{background:#f4c91d;color:#14140f;border:2px solid #14140f;outline:2px solid #f4c91d;border-radius:3px;padding:6px 18px;display:grid;line-height:1.2}
+.station-label span{font-size:17px;font-weight:700}.station-label strong{font-size:18px;letter-spacing:.5px}
+.station-label small{background:#111c18e6;border-radius:6px;padding:4px 10px;font-size:13px;color:#fff}
+/* All three views and the status, in four equal parts. The engine draws on its own hidden canvas, which has the size of one part. */
+.panes{position:absolute;inset:0;display:grid;grid-template:repeat(2,minmax(0,1fr))/repeat(2,minmax(0,1fr));gap:2px;background:var(--bg)}
+.tile{position:relative;overflow:hidden;min-height:0}.tile canvas{width:100%;height:100%;display:block}
+.tile .glass-button{position:absolute;left:10px;bottom:10px;min-height:40px;padding:8px 13px;font-size:13px}
+.tile.status{background:var(--panel);display:flex;flex-direction:column;justify-content:center;gap:6px;padding:16px 22px;font-size:14px}.tile.status>strong{font-size:17px}
+.tile.status .cab{position:static;background:none;border:0;padding:8px 0 0}
+.scene.split>canvas{width:calc(50% - 1px);height:calc(50% - 1px);visibility:hidden}
+.scene.split .scene-top .location{display:none}.scene.split .scene-top{justify-content:flex-end}
+@media(max-width:560px){.station-label{top:10px}.station-label span{font-size:14px}.station-label strong{font-size:14px}.station-label div{padding:4px 12px}
+ .scene.split{height:auto;min-height:0}.scene.split .panes{position:static;grid-template:none/minmax(0,1fr)}.scene.split .tile:not(.status),.scene.split>canvas{width:100%;height:auto;aspect-ratio:16/10}.scene.split:fullscreen{overflow:auto}.scene.split .simulated{position:static;display:block;padding:8px 14px;background:var(--panel)}}

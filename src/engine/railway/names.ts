@@ -1,0 +1,3 @@
+import {chosen} from './active';
+/** Each station's name in Marathi, Hindi and English, as on its boards. */
+export const NAMES:Record<string,[string,string,string]>={...Object.fromEntries((chosen?.info.halts??[]).map(h=>[h.name,[h.mr,h.hi,h.name.toUpperCase()]])),...Object.fromEntries((chosen?.file.stations??[]).filter(s=>s[2]||s[3]).map(s=>[s[1],[s[2]||s[3],s[3]||s[2],s[1].toUpperCase()]])),'Pune Junction':['पुणे जंक्शन','पुणे जंक्शन','PUNE JN.'],Lonavala:['लोणावळा','लोनावला','LONAVLA'],Khandala:['खंडाळा','खंडाला','KHANDALA'],Karjat:['कर्जत','कर्जत','KARJAT'],Kalyan:['कल्याण','कल्याण','KALYAN'],Dadar:['दादर','दादर','DADAR'],'Mumbai CSMT':['मुंबई छ.शि.म.ट.','मुंबई छ.शि.म.ट.','MUMBAI CSMT']};

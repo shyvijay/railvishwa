@@ -1,5 +1,7 @@
 import type {View} from '../engine/scene';
 import type {TrainStatus} from '../engine/status/status';
+import {NAMES} from '../engine/railway/names';
+import type {AtStation} from '../engine/status/station';
 import {train} from '../engine/railway/active';
 import {clockText,durationText} from '../engine/status/timetable';
 
@@ -9,6 +11,16 @@ export function headline(s:TrainStatus,time:number,day=''){
   if(s.phase==='halt')return `Stopped at ${s.at!.name}`;
   if(s.phase==='arrived')return `Arrived at ${s.at!.name}`;
   return `Next stop ${s.next!.name} in ${durationText(s.eta!-time)}`;
+}
+const BOARD={stopped:'Stopped here',arriving:'Arriving',leaving:'Leaving',crossing:'Crossing, no stop'};
+/** A station's yellow name board, shown while the train stands there or runs through. */
+export function StationLabel({at,status:s}:{at:AtStation;status:TrainStatus}){
+  const [mr,,en]=NAMES[at.name]??['','',at.name.toUpperCase()];
+  return <div className="station-label" role="status"><div>{mr&&<span lang="mr">{mr}</span>}<strong>{en}</strong></div><small>{at.state==='stopped'?s.departs!==null?`Stopped, departs ${clockText(s.departs)}`:'Arrived':BOARD[at.state]}</small></div>;
+}
+/** The fourth quarter of the split view: the status in one place. */
+export function SplitStatus(p:{status:TrainStatus;time:number;day?:string}){
+  return <div className="tile status"><strong>{train.number} {train.name}</strong><span>{headline(p.status,p.time,p.day)}</span><Hud view="locomotive" {...p}/></div>;
 }
 /** The same status, shown as each place on the train would show it. */
 export default function Hud({view,status:s,time,day}:{view:View;status:TrainStatus;time:number;day?:string}){
