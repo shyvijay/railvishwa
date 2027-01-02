@@ -98,7 +98,8 @@ export function fitModel(scene:Scene,air:Air,train:Train,parts:Part[],coaches:nu
  for(const a of [...train.alignment])if(a.group.name==='carriage'){a.group.dispose();train.alignment.splice(train.alignment.indexOf(a),1);}
  for(let k=1;k<coaches;k++){const g=new TransformNode('carriage',scene);g.parent=train.root;fit('coach',g,PITCH,k===coaches-1&&!VANDE,k<18);at(g,-k*PITCH);}
  if(!VANDE){ // the last vehicle carries a yellow cross and an LV board, so that staff can see the train is complete
-  const k=kit(),yellow:RGB=[.93,.72,.08],z=-11.84;k.box(0,2.08,z,2.52,.15,.014,yellow,0,Math.atan2(2.1,1.38)).box(0,2.08,z-.008,2.52,.15,.014,yellow,0,-Math.atan2(2.1,1.38));
+  const k=kit(),yellow:RGB=[.93,.72,.08],z=-11.84;const angle=Math.atan2(2.1,1.38);
+  for(const sign of [-1,1])k.box(0,2.08,z-(sign<0?.008:0),1.512,.09,.014,yellow,0,sign*angle);
   k.box(.96,1.72,-11.66,.34,.30,.02,yellow).box(.96,1.72,-11.672,.30,.26,.012,[.05,.05,.05]);
   for(const [x,y,w,h,r] of [[1.035,1.72,.022,.16,0],[1.0,1.65,.085,.022,0],[.925,1.72,.022,.165,.27],[.885,1.72,.022,.165,-.27]] as const)k.box(x,y,-11.682,w,h,.01,yellow,0,r);
   const m=k.mesh('last vehicle marks',scene);m.material=look(scene,air,'last vehicle marks','solid',{color:'#ffffff',spec:.1});m.parent=coaches===1?train.exterior:train.alignment.find(a=>a.offset===-(coaches-1)*PITCH)!.group;
