@@ -22,7 +22,7 @@ import {look,dress,uploadSky,SKY_GLSL} from './world/look';
 import {skySteps,computeSky,type Sky} from './world/sky';
 import {smooth,mix} from './world/noise';
 import {createPilot} from './world/drone';
-import {FOG_GLSL,LAMP_Y,HEADLIGHT,STATION,GREEN,YELLOW,RED,CLOCK,STREET,fogAt,cityAt,soften,createGlow} from './world/fog';
+import {FOG_GLSL,LAMP_Y,DIP,HEADLIGHT,STATION,GREEN,YELLOW,RED,CLOCK,STREET,fogAt,cityAt,soften,createGlow} from './world/fog';
 import type {Sun} from './status/daylight';
 import type {Call} from './status/call';
 import {platformShot} from './world/platformshot';
@@ -33,7 +33,7 @@ const ARRIVE={along:80,side:158,high:40,aim:14,aside:36,up:16};
 export type View='passenger'|'locomotive'|'aerial'|'drone';
 export type Quality='low'|'high';
 Effect.ShadersStore.railSkyVertexShader=`precision highp float;attribute vec3 position;uniform mat4 viewProjection;uniform vec3 eye;varying vec3 vDir;void main(){vDir=position;vec4 p=viewProjection*vec4(position*900.+eye,1.);gl_Position=p.xyww;gl_Position.z=p.w*.99999;}`;
-Effect.ShadersStore.railSkyFragmentShader=`precision highp float;varying vec3 vDir;uniform vec4 uSunA;uniform vec4 uSunC;uniform vec4 uTurn;uniform vec4 uCloud;uniform float uTime;uniform float uStars;uniform sampler2D uSkyT;uniform sampler2D uNoiseT;uniform vec4 uAir;uniform vec4 uFog;uniform vec4 uFogC;uniform vec3 eye;uniform vec4 uMoon;uniform float uGlow;
+Effect.ShadersStore.railSkyFragmentShader=`precision highp float;varying vec3 vDir;uniform vec4 uSunA;uniform vec4 uSunC;uniform vec4 uTurn;uniform vec4 uCloud;uniform float uTime;uniform float uStars;uniform sampler2D uSkyT;uniform sampler2D uNoiseT;uniform vec4 uAir;uniform vec4 uFog;uniform vec4 uFogC;uniform vec4 uLamp;uniform vec4 uWay;uniform vec3 eye;uniform vec4 uMoon;uniform float uGlow;
 ${SKY_GLSL}${FOG_GLSL}
 float h31(vec3 p){p=fract(p*.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*p.z);}
 float soft(vec2 p){vec2 w=uTime*vec2(.00042,.00024);return texture2D(uNoiseT,p*.019+w).r*.56+texture2D(uNoiseT,p*.053+w*1.6+.31).a*.44;}
@@ -83,7 +83,7 @@ export async function createSimulation(canvas:HTMLCanvasElement,quality:Quality,
   const cabin=mesh.isDescendantOf(train.interior)&&m.alpha===1;if(m.name==='headlight')lamps.push(m);
   dress(m,air,/paint|livery|trim|window|glass|roof/.test(m.name)?'gloss':'solid');if(cabin&&/panel|upholstery|floor|curtain|laminate|livery/.test(m.name))inside.push({m,c:m.diffuseColor.clone()});}
  // Sky
- const dome=MeshBuilder.CreateIcoSphere('sky dome',{radius:1,subdivisions:3,sideOrientation:Mesh.BACKSIDE},scene),skyMat=new ShaderMaterial('sky',scene,'railSky',{attributes:['position'],uniforms:['viewProjection','eye','uSunA','uSunC','uTurn','uCloud','uTime','uStars','uAir','uFog','uFogC','uMoon','uGlow'],samplers:['uSkyT','uNoiseT'],defines:[`#define STEPS ${low?3:6}`]});
+ const dome=MeshBuilder.CreateIcoSphere('sky dome',{radius:1,subdivisions:3,sideOrientation:Mesh.BACKSIDE},scene),skyMat=new ShaderMaterial('sky',scene,'railSky',{attributes:['position'],uniforms:['viewProjection','eye','uSunA','uSunC','uTurn','uCloud','uTime','uStars','uAir','uFog','uFogC','uLamp','uWay','uMoon','uGlow'],samplers:['uSkyT','uNoiseT'],defines:[`#define STEPS ${low?3:6}`]});
  skyMat.backFaceCulling=false;skyMat.disableDepthWrite=true;dome.material=skyMat;dome.alwaysSelectAsActiveMesh=true;dome.isPickable=false;skyMat.setTexture('uSkyT',air.sky);skyMat.setTexture('uNoiseT',air.noise);
  // Shadows: sharp beside the train, softer and coarser with distance.
  const shadow=new SteadyShadows(world.root,low?1024:2048,sun);shadow.numCascades=low?2:4;shadow.lambda=low?.95:.88;shadow.shadowMaxZ=air.shade;shadow.stabilizeCascades=true;shadow.cascadeBlendPercentage=low?0:.12;shadow.depthClamp=true;
@@ -191,10 +191,13 @@ export async function createSimulation(canvas:HTMLCanvasElement,quality:Quality,
   if(byMoon){sun.direction.set(-mx*MC,-MS,-mz*MC);sun.diffuse=new Color3(.085,.108,.16).scale(moon);}else sun.direction.set(-sx*Math.cos(low_),-Math.sin(low_),-sz*Math.cos(low_));sun.setEnabled(light.elevation>-1||byMoon&&moon>.05&&!foggy);
   skyMat.setVector4('uMoon',{x:mx*.974,y:.225,z:mz*.974,w:foggy?0:moon} as never);skyMat.setFloat('uGlow',.075*evening*air.town*moon);air.windows=evening;
   skyMat.setVector3('eye',camera.position);skyMat.setVector4('uSunA',{x:sx,y:sz,z:air.y,w:Math.sin(e)} as never);skyMat.setVector4('uSunC',{x:air.sunR,y:air.sunG,z:air.sunB,w:0} as never);skyMat.setVector4('uTurn',{x:air.cos,y:air.sin,z:w.origin.x*.0004,w:w.origin.z*.0004} as never);skyMat.setFloat('uTime',air.time);
+  // The headlight sits on the engine's nose and turns with it, on curves and on slopes.
+  {const q=w.carriage(head),vande=service.rake==='vande',z=vande?9.4:9.7,y=vande?1.51:LAMP_Y,s=Math.sin(q.yaw),c=Math.cos(q.yaw),t=Math.tan(q.pitch);air.lamp=[q.x+z*s,q.y+y+z*t,q.z+z*c,vande?9:3];air.way=[s,c,t-DIP,0];}
   // Glow around lamps, wherever fog or darkness shows it.
-  const p=w.carriage(head),pc=Math.cos(p.yaw),ps=Math.sin(p.yaw),own=outdoors?(service.rake==='vande'?[[-1.37,1.51,9.36],[1.37,1.51,9.36]]:[[0,LAMP_Y,9.6],[-.92,1.74,10.2],[.92,1.74,10.2]]).map(([x,y,z])=>({x:p.x+x*pc+z*ps,y:p.y+y,z:p.z-x*ps+z*pc,fx:ps,fz:pc,kind:HEADLIGHT})):undefined;
+  const p=w.carriage(head),pc=Math.cos(p.yaw),ps=Math.sin(p.yaw),own=outdoors?(service.rake==='vande'?[[-1.37,1.51,9.36],[1.37,1.51,9.36]]:[[0,LAMP_Y,9.6],[-.92,1.74,10.2],[.92,1.74,10.2]]).map(([x,y,z])=>({x:p.x+x*pc+z*ps,y:p.y+y+z*Math.tan(p.pitch),z:p.z-x*ps+z*pc,fx:ps,fz:pc,kind:HEADLIGHT})):undefined;
   glow.update(camera.position,air.fog,evening,()=>[...[...world.places.stations.values()].flat().filter(m=>m.name==='station lamp'||m.name==='terminus clock').map(m=>(m.name==='station lamp'?[m,STATION,0]:[m,CLOCK,-1]) as [Mesh,number,number]),...world.trackside.lens.map(({c,m})=>[m,c==='green'?GREEN:c==='yellow'?YELLOW:RED,-1] as [Mesh,number,number]),[world.city.lamps,STREET,0],[world.streetlife.lamps,STREET,0],...[...world.track.lamps(),...world.overpasses.lamps()].map(m=>[m,STREET,0] as [Mesh,number,number])],[...(passing?.beacons??[]),...(traffic?.beacons??[])],own);
   skyMat.setVector4('uAir',{x:air.time,y:air.mist,z:air.beam,w:air.nose} as never);skyMat.setVector4('uFog',{x:air.fog,y:air.inside,z:air.shaft,w:air.deep} as never);skyMat.setVector4('uFogC',{x:air.fogColour[0],y:air.fogColour[1],z:air.fogColour[2],w:air.fogColour[3]} as never);
-  list.renderList=[...held,...world.plants.shadow,...world.places.shadow,...world.works.shadow,...world.trackside.shadow,...world.city.shadow,...world.overpasses.shadow,...world.streetlife.shadow,...world.scenery.shadow,...(passing?.shadow??[]),...(traffic?.shadow??[]),...(people?.shadow??[])].filter(m=>m.isEnabled());
+  skyMat.setVector4('uLamp',{x:air.lamp[0],y:air.lamp[1],z:air.lamp[2],w:air.lamp[3]} as never);skyMat.setVector4('uWay',{x:air.way[0],y:air.way[1],z:air.way[2],w:0} as never);
+  list.renderList=[...held,...world.plants.shadow,...world.places.shadow,...world.works.shadow,...world.trackside.shadow,...world.city.shadow,...world.overpasses.shadow,...world.streetlife.shadow,...world.scenery.shadow,...world.monkeys.shadow,...(passing?.shadow??[]),...(traffic?.shadow??[]),...(people?.shadow??[])].filter(m=>m.isEnabled());
  },dispose(){scene.dispose();engine.dispose();}};
 }

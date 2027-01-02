@@ -1,7 +1,9 @@
 import {createCity} from './city';
 import {createShores,type Shores} from './shores';
 import {createStreetlife} from './streetlife';
-import {createScenery} from './scenery';
+import {createScenery,fallsNear} from './scenery';
+import {createWinter,SNOW} from './winter';
+import {createMonkeys} from './monkeys';
 import {type StandardMaterial,Color3,TransformNode,Matrix,type BaseTexture,type Scene} from '@babylonjs/core';
 import {poseAtMeters,metersAtKm,relativePose} from '../railway/geography';
 import {createLand,type Heights} from './land';
@@ -29,8 +31,9 @@ export function createWorld(scene:Scene,low:boolean,heights?:Heights,shores?:Sho
  const plants=createPlants(scene,root,land,{leaf:look(scene,air,'leaves and bark','leaf',{map:leafTexture(scene),alphaTest:true,doubleSided:true}),frond:look(scene,air,'palm fronds','leaf',{map:frondTexture(scene),alphaTest:true,doubleSided:true}),grass:look(scene,air,'grass','grass',{map:grassTexture(scene),alphaTest:true,doubleSided:true}),stone:look(scene,air,'basalt','stone',{map:stones})},low);
  const track=createTrack(scene,root,{sleeper:look(scene,air,'sleepers','tie',{map:sleeperTexture(scene)}),ballast:look(scene,air,'ballast','ballast',{map:stones}),rail:look(scene,air,'rail steel','rail',{color:'#7d746c',spec:.45}),concrete,pole,wire:look(scene,air,'copper wire','solid',{color:'#3c342e'}),lamp},low);
  const masonry=masonryTexture(scene),tunnelLamp=look(scene,air,'tunnel lamp','solid',{color:'#ffffff'});tunnelLamp.emissiveColor=new Color3(1.0,.62,.28);
+ air.snow=SNOW;const ice=look(scene,air,'ice','gloss',{color:'#eaf6ff',spec:.5}),winter=createWinter(scene,root,ice,low),monkeys=createMonkeys(scene,land,look(scene,air,'monkey fur','solid',{color:'#ffffff'}),low);
  const water=look(scene,air,'creek','water',{color:'#2b3b34',spec:.5}),rivers=createShores(scene,root,shores,water,low),
-  scenery=createScenery(scene,root,land,{rock:look(scene,air,'cliff','solid',{color:'#ffffff',doubleSided:true}),wall:look(scene,air,'fort walls','solid',{color:'#ffffff'}),fall:look(scene,air,'falling water','solid',{alphaTest:true,doubleSided:true})},low),
+  scenery=createScenery(scene,root,land,{rock:look(scene,air,'cliff','solid',{color:'#ffffff',doubleSided:true}),wall:look(scene,air,'fort walls','solid',{color:'#ffffff'}),fall:look(scene,air,'falling water','solid',{alphaTest:true,doubleSided:true}),mist:look(scene,air,'spray','solid',{doubleSided:true}),ice},low),
   streetlife=createStreetlife(scene,root,land,{solid:look(scene,air,'street paint','solid',{color:'#ffffff'}),road:look(scene,air,'yard floor','solid',{color:'#6d6a64'}),light:look(scene,air,'yard lights','solid',{color:'#3b3d3c'})},low);
  const works=createWorks(scene,root,{lining:look(scene,air,'tunnel lining','solid',{map:masonry}),stone:look(scene,air,'masonry','solid',{map:masonry}),trim:look(scene,air,'dressed stone','solid',{color:'#9c9282'}),steel:look(scene,air,'bridge steel','paint',{color:'#5d6a6c',spec:.12}),pale:look(scene,air,'pale bridge steel','paint',{color:'#a7b0b3',spec:.14}),water,lamp:tunnelLamp},low,(m,side)=>{const p=poseAtMeters(m);return land.height(p.x+Math.cos(p.heading)*side,p.z-Math.sin(p.heading)*side)-p.y;},s=>!!shores&&[.15,.3,.4,.5,.6,.7,.85].some(t=>{const p=poseAtMeters(s.from+(s.to-s.from)*t);return shores.inside(p.x,p.z)>2;}));
  const lens=(name:string)=>look(scene,air,`signal ${name}`,'solid',{color:'#101010'}),trackside=createTrackside(scene,root,land,{solid:look(scene,air,'trackside paint','solid',{color:'#ffffff'}),wire:look(scene,air,'power line','solid',{color:'#33383a',doubleSided:true}),lens:{green:lens('green'),yellow:lens('yellow'),red:lens('red')},print:t=>look(scene,air,'trackside print','solid',{map:t,alphaTest:true})},low);
@@ -42,10 +45,10 @@ export function createWorld(scene:Scene,low:boolean,heights?:Heights,shores?:Sho
  const bend=new Float32Array(16),rise=new Float32Array(16);
  let ax=0,ay=0,az=0,set=false;const placed=new Map<TransformNode,[number,number,number]>();
  const place=(m:TransformNode,x:number,z:number,y=0)=>{if(!placed.has(m))m.onDisposeObservable.addOnce(()=>placed.delete(m));placed.set(m,[x,y,z]);m.position.set(x-ax,y-ay,z-az);};
- return {root,place,rivers,streetlife,scenery,overpasses,beams,works,trackside,city,air,land,terrain,plants,places,track,lamp,paving,paint,flood,signs,update(km:number,budgetMs=5,time=0,life=time){
+ return {root,place,winter,monkeys,rivers,streetlife,scenery,overpasses,beams,works,trackside,city,air,land,terrain,plants,places,track,lamp,paving,paint,flood,signs,update(km:number,budgetMs=5,time=0,life=time){
   const meters=metersAtKm(km),o=poseAtMeters(meters);
   if(!set||Math.hypot(o.x-ax,o.z-az)>3000){set=true;ax=Math.round(o.x);ay=Math.round(o.y);az=Math.round(o.z);for(const [m,[x,y,z]] of placed)m.position.set(x-ax,y-ay,z-az);}
-  const left=terrain.update(o.x,o.z,budgetMs,place)+(track.update(meters,place),works.update(meters,place),rivers.update(o.x,o.z,place),streetlife.update(meters,life,place),trackside.update(meters,meters+30,place),city.update(o.x,o.z,o.y,meters,place),places.update(o.x,o.z,meters,place,budgetMs)+overpasses.update(meters,life,place)+scenery.update(o.x,o.z,meters,life,place))+plants.update(o.x,o.z,budgetMs,place);
+  const left=terrain.update(o.x,o.z,budgetMs,place)+(track.update(meters,place),works.update(meters,place),rivers.update(o.x,o.z,place),streetlife.update(meters,life,place),trackside.update(meters,meters+30,place),city.update(o.x,o.z,o.y,meters,place),places.update(o.x,o.z,meters,place,budgetMs)+overpasses.update(meters,life,place)+scenery.update(o.x,o.z,meters,life,place)+winter.update(meters,place))+plants.update(o.x,o.z,budgetMs,place,()=>fallsNear(land,meters,2200));monkeys.update(meters,life,RAIL);
   const c=Math.cos(o.heading),s=Math.sin(o.heading),dx=ax-o.x,dz=az-o.z;root.position.set(dx*c-dz*s,ay-o.y-RAIL,dx*s+dz*c);root.rotation.y=-o.heading;
   air.x=o.x-WRAP*Math.round(o.x/WRAP);air.y=o.y;air.z=o.z-WRAP*Math.round(o.z/WRAP);air.cos=c;air.sin=s;
  // Where daylight ends, for the two nearest tunnels.

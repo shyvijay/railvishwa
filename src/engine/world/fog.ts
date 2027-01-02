@@ -21,8 +21,12 @@ export function throughBeam(q:number[],d:number[],reach:number):[number,number]|
  const s=Math.sqrt(k),r0=(-B-s)/A,r1=(-B+s)/A,lo=Math.min(r0,r1),hi=Math.max(r0,r1),a=Math.max(0,A>0?lo:d[2]>0?hi:-1e9),b=Math.min(reach,A>0?hi:d[2]>0?1e9:lo);return b>a&&q[2]+d[2]*(a+b)/2>0?[a,b]:undefined;}
 /** Squared tangent of the beam's half angle, how far it dips per metre, and the height of the lamp. */
 export const SPREAD=.022,DIP=.022,LAMP_Y=3.73;
+/** Where the lamps are, which way they shine and how far behind them the beam would meet in one point, so that it leaves the nose as wide as the lamps stand apart. */
+export type Headlamp={x:number;y:number;z:number;/** The engine's heading and climb, in the viewer's frame. */yaw:number;pitch:number;back:number};
+/** A point as the lamp sees it: to its right, above its axis, and ahead along it. The shader does the same. */
+export function toLamp(l:Headlamp,x:number,y:number,z:number):[number,number,number]{const a=x-l.x,b=z-l.z,s=Math.sin(l.yaw),c=Math.cos(l.yaw),ahead=a*s+b*c;return [a*c-b*s,y-l.y-(Math.tan(l.pitch)-DIP)*ahead,ahead+l.back];}
 const f=(n:number)=>n.toFixed(4);
-/** Needs uAir (time, mist, headlight, nose), uFog (density, inside the train, beam in the air, metres to the portal inside a tunnel) and uFogC (colour, brightening towards the sun). */
+/** Needs uLamp (the headlight's place and how far back its beam meets), uWay (sine and cosine of its heading, its slope), uAir (time, mist, headlight, nose), uFog (density, inside the train, beam in the air, metres to the portal inside a tunnel) and uFogC (colour, brightening towards the sun). */
 export const FOG_GLSL=`
 float fogLayer(float y){return min(1.6,exp(-(y-6.)/${f(LAYER)}));}
 float fogClear(float eye,float y,float dist){return exp(-uFog.x*dist*(fogLayer(eye)+4.*fogLayer((eye+y)*.5)+fogLayer(y))/6.);}
@@ -30,15 +34,21 @@ vec3 fogColour(vec3 d,vec3 sun){return uFogC.rgb*(1.+.10*clamp(d.y*4.,0.,1.)+uFo
 // Light from the headlight, scattered towards the eye along the part of the ray that crosses its beam.
 vec3 beamLight(vec3 o,vec3 d,float dist){
  float power=uAir.z*uFog.z;if(power<=0.)return vec3(0.);
- vec3 q=o-vec3(0.,${f(LAMP_Y)},uAir.w);q.y+=${f(DIP)}*q.z;vec3 e=d;e.y+=${f(DIP)}*e.z;
+ vec3 w=o-uLamp.xyz,q=vec3(w.x*uWay.y-w.z*uWay.x,w.y,w.x*uWay.x+w.z*uWay.y),e=vec3(d.x*uWay.y-d.z*uWay.x,d.y,d.x*uWay.x+d.z*uWay.y);q.y-=uWay.z*q.z;e.y-=uWay.z*e.z;q.z+=uLamp.w;
  float A=dot(e.xy,e.xy)-${f(SPREAD)}*e.z*e.z,B=dot(q.xy,e.xy)-${f(SPREAD)}*q.z*e.z,C=dot(q.xy,q.xy)-${f(SPREAD)}*q.z*q.z,k=B*B-A*C;if(k<=0.||abs(A)<1e-7)return vec3(0.);
  float s=sqrt(k),r0=(-B-s)/A,r1=(-B+s)/A,lo=min(r0,r1),hi=max(r0,r1);
- float a=max(0.,A>0.?lo:(e.z>0.?hi:-1e5)),b=min(min(dist,400.),A>0.?hi:(e.z>0.?1e5:lo));if(b<=a||q.z+e.z*(a+b)*.5<=0.)return vec3(0.);
+ float a=max(0.,A>0.?lo:(e.z>0.?hi:-1e5)),b=min(min(dist,400.),A>0.?hi:(e.z>0.?1e5:lo));
+ // Nothing shines behind the lamps themselves.
+ float front=(uLamp.w-q.z)/(abs(e.z)<1e-5?1e-5:e.z);if(e.z>0.)a=max(a,front);else b=min(b,front);
+ if(b<=a||q.z+e.z*(a+b)*.5<=0.)return vec3(0.);
  vec3 m=q+e*(a+b)*.5;float edge=dot(m.xy,m.xy)/(${f(SPREAD)}*m.z*m.z+1e-4),along=dot(q,e),h=sqrt(max(dot(q,q)-along*along,0.)+30.);
  float sum=(atan((b+along)/h)-atan((a+along)/h))/h;
  // From the cab the lamp is out of sight above, so the beam only shows further ahead. From outside, the eye makes up for some of the fall-off.
  sum*=mix(1.3+h*.11,.55*smoothstep(6.,60.,m.z),uFog.y);
- return vec3(1.,.88,.66)*power*sum*pow(max(0.,1.-edge),mix(1.5,2.4,uFog.y))*(.55+1.5*pow(max(0.,-e.z),4.))*exp(-uFog.x*(a+length(m)*.6));}
+ // A viewer who stands in the beam sees the lamps, not a white wall; and from outside the shaft never hides what is behind it.
+ float eyes=q.z>0.?smoothstep(.5,3.5,dot(q.xy,q.xy)/(${f(SPREAD)}*q.z*q.z+1e-3)):1.;
+ float light=power*sum*pow(max(0.,1.-edge),mix(1.5,2.4,uFog.y))*(.55+1.5*pow(max(0.,-e.z),4.))*exp(-uFog.x*(a+length(m)*.6))*mix(mix(.06,1.,eyes),1.,uFog.y);
+ light=mix(light/(1.+light*2.2),light,uFog.y);return vec3(1.,.88,.66)*light;}
 `;
 Effect.ShadersStore.railGlowVertexShader=`precision highp float;attribute vec3 position;attribute vec2 uv;attribute vec4 color;uniform mat4 view;uniform mat4 projection;varying vec2 vUv;varying vec3 vC;
 void main(){vUv=uv;vC=color.rgb;vec4 c=view*vec4(position,1.);float l=length(c.xyz);c.xyz*=max(.2,1.-min(1.2,l*.3)/max(l,.01));c.xy+=uv*color.a;gl_Position=projection*c;}`;
