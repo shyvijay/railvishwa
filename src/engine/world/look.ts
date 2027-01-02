@@ -8,7 +8,7 @@ export type Kind='solid'|'gloss'|'ground'|'leaf'|'grass'|'stone'|'facade'|'paint
 const KINDS:Kind[]=['solid','gloss','ground','leaf','grass','stone','facade','paint','steel','pane','cloth','rail','ballast','home','tie','water'];
 /** How many waterfalls at a time have their hollow cut out of the ground. */
 export const HOLLOWS=12;
-export type Air={ghat:number;/** Hollows in the hillside: place and way in, then half width and depth. */hollows:Float32Array;/** How far away shadows end, in metres. */shade:number;noise:BaseTexture;/** What lies above the nearest water, seen from below it, and the height of that water; no mirror when it is far. */mirror?:BaseTexture;mirrorY:number;sky:RawTexture;x:number;y:number;z:number;cos:number;sin:number;sunX:number;sunZ:number;sunR:number;sunG:number;sunB:number;time:number;emit:number;mist:number;lamps:number;beam:number;nose:number;/** The headlight's place (and how far back its beam meets) and its heading: see Headlamp in fog.ts. */lamp:number[];way:number[];/** Where snow begins to lie and where it covers everything, in metres above the sea; none where it never snows. */snow:[number,number];/** Up to two tunnels near the viewer, as portal planes: x, z and the way in. */bores:number[][];/** Track height at each of those portals. */sills:number[];wave:number;/** Metres the train moved in the last frame. */motion:number;/** How far right the tracks reach, and how built-up it is, 0 to 1. */tracks:number;town:number;/** Where the train ends, and how bright its windows are. */tail:number;windows:number;/** Where the first lit window is. */front:number;/** The track's own course under the train: how far it has bent sideways and risen, at 16 places from BEND_FROM on, BEND_STEP metres apart. */bend:Matrix;rise:Matrix;/** Climb per metre behind and ahead of the engine, so that dirt follows the train and not the horizon. */grade:[number,number];/** Fog per metre, 0 when clear. */fog:number;fogColour:number[];/** 1 while the viewer sits inside the train, whose rooms stay clear. */inside:number;/** How visible the headlight's beam is in the air. */shaft:number;/** Metres from the camera to the nearest portal while it is inside a tunnel. */deep:number;config:ImageProcessingConfiguration};
+export type Air={field?:[BaseTexture,BaseTexture];ghat:number;/** Hollows in the hillside: place and way in, then half width and depth. */hollows:Float32Array;/** How far away shadows end, in metres. */shade:number;noise:BaseTexture;/** What lies above the nearest water, seen from below it, and the height of that water; no mirror when it is far. */mirror?:BaseTexture;mirrorY:number;sky:RawTexture;x:number;y:number;z:number;cos:number;sin:number;sunX:number;sunZ:number;sunR:number;sunG:number;sunB:number;time:number;emit:number;mist:number;lamps:number;beam:number;nose:number;/** The headlight's place (and how far back its beam meets) and its heading: see Headlamp in fog.ts. */lamp:number[];way:number[];/** Where snow begins to lie and where it covers everything, in metres above the sea; none where it never snows. */snow:[number,number];/** Up to two tunnels near the viewer, as portal planes: x, z and the way in. */bores:number[][];/** Track height at each of those portals. */sills:number[];wave:number;/** Metres the train moved in the last frame. */motion:number;/** How far right the tracks reach, and how built-up it is, 0 to 1. */tracks:number;town:number;/** Where the train ends, and how bright its windows are. */tail:number;windows:number;/** Where the first lit window is. */front:number;/** The track's own course under the train: how far it has bent sideways and risen, at 16 places from BEND_FROM on, BEND_STEP metres apart. */bend:Matrix;rise:Matrix;/** Climb per metre behind and ahead of the engine, so that dirt follows the train and not the horizon. */grade:[number,number];/** Fog per metre, 0 when clear. */fog:number;fogColour:number[];/** 1 while the viewer sits inside the train, whose rooms stay clear. */inside:number;/** How visible the headlight's beam is in the air. */shaft:number;/** Metres from the camera to the nearest portal while it is inside a tunnel. */deep:number;config:ImageProcessingConfiguration};
 /** From behind the longest train to some way ahead of its engine. */
 export const BEND_FROM=-704,BEND_STEP=64;
 export function createAir(scene:Scene,noise:BaseTexture,shade=420):Air{
@@ -23,12 +23,12 @@ vec3 skyColor(vec3 d){float h=length(d.xz)+1e-5;float a=atan(abs(d.x*uSunA.y-d.z
 const WATER=KINDS.indexOf('water'),GROUND=KINDS.indexOf('ground'),GRASS=KINDS.indexOf('grass');
 const BORES=['uBoreA','uBoreB','uBoreC','uBoreD'];
 class LookPlugin extends MaterialPluginBase{
- constructor(m:StandardMaterial,private air:Air,private kind:number,private bored:boolean,private snowy:boolean){super(m,'RailLook',200,{LOOK:0,BORED:0,SNOWY:0});this._enable(true);}
- override prepareDefines(defines:MaterialDefines){const d=defines as unknown as {LOOK:number;BORED:number;SNOWY:number};d.SNOWY=this.snowy?1:0;d.LOOK=this.kind;d.BORED=this.bored?1:0;}
+ constructor(m:StandardMaterial,private air:Air,private kind:number,private bored:boolean,private snowy:boolean){super(m,'RailLook',200,{LOOK:0,BORED:0,SNOWY:0,RV_SURFACE:false});this._enable(true);}
+ override prepareDefines(defines:MaterialDefines){const d=defines as unknown as {LOOK:number;BORED:number;SNOWY:number;RV_SURFACE:boolean};d.RV_SURFACE=!!this.air.field&&[2,5,6,12,13].includes(this.kind);d.SNOWY=this.snowy?1:0;d.LOOK=this.kind;d.BORED=this.bored?1:0;}
  override getClassName(){return 'RailLook';}
- override getSamplers(s:string[]){s.push('uNoiseT','uSkyT');if(this.kind===WATER)s.push('uMirrorT');}
+ override getSamplers(s:string[]){s.push('uNoiseT','uSkyT');if(this.air.field&&[2,5,6,12,13].includes(this.kind))s.push('rvColor','rvNormal');if(this.kind===WATER)s.push('uMirrorT');}
  override getUniforms(){return {ubo:[{name:'uWorld',size:4,type:'vec4'},{name:'uSunA',size:4,type:'vec4'},{name:'uSunC',size:4,type:'vec4'},{name:'uAir',size:4,type:'vec4'},...BORES.map(name=>({name,size:4,type:'vec4'})),{name:'uWave',size:4,type:'vec4'},{name:'uSill',size:4,type:'vec4'},{name:'uFog',size:4,type:'vec4'},{name:'uFogC',size:4,type:'vec4'},{name:'uYard',size:4,type:'vec4'},{name:'uTrain',size:4,type:'vec4'},{name:'uMirror',size:4,type:'vec4'},{name:'uLamp',size:4,type:'vec4'},{name:'uWay',size:4,type:'vec4'},...this.kind===GROUND||this.kind===GRASS?[{name:'uHollow',size:4,type:'vec4',arraySize:HOLLOWS*2}]:[],{name:'uBend',size:16,type:'mat4'},{name:'uRise',size:16,type:'mat4'}],vertex:'uniform vec4 uAir;uniform vec4 uWorld;uniform vec4 uWave;',fragment:'uniform vec4 uWorld;uniform vec4 uSunA;uniform vec4 uSunC;uniform vec4 uAir;uniform vec4 uBoreA;uniform vec4 uBoreB;uniform vec4 uBoreC;uniform vec4 uBoreD;uniform vec4 uWave;uniform vec4 uSill;uniform vec4 uFog;uniform vec4 uFogC;uniform vec4 uYard;uniform vec4 uTrain;uniform vec4 uMirror;uniform vec4 uLamp;uniform vec4 uWay;uniform mat4 uBend;uniform mat4 uRise;'+(this.kind===GROUND||this.kind===GRASS?`uniform vec4 uHollow[${HOLLOWS*2}];`:'')};}
- override bindForSubMesh(u:UniformBuffer,_scene:Scene,e:AbstractEngine){const a=this.air;u.updateFloat4('uWorld',a.x,a.z,a.cos,a.sin);u.updateFloat4('uSunA',a.sunX,a.sunZ,a.y,a.emit);u.updateFloat4('uSunC',a.sunR,a.sunG,a.sunB,a.lamps);u.updateFloat4('uAir',a.time,a.mist,a.beam,a.nose);u.updateMatrix('uBend',a.bend);u.updateMatrix('uRise',a.rise);BORES.forEach((n,i)=>u.updateFloat4(n,a.bores[i][0],a.bores[i][1],a.bores[i][2],a.bores[i][3]));u.updateFloat4('uWave',a.wave,a.grade[0],a.grade[1],a.motion);u.updateFloat4('uSill',a.sills[0],a.sills[1],a.sills[2],a.sills[3]);u.updateFloat4('uFog',a.fog,a.inside,a.shaft,a.deep);u.updateFloat4('uYard',a.town*a.lamps,a.tracks,a.tail,a.windows);u.updateFloat4('uTrain',a.front,a.snow[0],a.snow[1],a.ghat);u.updateFloat4('uLamp',a.lamp[0],a.lamp[1],a.lamp[2],a.lamp[3]);u.updateFloat4('uWay',a.way[0],a.way[1],a.way[2],0);u.updateFloat4('uFogC',a.fogColour[0],a.fogColour[1],a.fogColour[2],a.fogColour[3]);u.setTexture('uNoiseT',a.noise);u.setTexture('uSkyT',a.sky);
+ override bindForSubMesh(u:UniformBuffer,_scene:Scene,e:AbstractEngine){const a=this.air;u.updateFloat4('uWorld',a.x,a.z,a.cos,a.sin);u.updateFloat4('uSunA',a.sunX,a.sunZ,a.y,a.emit);u.updateFloat4('uSunC',a.sunR,a.sunG,a.sunB,a.lamps);u.updateFloat4('uAir',a.time,a.mist,a.beam,a.nose);u.updateMatrix('uBend',a.bend);u.updateMatrix('uRise',a.rise);BORES.forEach((n,i)=>u.updateFloat4(n,a.bores[i][0],a.bores[i][1],a.bores[i][2],a.bores[i][3]));u.updateFloat4('uWave',a.wave,a.grade[0],a.grade[1],a.motion);u.updateFloat4('uSill',a.sills[0],a.sills[1],a.sills[2],a.sills[3]);u.updateFloat4('uFog',a.fog,a.inside,a.shaft,a.deep);u.updateFloat4('uYard',a.town*a.lamps,a.tracks,a.tail,a.windows);u.updateFloat4('uTrain',a.front,a.snow[0],a.snow[1],a.ghat);u.updateFloat4('uLamp',a.lamp[0],a.lamp[1],a.lamp[2],a.lamp[3]);u.updateFloat4('uWay',a.way[0],a.way[1],a.way[2],0);u.updateFloat4('uFogC',a.fogColour[0],a.fogColour[1],a.fogColour[2],a.fogColour[3]);if(a.field&&[2,5,6,12,13].includes(this.kind)){u.setTexture('rvColor',a.field[0]);u.setTexture('rvNormal',a.field[1]);}u.setTexture('uNoiseT',a.noise);u.setTexture('uSkyT',a.sky);
   if(this.kind===GROUND||this.kind===GRASS)u.updateFloatArray('uHollow',a.hollows);
   if(this.kind===WATER){u.updateFloat4('uMirror',1/e.getRenderWidth(),1/e.getRenderHeight(),a.mirror?a.mirrorY:-1e5,0);u.setTexture('uMirrorT',a.mirror??a.noise);}}
  override getCustomCode(type:string):Record<string,string>|null{
@@ -60,6 +60,15 @@ vColor.a=color.a;
   // Shadows melt away before the distance where they end, instead of stopping at a line that travels with the train.
   '!diffuseBase\\+=info\\.diffuse\\*shadow;':`shadow=mix(shadow,1.,smoothstep(${((this.air?.shade??420)*.62).toFixed(1)},${((this.air?.shade??420)*.95).toFixed(1)},length(vPositionW-vEyePosition.xyz)));diffuseBase+=info.diffuse*shadow;`,
   CUSTOM_FRAGMENT_DEFINITIONS:`uniform sampler2D uNoiseT;uniform sampler2D uSkyT;
+#ifdef RV_SURFACE
+uniform sampler2D rvColor;
+uniform sampler2D rvNormal;
+// Derivatives must come from unwrapped coordinates to avoid mip seams.
+vec3 rvTile(sampler2D atlas,vec2 uv,vec2 tile){
+ vec2 st=(tile+.014+.972*fract(uv))*.5;
+ return textureGrad(atlas,st,dFdx(uv)*.486,dFdy(uv)*.486).rgb;
+}
+#endif
 #if LOOK==15
 uniform sampler2D uMirrorT;
 #endif
@@ -156,6 +165,27 @@ vec3 around(vec3 d){vec3 up=skyColor(vec3(d.x,abs(d.y),d.z));vec3 low=skyColor(v
     vec2 grain=toView(face.gb-.5);
     normalW=normalize(normalW+slope*vec3(grain.x*.32,(face.r-.5)*.35-joint*.17,grain.y*.32));
   }
+  #ifdef RV_SURFACE
+  {
+   vec2 meadowUV=q/13.+.07*b.gb;
+   vec2 trailUV=q.yx/5.7+.03*c.gb;
+   vec2 cliffUV=vec2(dot(q,vec2(.81,.589)),alt)/8.;
+   vec3 cover=linear(rvTile(rvColor,meadowUV,vec2(0.)));
+   vec3 gravel=linear(rvTile(rvColor,trailUV,vec2(1.,0.)));
+   vec3 faceColor=linear(rvTile(rvColor,cliffUV,vec2(0.,1.)));
+   float exposed=smoothstep(.46,.77,.62*c.a+.38*b.r);
+   float slopeWeight=smoothstep(.15,.43,steep);
+   float strength=(1.-smoothstep(80.,460.,far))*(1.-.78*flat_);
+   vec3 soilColor=mix(grass*clamp(.48+cover.g*5.,.56,1.6),gravel*.77,exposed*.72);
+   grass=mix(grass,soilColor,strength*.86);
+   rock=mix(rock,faceColor*vec3(.53,.62,.76),strength*.69);
+   vec2 grain=rvTile(rvNormal,meadowUV,vec2(0.)).xy*2.-1.;
+   vec2 splitN=rvTile(rvNormal,cliffUV,vec2(0.,1.)).xy*2.-1.;
+   vec2 xy=toView(grain);
+   vec2 side=toView(vec2(.81,.589)*splitN.x);
+   normalW=normalize(normalW+strength*.48*mix(vec3(xy.x,0.,xy.y),vec3(side.x,splitN.y,side.y),slopeWeight));
+  }
+  #endif
   grass=mix(grass,rock,smoothstep(.20,.42,steep+(c.r-.5)*.26));
   // canopy seen from far away, where single trees are no longer drawn
   float canopy=smoothstep(.36,.62,woods+(c.a-.5)*.42)*mix(.35,1.,smoothstep(300.,900.,far))*(1.-smoothstep(.45,.62,steep));vec4 e=texture2D(uNoiseT,q/37.);
@@ -165,14 +195,35 @@ vec3 around(vec3 d){vec3 up=skyColor(vec3(d.x,abs(d.y),d.z));vec3 low=skyColor(v
   // Streets run in the gaps between the plots where buildings stand, and all of them join the road beside the line (see
   // street and SERVICE in roads.ts). Beyond the town the same roads go on as cart tracks, so that none simply ends.
   // vColor.a holds the distance from the outer track, up to 80 m.
-  {float pave=smoothstep(.22,.36,town)*(1.-smoothstep(.07,.17,steep))*(1.-smoothstep(.35,.6,woods)),aside=vColor.a*80.;vec2 q1=q+(a.gb-.5)*26.*(1.-pave),s=abs(mod(q1-16.+vec2(80.,96.),vec2(160.,192.))-vec2(80.,96.));float cross_=min(s.x,s.y),along=s.x<s.y?q.y:q.x,beside=vColor.a>.995?99.:abs(aside-27.),w=fwidth(cross_)+.02,wb=min(1.5,fwidth(aside)+.02);
-   float easy=1.-smoothstep(.20,.42,steep),open=easy*smoothstep(26.,27.,aside),half_=mix(1.25,5.,pave),side_=mix(1.3,3.6,pave);
+  {float pave=smoothstep(.22,.36,town)*(1.-smoothstep(.07,.17,steep))*(1.-smoothstep(.35,.6,woods)),aside=vColor.a*80.;vec2 q1=q+(a.gb-.5)*26.*(1.-pave);
+   #ifdef RV_SURFACE
+   // Long bends between blocks. Preserve town coordinates for lamp and traffic alignment.
+   float rural=1.-smoothstep(.12,.22,town);
+   q1=q+rural*vec2(5.*sin(q.y*.032)+2.*sin(q.y*.057),4.*sin(q.x*.036));
+   #endif
+   vec2 s=abs(mod(q1-16.+vec2(80.,96.),vec2(160.,192.))-vec2(80.,96.));float cross_=min(s.x,s.y),along=s.x<s.y?q.y:q.x,beside=vColor.a>.995?99.:abs(aside-27.),w=fwidth(cross_)+.02,wb=min(1.5,fwidth(aside)+.02);
+   float easy=1.-smoothstep(.20,.42,steep);
+   #ifdef RV_SURFACE
+   // Reject roads on cliffs using the actual triangle, before material detail.
+   vec3 plane=cross(dFdx(vPositionW),dFdy(vPositionW));
+   float grade=length(plane.xz)/max(abs(plane.y),.000001);
+   easy*=1.-smoothstep(.18,.38,grade);
+   #endif
+   float open=easy*smoothstep(26.,27.,aside),half_=mix(1.25,5.,pave),side_=mix(1.3,3.6,pave);
    float on=(1.-smoothstep(half_-w,half_+w,cross_))*open,by=(1.-smoothstep(side_-wb,side_+wb,beside))*easy,lane=min(cross_*3.6/5.,beside);
    float country=(1.-pave)*(1.-smoothstep(.40,.62,woods))*(1.-smoothstep(250.,800.,far))*.72;
    vec3 dust=mix(vec3(.20,.150,.100),vec3(.29,.225,.155),c.r)*(.8+.35*d.a);float rut=smoothstep(.25,.5,min(cross_,beside))*(1.-smoothstep(.9,1.2,min(cross_,beside)));dust*=1.-.22*rut*near;
    vec3 tar=vec3(.050,.049,.048)*(.75+.5*c.a)*(.85+.3*d.r);tar=mix(tar,vec3(.13,.115,.095),smoothstep(.55,.7,b.a)*.5);
    float dash=max((1.-smoothstep(.07,.07+w,cross_))*step(.5,fract(along/9.))*step(7.,max(s.x,s.y))*step(8.,beside),0.);tar=mix(tar,vec3(.42),dash*(1.-smoothstep(150.,500.,far)));
    float path=max(smoothstep(5.-w,5.+w,cross_)*(1.-smoothstep(7.-w,7.+w,cross_))*open,smoothstep(3.6-wb,3.6+wb,beside)*(1.-smoothstep(5.-wb,5.+wb,beside))*easy)*pave;vec3 slab=vec3(.23,.215,.19)*(.8+.4*d.a);
+   #ifdef RV_SURFACE
+   // Keep paint off crossing lanes. Blend gravel shoulders into the verge.
+   float shoulder=min(cross_-half_,beside-side_);
+   float shoulderMask=1.-smoothstep(0.,.95,shoulder+(d.a-.5)*.28);
+   grass=mix(grass,dust*.88,shoulderMask*easy*max(open,by)*mix(country,.54,pave)*near);
+   float edgePaint=(1.-smoothstep(.045,.045+w,abs(cross_-4.55)))*smoothstep(6.,8.,max(s.x,s.y))*smoothstep(5.,7.,beside);
+   tar=mix(tar,vec3(.52,.48,.39),edgePaint*near*pave*.68);
+   #endif
    grass=mix(grass,slab,path*.85);grass=mix(grass,mix(dust,tar,smoothstep(.35,.8,pave)),max(on,by)*mix(country,1.,pave));
    // After dark each street lamp lights a pool; the lamps stand every 32 m, on alternate sides (see onStreets in city.ts).
    if(uSunC.w>0.&&pave>0.){float d=abs(mod(along,32.)-16.);lookAdd=grass*vec3(1.,.70,.38)*uSunC.w*open*pave*(1.5*exp(-(d*d+cross_*cross_*1.3)/70.)+.10*exp(-cross_*cross_/90.))+grass*vec3(1.,.74,.44)*uSunC.w*easy*pave*.35*exp(-beside*beside/40.);}}
@@ -247,6 +298,28 @@ vec3 around(vec3 d){vec3 up=skyColor(vec3(d.x,abs(d.y),d.z));vec3 low=skyColor(v
 #endif
 `,
   CUSTOM_FRAGMENT_BEFORE_LIGHTS:`
+#if defined(RV_SURFACE) && (LOOK==5 || LOOK==6 || LOOK==12 || LOOK==13)
+ {
+  vec2 site=toWorld(vPositionW.xz);
+  float heightM=vPositionW.y+uSunA.z;
+  vec2 uvSite=vec2(dot(site,vec2(.72,.69)),heightM)/5.;
+  vec2 quadrant=vec2(1.);
+  float weight=1.-smoothstep(45.,250.,length(vPositionW.xyz));
+  #if LOOK==12
+    uvSite=site/3.2;quadrant=vec2(1.,0.);
+  #elif LOOK==5
+    quadrant=vec2(0.,1.);uvSite+=site*.15;
+  #else
+    weight*=1.-lookGlass;
+  #endif
+  vec3 detailColor=rvTile(rvColor,uvSite,quadrant);
+  vec2 ripple=rvTile(rvNormal,uvSite,quadrant).rg*2.-1.;
+  baseColor.rgb*=mix(vec3(1.),clamp(detailColor*2.0,vec3(.48),vec3(1.48)),weight*.61);
+  vec2 dv=toView(ripple);
+  normalW=normalize(normalW+weight*.26*vec3(dv.x,ripple.y*.5,dv.y));
+ }
+#endif
+
 #if LOOK==3
  baseColor.rgb=mix(baseColor.rgb,snowTone(),snowOn(normalW,.05)*.78);
 #endif

@@ -1,7 +1,8 @@
+import {formation} from './railway/formations';
 import {Engine,Scene,Color3,Color4,Vector3,FreeCamera,HemisphericLight,DirectionalLight,ShadowGenerator,MeshBuilder,Mesh,ShaderMaterial,StandardMaterial,Effect,DefaultRenderingPipeline,SSAO2RenderingPipeline,ImageProcessingConfiguration,type AbstractMesh} from '@babylonjs/core';
 import {ticker} from './ticker';
 import {createTrain} from './train/coach';
-import {fitModel,loadModel,HEAD} from './train/model';
+import {fitModel,loadModel,HEAD,PITCH} from './train/model';
 import {createCurtain} from './cinematic/cloth';
 import {createPeople} from './world/people';
 import {createTraffic} from './world/traffic';
@@ -74,6 +75,7 @@ export async function createSimulation(canvas:HTMLCanvasElement,quality:Quality,
  const ambient=new HemisphericLight('sky light',Vector3.Up(),scene);ambient.specular=Color3.Black();
  const sun=new DirectionalLight('sun',new Vector3(0,-1,0),scene);
  const world=createWorld(scene,low,heights,shores),air=world.air,train=createTrain(scene),curtain=createCurtain(scene,train.interior,!low);
+ const generalRow=new URLSearchParams(location.search).get('shot')==='general'?formation(service.number).indexOf('GN'):-1;
  const model=parts&&fitModel(scene,air,train,parts,service.coaches-(service.rake==='vande'?2:0)),head=model?HEAD:20;air.nose=head+9.7;air.tail=1-TAIL;air.front=service.rake==='vande'?head+5:head-10.5;
  const people=parts&&createPeople(scene,air,parts,world.root,model?.furnished?train.interior:undefined,low);
  const traffic=parts&&createTraffic(scene,air,parts,model?.letters,low,people?.doorways);
@@ -183,6 +185,12 @@ export async function createSimulation(canvas:HTMLCanvasElement,quality:Quality,
    const m=metersAtKm(km);if(tunnelAt(m+head)&&tunnelAt(m-60)){camera.fov=.86;lead(w.carriage(head+24),1);}
    else if(line.terminus==='end'&&m>CSMT.m-150){camera.fov=.40;camera.position.set(-17,24,134);camera.setTarget(new Vector3(13,9.5,8));} // from ahead, with the CSMT building beyond
    else{const x=74,z=-88,o=w.origin,c=Math.cos(o.heading),s=Math.sin(o.heading);camera.fov=.40;camera.position.set(x,Math.max(30,world.land.height(o.x+x*c+z*s,o.z-x*s+z*c)-o.y+9),z);camera.setTarget(new Vector3(0,3,2));}
+  }
+  if(model&&generalRow>=0&&view==='aerial'&&!telephoto&&!staged){
+   const p=w.carriage(-PITCH*generalRow);
+   camera.fov=.64;
+   camera.position.set(p.x+4.85*Math.cos(p.yaw),p.y+2.44,p.z-4.85*Math.sin(p.yaw));
+   camera.setTarget(new Vector3(p.x,p.y+2.34,p.z));
   }
   curtain.update(elapsed);if(view==='passenger'){const p=w.carriage(0).pitch;camera.upVector.set(0,Math.cos(p),-Math.sin(p)); // level with the coach, not with the land
   camera.position.y=2.40+seat.z*Math.sin(p)+Math.sin(elapsed*5.2)*(.003+.008*Math.min(1.3,speed/100));}else camera.upVector.set(0,1,0);

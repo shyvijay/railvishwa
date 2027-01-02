@@ -27,6 +27,35 @@ class Shape{
 const unit=(v:V):V=>{const l=Math.hypot(...v)||1;return [v[0]/l,v[1]/l,v[2]/l];};
 const cross=(a:V,b:V):V=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
 /** A broad-leaved tree: trunk, limbs, and a crown of leaf sprays lit as rounded clumps. */
+// Poly Haven Tree Small 02, CC0 https://polyhaven.com/a/tree_small_02
+// Blender-decimated trunk and occupied leaf clusters from the source mesh, in centimetres.
+const trunk=[[-47,360,47,-42,353,43,-62,316,50,63,302,-23,-67,317,52,29,271,64,0,266,0,20,275,106,12,255,73,22,222,56,-43,341,52,-64,319,57,16,148,31,0,234,73,17,346,80,13,326,143,14,74,-4,10,340,170,9,203,43,61,249,29,14,191,35,54,220,-1,16,65,3,57,227,-5,34,212,40,17,278,99,-48,295,49,51,243,57,15,90,2,51,247,61,6,324,103,23,146,25,0,43,4,16,198,40,17,317,103,0,238,63,17,291,116,-68,324,52,7,244,77,8,81,11,5,281,-16,-2,297,-17,16,309,123,17,330,160,-1,327,105,31,160,0,15,108,15,12,252,78,21,128,12,9,311,103,64,278,-36,60,266,-27,14,183,44,19,193,40,66,287,-38,53,211,-5,8,197,37,13,203,55,-48,294,47,37,161,4,8,32,-9,13,126,7,8,-3,-2,58,263,-28,-1,248,74,-49,291,52,-48,342,54,6,99,1,3,64,-8,1,228,59,12,315,98,64,260,19,-40,278,62,10,141,20,0,246,18,-48,292,52,5,226,21,16,157,19,7,232,63,0,263,-2,60,248,76,-19,258,70,1,65,7,5,186,41,8,320,142,82,245,-5,8,39,2,60,275,-34,19,327,154,6,243,16,-40,287,58,12,49,-4,-57,311,25,3,197,54,21,314,129,19,304,110,-6,-2,-5,-2,343,184,44,294,-28,22,179,35,-4,42,-8,52,223,-5,-54,300,59,-7,-2,5,-49,294,54,6,9,6,23,139,11,2,335,95,-30,271,57,1,84,4,-19,255,62],[66,2,10,4,37,2,104,75,65,75,108,58,90,65,75,63,98,87,38,78,35,74,89,6,23,63,101,29,27,33,101,106,21,47,25,7,68,67,16,93,57,13,25,95,7,4,102,11,1,66,0,64,8,35,64,13,38,97,43,17,24,33,27,9,33,18,83,18,56,100,103,32,24,19,71,16,22,91,7,94,36,1,37,66,62,60,105,7,95,94,59,21,106,89,79,40,96,60,62,79,41,40,29,53,80,47,38,5,73,12,83,102,104,2,35,13,81,105,86,32,104,90,58,66,10,0,49,36,42,22,86,91,82,86,22,11,2,66,36,25,64,61,73,106,93,18,83,64,108,81,42,36,84,70,95,49,12,31,99,106,55,45,77,73,83,56,18,89,88,94,15,29,80,27,19,24,20,88,43,84,108,72,58,89,40,6,53,29,33,73,77,106,48,28,61,104,65,2,101,85,23,55,51,23,97,84,43,95,70,34,22,28,39,55,63,50,12,46,31,15,42,84,36,94,84,2,65,4,55,50,51,58,26,104,61,28,67,99,20,53,25,47,8,64,25,8,99,77,20,0,10,1,83,12,52,90,75,58,106,48,59,50,87,51,21,55,23,33,57,53,21,59,55,5,8,47,17,84,97,16,91,68,30,14,44,106,45,61,3,54,87,53,20,24,43,15,17,17,15,84,20,83,56,94,88,84,93,69,18,31,48,77,24,27,53,94,95,42,83,20,77,16,28,22,56,89,74,62,105,103,104,26,75,30,107,14,93,83,52,75,26,108,58,72,65,98,51,87,108,110,72,53,27,80,48,61,45,86,60,91,18,78,13,44,49,34,64,110,108,35,81,110,24,71,33,98,63,51,109,61,67,10,2,37,102,72,90,52,53,57,48,46,28,18,57,9,60,86,105,6,41,79,89,76,79,110,64,35,35,69,13,58,92,26,110,81,72,55,59,45,87,50,3,48,106,77,60,100,68,76,6,79,52,12,99,103,100,96,68,91,60,65,90,108,102,4,65,77,99,31,13,78,38,8,38,35,44,14,107,36,49,95,36,95,25,65,26,92,64,7,36,34,49,42,42,95,34,90,81,108,55,106,101,46,39,28,46,12,109,20,71,19,71,20,33,38,8,5,99,53,52,109,12,73,15,94,42,32,103,105,30,44,34,68,100,82,74,6,76,59,48,45,38,47,7,30,49,107,49,44,107,23,85,21,58,65,92,33,56,76,48,31,46,33,89,18,57,18,13,51,63,23,13,69,93,30,70,49,52,57,93,102,65,72,38,7,64,101,63,55,32,86,82,68,82,109,63,54,50,21,85,101,18,69,78,96,100,60,11,102,2,61,109,73,3,50,54,39,82,22,72,81,90,109,39,46,82,100,32,11,66,37,89,33,76,108,26,65,102,90,104,33,20,56,40,41,6,109,82,39,88,15,43,16,67,28,30,34,70,109,67,68,10,37,1,81,13,64,74,76,56,33,9,57,63,87,54]];
+const crown=[[-120,259,19],[-113,269,16],[-95,320,19],[-93,340,149],[-66,248,-7],[-74,236,11],[-66,274,-9],[-66,289,24],[-73,292,62],[-61,304,110],[-57,334,-18],[-65,324,22],[-61,329,58],[-60,330,113],[-70,335,140],[-58,372,-19],[-57,368,15],[-55,373,62],[-51,371,115],[-59,362,139],[-55,414,-23],[-57,428,16],[-50,408,108],[-62,420,193],[-62,445,-5],[-61,445,16],[-13,261,250],[-42,289,36],[-23,290,210],[-22,284,247],[-26,293,267],[-6,347,-95],[-10,337,-58],[-26,336,-20],[-30,343,14],[-36,320,54],[-35,339,114],[-22,339,154],[-13,324,209],[-20,331,246],[-22,332,274],[-13,361,-101],[-20,376,-56],[-22,376,-15],[-20,375,15],[-24,383,67],[-34,372,114],[-28,365,145],[-12,390,210],[-13,369,246],[-22,360,268],[-29,417,-56],[-23,408,-18],[-20,412,18],[-17,417,74],[-22,413,111],[-16,415,154],[-26,408,200],[-21,409,236],[-13,445,-16],[-10,443,105],[27,165,-95],[26,168,-74],[27,200,-101],[21,198,-74],[22,206,-34],[32,247,-107],[33,236,-75],[35,287,33],[37,293,61],[38,281,101],[35,302,160],[12,337,-98],[19,333,-64],[19,338,-35],[38,316,57],[33,333,160],[30,323,208],[36,332,230],[18,370,-58],[18,372,-23],[21,378,15],[26,377,213],[18,376,240],[15,366,268],[20,421,-50],[7,412,-19],[22,410,19],[26,415,72],[18,421,98],[5,424,169],[14,423,186],[19,401,229],[3,445,-25],[49,160,-81],[58,199,-105],[67,254,-112],[71,244,-63],[64,252,-25],[71,246,151],[54,253,182],[49,270,-106],[58,274,-76],[75,281,-18],[70,292,18],[63,297,64],[68,288,108],[73,288,141],[81,345,-99],[72,329,-67],[56,343,-25],[70,314,27],[61,317,59],[73,331,111],[70,328,149],[55,327,183],[49,335,232],[74,362,-103],[71,375,-62],[67,366,-27],[68,387,28],[70,359,116],[70,385,162],[66,388,197],[74,400,-60],[76,409,-8],[59,413,23],[63,413,65],[66,407,100],[76,408,156],[72,403,193],[54,444,79],[97,252,-118],[107,245,-63],[101,230,-28],[106,254,25],[104,261,126],[101,254,142],[110,273,-103],[118,283,-64],[103,289,-21],[103,286,14],[94,289,63],[105,283,116],[102,282,142],[112,330,-92],[107,329,-67],[113,322,-38],[105,322,75],[98,328,108],[98,322,144],[107,370,-61],[96,382,-37],[94,392,32],[96,392,152],[97,402,-49],[92,406,63],[99,408,157],[92,402,197],[140,250,-64],[141,276,-92],[144,292,-69],[139,289,-30],[146,345,-95],[139,332,-66],[138,316,-39]];
+function groveTree(scene:Scene,close:boolean){
+ const shape=new Shape(),rand=random(34,29,2),scale=.018;
+ if(close){
+  const [xyz,idx]=trunk;
+  shape.p=xyz.map(x=>x*scale);shape.i=idx.slice();
+  VertexData.ComputeNormals(shape.p,shape.i,shape.n);
+  for(let i=0;i<xyz.length;i+=3){
+   shape.u.push(.56+.35*(.5+.5*Math.sin(xyz[i]*.12)),xyz[i+1]*.004);
+   shape.c.push(.68,.65,.62,1);
+  }
+  // A few secondary branches replace fine twigs.
+  for(let i=2;i<crown.length;i+=18){
+   const [x,y,z]=crown[i].map(v=>v*scale);
+   shape.tube([[0,2.9,0],[x*.6,y*.67+1,z*.6],[x,y,z]],[.065,.04,.011],4);
+  }
+ }else shape.tube([[0,-.1,0],[0,4,0],[.18,6,.34]],[.21,.14,.065],5);
+ for(let i=0;i<crown.length;i+=close?1:6){
+  const [x,y,z]=crown[i].map(v=>v*scale);
+  const a=rand()*6.283,w=(close?.58:1.24)*(.76+.5*rand()),tilt=rand()-.5;
+  shape.quad([x,y,z],[Math.cos(a)*w,tilt*w,Math.sin(a)*w],
+   [-Math.sin(a)*w*.54,w*.72,Math.cos(a)*w*.54],[.005,.495,.01,.99],
+   p=>unit([p[0],p[1]-4.2,p[2]-.72]),p=>.46+.52*smooth(2.2,8.3,p[1]));
+ }
+ return shape.mesh('woodland tree',scene);
+}
 function broadleaf(scene:Scene,seed:number,tall:number,wide:number,cards:number,size:number,ultra=false){
  const s=new Shape(),r=random(seed,cards,5),lobes:{c:V;r:number}[]=[],base=tall*.36;
  for(let k=0;k<7;k++){const a=k*2.4+r(),q=k===0?0:wide*(.42+.22*r());lobes.push({c:[Math.cos(a)*q,k===0?tall*.80:mix(tall*.50,tall*.74,r()),Math.sin(a)*q],r:wide*(.40+.18*r())});}
@@ -67,7 +96,7 @@ function palmParts(scene:Scene,near:boolean){
  * with a single pointed tip. The shared mesh needs no cutout texture. */
 function meadow(scene:Scene){
  const s=new Shape(),rand=random(12124,69,5);
- for(let n=0;n<12;n++){
+ for(let n=0;n<8;n++){
   const angle=n*2.39996+rand()*.4,x=Math.cos(angle),z=Math.sin(angle);
   const radius=.38*Math.sqrt(rand()),height=.34+rand()*.48;
   const lean=.12+rand()*.32,width=.017+rand()*.024;
@@ -117,10 +146,10 @@ export function fill(mesh:Mesh,list:Spot[]){
  mesh.setEnabled(list.length>0);if(!list.length)return;mesh.thinInstanceSetBuffer('matrix',matrices(list),16,true);
  mesh.thinInstanceSetBuffer('color',Float32Array.from(list.flatMap(p=>[p.r??1,p.g??1,p.b??1,1])),4,true);mesh.thinInstanceRefreshBoundingInfo();
 }
-export function createPlants(scene:Scene,root:TransformNode,land:Land,mats:{leaf:Material;frond:Material;grass:Material;stone:Material},low:boolean,ultra=false,pilot?:{center:number;material:Material;compare?:boolean}){
+export function createPlants(scene:Scene,root:TransformNode,land:Land,mats:{leaf:Material;frond:Material;grass:Material;stone:Material},low:boolean,ultra=false,pilot?:{material:Material;compare?:boolean}){
  const cold=region==='kashmir';
- const near=[[broadleaf(scene,1,9.5,4.6,low?64:120,1.30,ultra)],[broadleaf(scene,2,7,4.4,low?56:105,1.18,ultra)],[cold?conifer(scene,3,15,4.1,low?12:17,low?8:10):broadleaf(scene,3,13,4.0,low?64:120,1.35,ultra)],palmParts(scene,true)];
- const far=[[broadleaf(scene,1,9.5,4.6,18,2.5,ultra)],[broadleaf(scene,2,7,4.4,16,2.3,ultra)],[cold?conifer(scene,3,15,4.1,9,5):broadleaf(scene,3,13,4.0,18,2.5,ultra)],palmParts(scene,false)];
+ const near=[[broadleaf(scene,1,9.5,4.6,low?64:120,1.30,ultra)],[ultra?groveTree(scene,true):broadleaf(scene,2,7,4.4,low?56:105,1.18,ultra)],[cold?conifer(scene,3,15,4.1,low?12:17,low?8:10):broadleaf(scene,3,13,4.0,low?64:120,1.35,ultra)],palmParts(scene,true)];
+ const far=[[broadleaf(scene,1,9.5,4.6,18,2.5,ultra)],[ultra?groveTree(scene,false):broadleaf(scene,2,7,4.4,16,2.3,ultra)],[cold?conifer(scene,3,15,4.1,9,5):broadleaf(scene,3,13,4.0,18,2.5,ultra)],palmParts(scene,false)];
  const paint=(set:Mesh[][])=>set.forEach((parts,k)=>parts.forEach((m,j)=>{m.material=k===3&&j===1?mats.frond:mats.leaf;}));paint(near);paint(far);
  const rock=boulder(scene);rock.material=mats.stone;const blade=tuft(scene,ultra);blade.material=mats.grass;
  const SIZE=256,reach=low?760:1500,detail=low?170:300,most=low?110:210;
@@ -137,10 +166,12 @@ export function createPlants(scene:Scene,root:TransformNode,land:Land,mats:{leaf
    if(land.town(x,z,p)>DENSE-.02){const l=lotAt(x,z);if(!l||!isPark(l)){const u=(((x-16)%160)+160)%160,v=(((z-16)%192)+192)%192;if(Math.min(u,160-u)<Math.min(v,192-v))x+=u<80?7.6-u:152.4-u;else z+=v<96?7.6-v:184.4-v;avenue=true;if(street(x,z)<7.3)continue;p=land.nearest(x,z);}}
    const e=outside(p.side,p.m);if(p.d<200&&e<(q<.4?14.6:21.6)&&!tunnelAt(p.m,-45)||p.d<200&&Math.abs(e-27)<4.6||p.d<200&&inYard(p.m,e,1)||land.wet(p,x,z)||p.d<75&&bridgeAt(p.m,6)||onRoad(x,z,10)||p.d<200&&underOverpass(p.m,e,5)||onTerminus(p.m,p.side,6))continue; // bridges stay in clear view
   
-   if(gaps.some(f=>onFall(f,x,z)))continue;const h=land.height(x,z),town=land.town(x,z,p),want=mix(land.forest(x,z,h)*.72+.05,p.d<200&&e<34?.40:.19,town);if(!avenue&&(q>want||town>.3&&street(x,z)<(q<.1?7.5:9))||avenue&&q>.55)continue;
+   if(gaps.some(f=>onFall(f,x,z)))continue;const h=land.height(x,z),town=land.town(x,z,p),want=mix(land.forest(x,z,h)*(ultra?.87:.72)+(ultra?.085:.05),p.d<200&&e<34?.40:.19,town);if(!avenue&&(q>want||town>.3&&street(x,z)<(q<.1?7.5:9))||avenue&&q>.55)continue;
    const slope=Math.abs(land.height(x+3,z)-h)+Math.abs(land.height(x,z+3)-h);if(slope>4.2)continue;
    const coast=cold?0:h<130?.24+.2*town:town>.2&&h<400?.12:.03,t=cold?kind<mix(.30,.72,smooth(600,1300,h))?2:kind<.86?0:1:kind<coast?3:kind<coast+(1-coast)*.42?0:kind<coast+(1-coast)*.72?1:2,s=(.62+size*.62)*(p.side>14&&p.side<31?.55:1)*(avenue?.72:1); // low growth where the overhead camera flies
-   lists[t].push({x:x-cx,y:h-.15,z:z-cz,s,a,tall:s*(ultra?.72+.57*tint:.88+.25*tint),r:.66+.40*tint,g:.84+.22*size,b:.72+.3*(1-tint)});
+   // An independent noise field varies the profile without changing placement.
+   const spread=ultra&&t<3?noise(x/23,z/23,128):0;
+   lists[t].push({x:x-cx,y:h-.15,z:z-cz,s,a,w:s*(1+spread*.52),d:s*(1-spread*.33),tall:s*(ultra?.72+.57*tint-.36*spread:.88+.25*tint),r:.66+.40*tint,g:.84+.22*size,b:.72+.3*(1-tint)});
   }
   for(let k=0;k<(low?14:34);k++){const x=i*SIZE+r()*SIZE,z=j*SIZE+r()*SIZE,s=.25+r()**3*1.9,a=r()*6.283,p=land.nearest(x,z);if(p.d<200&&outside(p.side,p.m)<6.6)continue;const h=land.height(x,z);if(land.town(x,z,p)>.3)continue;stones.push({x:x-cx,y:h+s*.12,z:z-cz,s,a});}
   const cell:Cell={x:cx,z:cz,lists,near:[],far:[],rocks:clone(rock),close:null};fill(cell.rocks,stones);cell.rocks.receiveShadows=true;
@@ -170,9 +201,9 @@ export function createPlants(scene:Scene,root:TransformNode,land:Land,mats:{leaf
   if(g!==lastLawn){
    const need:string[]=[];for(let i=-ring;i<=ring;i++)for(let j=-ring;j<=ring;j++)need.push((gi+i)+','+(gj+j));const have=new Set(lawn.map(l=>l.id)),free=lawn.filter(l=>!need.includes(l.id)),todo=need.filter(n=>!have.has(n));
    for(const n of todo){const l=free.shift()!,[i,j]=n.split(',').map(Number),r=random(i,j,131),list:Spot[]=[];l.id=n;
-    // Classify in track metres, so the boundary stays fixed when the camera moves.
+    // The same instance pool follows the camera on every route.
     const solid:Spot[]=[];
-    for(let k=0;k<count;k++){const px=i*G+r()*G,pz=j*G+r()*G,size=r(),s=ultra?.34+.58*size:.24+.62*size*size,a=r()*(ultra?6.283:3.14),t=r(),thick=noise(px/9,pz/9,37)*.6+noise(px/31,pz/31,38)*.4;if(r()>(ultra?.22+.68*smooth(-.23,.23,thick):.28+1.5*Math.max(0,thick+.12)))continue;const p=land.nearest(px,pz);if(outside(p.side,p.m)<3.7+t*1.6||land.wet(p,px,pz)||inYard(p.m,outside(p.side,p.m),0)||onRoad(px,pz,5)||Math.abs(outside(p.side,p.m)-27)<(land.town(px,pz,p)>.25?5:1.5)||onTerminus(p.m,p.side))continue;if(cold&&t<snowAt(p.y)*.93)continue;if(land.town(px,pz,p)>.35&&(t<.5||street(px,pz)<7.4))continue;const useBlades=pilot&&Math.abs(p.m-pilot.center)<=250;
+    for(let k=0;k<count;k++){const px=i*G+r()*G,pz=j*G+r()*G,size=r(),s=ultra?.34+.58*size:.24+.62*size*size,a=r()*(ultra?6.283:3.14),t=r(),thick=noise(px/9,pz/9,37)*.6+noise(px/31,pz/31,38)*.4;if(r()>(ultra?.22+.68*smooth(-.23,.23,thick):.28+1.5*Math.max(0,thick+.12)))continue;const p=land.nearest(px,pz);if(outside(p.side,p.m)<3.7+t*1.6||land.wet(p,px,pz)||inYard(p.m,outside(p.side,p.m),0)||onRoad(px,pz,5)||Math.abs(outside(p.side,p.m)-27)<(land.town(px,pz,p)>.25?5:1.5)||onTerminus(p.m,p.side))continue;if(cold&&t<snowAt(p.y)*.93)continue;if(land.town(px,pz,p)>.35&&(t<.5||street(px,pz)<7.4))continue;const useBlades=!!pilot;
      (useBlades?solid:list).push({x:px-(i+.5)*G,y:land.height(px,pz)-.06,z:pz-(j+.5)*G,s,a,tall:s*(ultra?.54+.66*t*t:.55+.95*t*t),r:.82+.35*t,g:.92+.12*s,b:.8});}
     // The comparison uses identical transforms, with only one mesh visible.
     if(pilot?.compare&&solid.length){

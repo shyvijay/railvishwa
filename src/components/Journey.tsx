@@ -45,7 +45,9 @@ export default function Journey(){
  // Same paused replay frame for the grass comparison links.
  useEffect(()=>{
   const q=new URLSearchParams(location.search);
-  if(!chosen&&q.get('shot')==='cutting'){
+  if(q.get('shot')==='general'&&train.rake!=='vande'){
+   setClock(replay(timeAtKm(12),Date.now(),1,false));setView('aerial');setPlatform(false);
+  }else if(!chosen&&q.get('shot')==='cutting'){
    setCompare(true);setBlades(q.get('meadow')!=='0');
    setClock(replay(timeAtKm(67.9),Date.now(),1,false));setView('aerial');
   }else if(!chosen&&q.get('shot')==='khandala'){
