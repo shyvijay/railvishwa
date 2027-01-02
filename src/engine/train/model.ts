@@ -97,8 +97,47 @@ export function fitModel(scene:Scene,air:Air,train:Train,parts:Part[],coaches:nu
  fit('loco',train.locomotiveExterior,20.4);at(train.locomotiveExterior,HEAD);at(train.cab,HEAD);fit('coach',train.exterior,PITCH,coaches===1);
  for(const a of [...train.alignment])if(a.group.name==='carriage'){a.group.dispose();train.alignment.splice(train.alignment.indexOf(a),1);}
  for(let k=1;k<coaches;k++){const g=new TransformNode('carriage',scene);g.parent=train.root;fit('coach',g,PITCH,k===coaches-1&&!VANDE,k<18);at(g,-k*PITCH);}
+ // Coach-specific exterior detailing, sharing one mesh per class across the rake.
+ // Illustrative formations until individual service formations are verified.
+ if(!VANDE){
+  const chair=/Deccan|Koyna/i.test(service.name);
+  const detail=new Map<string,Mesh>();
+  function coachDetail(kind:string){
+   const existing=detail.get(kind);if(existing)return existing;
+   const k=kit(),steel:RGB=[.42,.44,.45],dark:RGB=[.12,.13,.14],ivory:RGB=[.84,.81,.70];
+   for(const s of [-1,1]){
+    const x=s*1.65;
+    for(let j=0;j<8;j++){
+     const z=(j-3.5)*2.28;
+     if(kind==='general'||kind==='sleeper'){
+      for(let b=0;b<5;b++)k.box(x,2.12+b*.15,z,.045,.038,1.60,steel);
+      k.box(x,2.45,z,.045,.84,.045,steel);
+     }
+     if(kind==='dining')k.box(x,2.15,z,.035,.12,1.58,ivory);
+    }
+    for(const z of [-9.72,9.72]){
+     for(const d of [-.49,.49])k.box(x,1.98,z+d,.045,1.02,.045,steel);
+     for(let step=0;step<3;step++)k.box(s*(1.36+step*.08),.84-step*.18,z,.34,.065,.66,dark);
+    }
+    for(const z of [-6.7,6.7])for(const d of [-.6,.6]){
+     k.box(s*1.22,.63,z+d,.16,.30,.20,dark);
+     for(let n=0;n<4;n++)k.box(s*1.31,.53+n*.065,z+d,.12,.028,.22,steel);
+    }
+    if(kind==='generator')for(let j=0;j<8;j++){
+     const z=(j-3.5)*2.28;k.box(x,2.45,z,.055,1.0,1.80,dark);
+     for(let b=0;b<9;b++)k.box(s*1.69,2.04+b*.10,z,.04,.045,1.70,steel);
+    }
+   }
+   const m=k.mesh('coach details '+kind,scene);m.material=look(scene,air,'coach details '+kind,'solid',{color:'#ffffff',spec:.15});m.isVisible=false;detail.set(kind,m);return m;
+  }
+  for(let i=0;i<coaches;i++){
+   const kind=ICF?'general':i===0?'ac':i===coaches-1?'generator':chair?(i===Math.floor(coaches/2)?'dining':'chair'):(i===1||i===coaches-2?'general':i<Math.ceil(coaches*.4)?'ac':'sleeper');
+   const group=i===0?train.exterior:train.alignment.find(a=>a.offset===-i*PITCH)?.group;
+   if(group){const m=coachDetail(kind).createInstance('coach detail '+kind);m.parent=group;m.isPickable=false;}
+  }
+ }
  if(!VANDE){ // the last vehicle carries a yellow cross and an LV board, so that staff can see the train is complete
-  const k=kit(),yellow:RGB=[.93,.72,.08],z=-11.84;k.box(0,2.08,z,2.52,.15,.014,yellow,0,Math.atan2(2.1,1.38)).box(0,2.08,z-.008,2.52,.15,.014,yellow,0,-Math.atan2(2.1,1.38));
+  const k=kit(),yellow:RGB=[.93,.72,.08],z=-11.84;k.box(0,2.08,z,1.18,.075,.014,yellow,0,Math.atan2(2.1,1.38)).box(0,2.08,z-.008,1.18,.075,.014,yellow,0,-Math.atan2(2.1,1.38));
   k.box(.96,1.72,-11.66,.34,.30,.02,yellow).box(.96,1.72,-11.672,.30,.26,.012,[.05,.05,.05]);
   for(const [x,y,w,h,r] of [[1.035,1.72,.022,.16,0],[1.0,1.65,.085,.022,0],[.925,1.72,.022,.165,.27],[.885,1.72,.022,.165,-.27]] as const)k.box(x,y,-11.682,w,h,.01,yellow,0,r);
   const m=k.mesh('last vehicle marks',scene);m.material=look(scene,air,'last vehicle marks','solid',{color:'#ffffff',spec:.1});m.parent=coaches===1?train.exterior:train.alignment.find(a=>a.offset===-(coaches-1)*PITCH)!.group;
