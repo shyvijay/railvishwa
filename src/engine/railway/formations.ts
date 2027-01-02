@@ -35,7 +35,7 @@ const examples:Record<string,string>={
  '11002':'GRD GN GN GN HA1 AB1 B1 B2 S1 S2 S3 S4 S5 S6 S7 S8 GN GRD',
  // https://etrain.info/train/Mdu-Rmm-Passenger-56711/schedule
  '56711':'GRD GN GN GN GN GN GN GN GN GRD',
- // Inferred from 56711 (reverse working), not confirmed for 56712. https://etrain.info/train/Mdu-Rmm-Passenger-56711/schedule
- '56712':'GRD GN GN GN GN GN GN GN GN GRD',
+ // https://railtribe.in/train/56712-rameswaram-madurai-junction-passenger
+ '56712':'GRD GN GN GN GN GN GN GN GN GN GRD',
 };
 export function formation(number:string):string[]{return examples[number]?.split(' ')??[];}
