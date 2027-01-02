@@ -12,7 +12,7 @@ import {enclosed,tunnelAt,bridgeAt,type Span} from './railway/structures';
 import {createWorld,lampColour} from './world/world';
 import {loadHeights} from './world/land';
 import {stationGap} from './world/stations';
-import {line,train as service} from './railway/active';
+import {line,train as service,TAIL} from './railway/active';
 import {lastTrack} from './world/corridor';
 import {metersAtKm} from './railway/geography';
 import {look,dress,uploadSky,SKY_GLSL} from './world/look';
@@ -62,7 +62,7 @@ export async function createSimulation(canvas:HTMLCanvasElement,quality:Quality)
  const ambient=new HemisphericLight('sky light',Vector3.Up(),scene);ambient.specular=Color3.Black();
  const sun=new DirectionalLight('sun',new Vector3(0,-1,0),scene);
  const world=createWorld(scene,low,heights),air=world.air,train=createTrain(scene),curtain=createCurtain(scene,train.interior,!low);
- const model=parts&&fitModel(scene,air,train,parts,low?5:9),head=model?HEAD:20;air.nose=head+9.7;air.tail=-(low?4:8)*23.6-11;
+ const model=parts&&fitModel(scene,air,train,parts,service.coaches-(service.rake==='vande'?2:0)),head=model?HEAD:20;air.nose=head+9.7;air.tail=1-TAIL;
  const people=parts&&createPeople(scene,air,parts,world.root,model?.furnished?train.interior:undefined,low);
  const traffic=parts&&createTraffic(scene,air,parts,model?.letters,low,people?.doorways);
  const passing=parts&&createPassing(scene,air,parts,low);

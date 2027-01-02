@@ -6,7 +6,7 @@ import {SECOND_TRACK,extraPairs,pairOffset,lastTrack,outside} from './corridor';
 import {fill,type Spot} from './plants';
 import {sweep} from './track';
 import {createFurniture,type FurnitureMats} from './furniture';
-import {footbridges,stairZone,onTerminus} from './stationplan';
+import {footbridges,stairZone,onTerminus,LINE_START} from './stationplan';
 import {chosen} from '../railway/active';
 import {random} from './noise';
 type Place=(m:TransformNode,x:number,z:number,y?:number)=>void;
@@ -51,32 +51,35 @@ export function createPlaces(scene:Scene,root:TransformNode,land:Land,mats:{faca
   c.fillStyle='#f5c518';c.fillRect(0,0,1024,420);c.strokeStyle='#111';c.lineWidth=10;c.strokeRect(14,14,996,392);c.fillStyle='#111';c.textAlign='center';c.textBaseline='middle';const font=(px:number)=>{c.font=`700 ${px}px "Noto Sans Devanagari","Mukta","Kohinoor Devanagari","Nirmala UI",Arial,sans-serif`;};
   if(a===name){font(170);c.fillText(e,512,215,930);}else if(a===b){font(120);c.fillText(a,512,140,940);font(118);c.fillText(e,512,295,940);}else{font(92);c.fillText(a,512,88,940);c.fillText(b,512,208,940);font(104);c.fillText(e,512,330,940);}t.update();return mats.sign(t);
  }
- function station(name:string,m0:number,place:Place){
-  const o=poseAtMeters(m0),from=m0-STATION_HALF,to=m0+STATION_HALF,out:Mesh[]=[],part=(n:string,d:VertexData,m:Material)=>{const x=new Mesh(n,scene);x.parent=root;d.applyToMesh(x);x.material=m;x.receiveShadows=true;x.isPickable=false;out.push(x);shadow.add(x);return x;};
+ function station(name:string,m0:number,back:number,place:Place){
+  // The train's own platform is the long one. At the terminus where the line begins, all of them reach the buffers.
+  const rear=m0-back,others=LINE_START>-1e6&&/CSMT/.test(name)?rear:m0-STATION_HALF;
+  const o=poseAtMeters(m0),from=others,to=m0+STATION_HALF,out:Mesh[]=[],part=(n:string,d:VertexData,m:Material)=>{const x=new Mesh(n,scene);x.parent=root;d.applyToMesh(x);x.material=m;x.receiveShadows=true;x.isPickable=false;out.push(x);shadow.add(x);return x;};
   const L=-1.72,Rr=lastTrack(m0)+1.72,W=7.5;
   // Island platforms fill the gaps between pairs of tracks.
-  const islands=extraPairs(from,to).map((k,i,all)=>[(i?pairOffset(all[i-1],m0):0)+SECOND_TRACK+1.72,pairOffset(k,m0)-1.72]);
-  part('platform walls',islands.reduce((d,[a,b])=>d.merge(sweep(from,to,5,[[a,-1],[a,.98],[b,.98],[b,-1]],o,.35)),sweep(from,to,5,[[L-W,-1],[L-W,.98],[L,.98],[L,-1]],o,.35)).merge(sweep(from,to,5,[[Rr,-1],[Rr,.98],[Rr+W,.98],[Rr+W,-1]],o,.35)),mats.paving);
-  part('platform edge',islands.reduce((d,[a,b])=>d.merge(sweep(from,to,5,[[a+.2,.99],[a+.55,.99]],o,1)).merge(sweep(from,to,5,[[b-.55,.99],[b-.2,.99]],o,1)),sweep(from,to,5,[[L-.55,.99],[L-.2,.99]],o,1)).merge(sweep(from,to,5,[[Rr+.2,.99],[Rr+.55,.99]],o,1)),mats.sign(null as unknown as BaseTexture));
+  const islands=extraPairs(m0-STATION_HALF,to).map((k,i,all)=>[(i?pairOffset(all[i-1],m0):0)+SECOND_TRACK+1.72,pairOffset(k,m0)-1.72]);
+  part('platform walls',islands.reduce((d,[a,b])=>d.merge(sweep(from,to,5,[[a,-1],[a,.98],[b,.98],[b,-1]],o,.35)),sweep(rear,to,5,[[L-W,-1],[L-W,.98],[L,.98],[L,-1]],o,.35)).merge(sweep(from,to,5,[[Rr,-1],[Rr,.98],[Rr+W,.98],[Rr+W,-1]],o,.35)),mats.paving);
+  part('platform edge',islands.reduce((d,[a,b])=>d.merge(sweep(from,to,5,[[a+.2,.99],[a+.55,.99]],o,1)).merge(sweep(from,to,5,[[b-.55,.99],[b-.2,.99]],o,1)),sweep(rear,to,5,[[L-.55,.99],[L-.2,.99]],o,1)).merge(sweep(from,to,5,[[Rr+.2,.99],[Rr+.55,.99]],o,1)),mats.sign(null as unknown as BaseTexture));
   const roof=(s:number):[number,number][]=>s<0?[[L-6.6,4.35],[L-3.7,4.75],[L-.7,4.35]]:[[Rr+.7,4.35],[Rr+3.7,4.75],[Rr+6.6,4.35]];const half=STATION_HALF*.55;
   part('platform roof',islands.reduce((d,[a,b])=>d.merge(sweep(m0-half,m0+half,5,[[a+.7,4.75],[(a+b)/2,4.35],[b-.7,4.75]],o,.6)),sweep(m0-half,m0+half,5,roof(-1),o,.6)).merge(sweep(m0-half,m0+half,5,roof(1),o,.6)),mats.sheet);
   const at=(m:number,side:number,y:number,turn=0):Spot=>{const p=poseAtMeters(m);return {x:p.x-o.x+Math.cos(p.heading)*side,y:p.y-o.y+y,z:p.z-o.z-Math.sin(p.heading)*side,s:1,a:p.heading+turn};};
   const add=(src:Mesh,list:Spot[],mat?:Material)=>{const c=clone(src);if(mat)c.material=mat;fill(c,list);out.push(c);shadow.add(c);};
   const zones=footbridges(m0).map(stairZone),lamps:Spot[]=[],poles:Spot[]=[],boards:Spot[]=[],legs:Spot[]=[];
   for(let m=m0-half+3;m<m0+half;m+=9)for(const s of [L-3.7,Rr+3.7,...islands.map(([a,b])=>(a+b)/2)]){lamps.push(at(m+4,s,4.2));}
-  for(let m=from+6;m<to;m+=22)if(Math.abs(m-m0)>half+4&&!zones.some(([a,b])=>m>a-1&&m<b+1))for(const s of [L-6,Rr+6,...islands.map(([a,b])=>(a+b)/2)]){poles.push(at(m,s,3.2));lamps.push(at(m,s+(s<0?.5:-.5),5.5));}
+  for(let m=m0-STATION_HALF+6-22*Math.floor((back-STATION_HALF)/22);m<to;m+=22)if(Math.abs(m-m0)>half+4&&!zones.some(([a,b])=>m>a-1&&m<b+1))for(const s of m<from?[L-6]:[L-6,Rr+6,...islands.map(([a,b])=>(a+b)/2)]){poles.push(at(m,s,3.2));lamps.push(at(m,s+(s<0?.5:-.5),5.5));}
   for(const m of [m0-STATION_HALF+9,m0-34,m0+2,m0+38,m0+STATION_HALF-9])for(const s of [L-5.1,Rr+5.1,...islands.map(([a,b])=>(a+b)/2)]){const across=Math.abs(m-m0)>60;boards.push(at(m,s,2.85,across?Math.PI/2:0));for(const e of [-1.3,1.3])legs.push(across?at(m,s+e,1.7):at(m+e,s,1.7));}
+  if(back>STATION_HALF+60){const m=rear+9;boards.push(at(m,L-5.1,2.85,Math.PI/2));for(const e of [-1.3,1.3])legs.push(at(m,L-5.1+e,1.7));}
   add(lampPost,poles);add(lamp,lamps);add(plate,boards,board(name));add(leg,legs);
   // A painted board along the edges of every roof.
   const eave=(x:number,y:number)=>sweep(m0-half,m0+half,5,[[x-.03,y-.14],[x-.03,y+.10],[x+.03,y+.10],[x+.03,y-.14]],o,1,true),eaves=[[L-6.6,4.35],[L-.7,4.35],[Rr+.7,4.35],[Rr+6.6,4.35],...islands.flatMap(([a,b])=>[[a+.7,4.75],[b-.7,4.75]])].map(([x,y])=>eave(x,y));
   part('roof edge',eaves.slice(1).reduce((a,b)=>a.merge(b),eaves[0]),mats.pole);
-  const f=furniture.build(name,m0,at,time);for(const m of f.meshes){out.push(m);if(/footbridge|house|roof|bench|post|terminus|trees/.test(m.name))shadow.add(m);} // the rest is small, and mostly under the roof
+  const f=furniture.build(name,m0,back,at,time);for(const m of f.meshes){out.push(m);if(/footbridge|house|roof|bench|post|terminus|trees/.test(m.name))shadow.add(m);} // the rest is small, and mostly under the roof
 out.push(...f.flat);
   out.forEach(m=>place(m,o.x,o.z,o.y));return out;
  }
  let last='',pending:[number,number][]=[];
  return {shadow,stations,/** Sets the platform clocks. */clock(seconds:number){time=seconds;furniture.tell(seconds);},update(x:number,z:number,meters:number,place:Place){
-  for(const s of stationMeters){const d=Math.abs(s.m-meters),have=stations.get(s.name);if(d<1700&&!have)stations.set(s.name,station(s.name,s.m,place));else if(d>2200&&have){have.forEach(m=>{shadow.delete(m);m.dispose();});stations.delete(s.name);}}
+  for(const s of stationMeters){const d=Math.abs(s.m-meters),have=stations.get(s.name);if(d<1700&&!have)stations.set(s.name,station(s.name,s.m,s.back,place));else if(d>2200&&have){have.forEach(m=>{shadow.delete(m);m.dispose();});stations.delete(s.name);}}
   const ci=Math.floor(x/SIZE),cj=Math.floor(z/SIZE),id=ci+','+cj;if(id!==last){last=id;const R=Math.ceil(reach/SIZE);pending=[];for(let i=-R;i<=R;i++)for(let j=-R;j<=R;j++)if(Math.hypot(i,j)*SIZE<reach&&!cells.has((ci+i)+','+(cj+j)))pending.push([ci+i,cj+j]);pending.sort((a,b)=>Math.hypot(a[0]-ci,a[1]-cj)-Math.hypot(b[0]-ci,b[1]-cj));
    for(const [k,c] of cells)if(Math.hypot(c.x-x,c.z-z)>reach+SIZE*1.5){c.meshes.forEach(m=>{shadow.delete(m);m.dispose();});cells.delete(k);}}
   const next=pending.shift();if(next)cells.set(next.join(','),build(next[0],next[1],place));

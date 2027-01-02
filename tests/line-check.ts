@@ -36,6 +36,10 @@ for(let m=30;m<totalGeometryM;m+=370){const p=poseAtMeters(m),c=Math.cos(p.headi
  rough=Math.max(rough,Math.abs(h(260)-p.y));}
 assert.ok(worst<.65,`ground off by ${worst}`);at.push(`${(1000*(performance.now()-t)/n).toFixed(0)} us a height, up to ${rough.toFixed(0)} m above or below the line`);
 for(const b of bridges)if(!b.water)assert.ok(gapAt(b,(b.from+b.to)/2)>.5);
+// The platforms hold the whole train, except where a tunnel, a bridge or another station leaves no room.
+{const {TAIL,line:shape}=await import('../src/engine/railway/active'),{LINE_START}=await import('../src/engine/world/stationplan');let short=0;
+ for(const s of stationMeters){if(s.back<TAIL+10&&!(shape.terminus==='start'&&s===stationMeters[0]))short++;for(let m=s.m-s.back;m<s.m-130;m+=5)assert.ok(!tunnelAt(m)&&!bridgeAt(m)&&stationGap(m)<130.01,`${s.name} platform at ${m-s.m}`);}
+ assert.ok(short<stationMeters.length*.3,`${short} of ${stationMeters.length} platforms are short`);assert.ok(-TAIL>LINE_START+3,'the train stands clear of the buffers');assert.ok(LINE_START>0||LINE_START<-1e6||LINE_START>-600);}
 for(const s of stationMeters)assert.ok(stationGap(s.m)===0&&!tunnelAt(s.m),s.name);assert.equal(new Set(stationMeters.map(s=>s.name)).size,stationMeters.length);
 for(let m=0;m<totalGeometryM;m+=500){let x=0;for(const k of extraPairs(m,m+1)){const o=pairOffset(k,m);assert.ok(o>=x-1e-6);x=o;}for(const i of itemsBetween(m,m+500))assert.ok(i.side<-3||i.side>lastTrack(i.m)+3,`${i.kind} on the track at ${i.m}`);}
 // Which run is shown.

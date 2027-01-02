@@ -81,14 +81,14 @@ export function createFurniture(scene:Scene,root:TransformNode,mats:FurnitureMat
   const hand=(a:number,l:number,w:number)=>{c.lineWidth=w;c.beginPath();c.moveTo(128-Math.sin(a)*14,128+Math.cos(a)*14);c.lineTo(128+Math.sin(a)*l,128-Math.cos(a)*l);c.stroke();};hand(h*Math.PI/6,52,11);hand(Math.floor(m)*Math.PI/30,80,7);t.update();}
  return {tell,
   /** Everything at one station, relative to its own origin. */
-  build(name:string,m0:number,at:(m:number,side:number,y:number,turn?:number)=>Spot,time:number):{meshes:Mesh[];flat:Mesh[]}{
+  build(name:string,m0:number,back:number,at:(m:number,side:number,y:number,turn?:number)=>Spot,time:number):{meshes:Mesh[];flat:Mesh[]}{
    const meshes:Mesh[]=[],flat:Mesh[]=[],add=(key:string,make:()=>ReturnType<typeof kit>,list:Spot[])=>{if(!list.length)return;const m=source(key,make).clone(`station ${key}`,root);m.makeGeometryUnique();m.receiveShadows=true;m.isPickable=false;fill(m,list);meshes.push(m);};
    const all=decks(m0),pieces=furnish(m0),posts=bays(m0),zones=footbridges(m0);
    for(const k of Object.keys(make) as Kind[])add(k,make[k],pieces.filter(p=>p.kind===k).map(p=>{const t=p.tint??[1,1,1];return {...at(p.m,p.side,FLOOR,p.turn),r:t[0],g:t[1],b:t[2]};}));
    add('post side',()=>post(false),posts.flatMap(m=>all.filter(d=>!d.island).map(d=>at(m,d.posts,0))));add('post island',()=>post(true),posts.flatMap(m=>all.filter(d=>d.island).map(d=>at(m,d.posts,0))));
    add('bench',bench,posts.flatMap(m=>all.map(d=>at(m+2.5,d.posts+(d.left?.8:-.8),FLOOR,d.left?Math.PI:0))));
    add('fan',fan,posts.flatMap((m,i)=>m+6.5<m0+ROOF_HALF?all.filter(d=>!HUNG.concat(d.left?BOARDS:[]).some(k=>k===i||k===i+1)).map(d=>at(m+6.5,d.posts+(d.left?1.5:-1.5),3.72)):[]));
-   const grand=/CSMT/.test(name),panels:Spot[]=[];for(const d of all)if(!d.island)for(let m=m0-STATION_HALF+2.5;m<m0+STATION_HALF;m+=5)if(!d.left||grand||Math.abs(m-m0)>40)panels.push(at(m,d.left?d.from+.12:d.to-.12,FLOOR,Math.PI/2));add('fence',fence,panels);
+   const grand=/CSMT/.test(name),panels:Spot[]=[];for(const d of all)if(!d.island)for(let m=m0-(d.left||LINE_START>-1e6&&grand?back:STATION_HALF)+2.5;m<m0+STATION_HALF;m+=5)if(!d.left||grand||Math.abs(m-m0)>40)panels.push(at(m,d.left?d.from+.12:d.to-.12,FLOOR,Math.PI/2));add('fence',fence,panels);
    // Clocks and train boards hang over the platform and face along it, both ways.
    const edge=(d:typeof all[number],by:number)=>d.left?d.to-by:d.from+by,clocks=all.flatMap(d=>HUNG.map(i=>at(posts[i]+6.5,edge(d,2.4),3.72))),text=boardText(name),trains=text?BOARDS.map(i=>at(posts[i]+6.5,edge(all[0],2.7),3.66)):[];
    add('clock',frame(1.1,.55,.45),clocks);add('train board',frame(3.1,.80,.35),trains);
@@ -99,8 +99,8 @@ export function createFurniture(scene:Scene,root:TransformNode,mats:FurnitureMat
    if(hall.length){const cap=roofTop.clone('station roof tiles',root);cap.makeGeometryUnique();cap.isPickable=false;cap.receiveShadows=true;fill(cap,hall.map(h=>at(m0+h.i*15,front-3.6,FLOOR+3.75+h.up*3.8,-Math.PI/2)));meshes.push(cap);}
    if(grand){const y=.98,mid=at(CSMT.m,CSMT.side,y,-Math.PI/2),spot=(x:number,z:number,turn:number)=>at(CSMT.m+x,CSMT.side-z,y-.05,turn);
     add('terminus',terminus,[mid]);add('terminus trees and street',forecourt,[mid]);add('taxi',taxi,[-88,-64,-41,-33,-12,18,26,51,83,104].map(x=>spot(x,-36,0)).concat([-52,-20,-3,37,62,90,128].map(x=>spot(x,-46,Math.PI)),[-9,-4.5,4.5,9,13.5].map(x=>spot(x,-28.2,Math.PI/2+.1))));
-    const start=LINE_START>-1e6,stop=start?LINE_START+1.2:LINE_END-1.2,back=start?Math.PI:0,pairs=extraPairs(m0,m0+1).map(k=>pairOffset(k,m0));add('buffer',buffer,[0,...pairs].flatMap(p=>[at(stop,p,.2,back),at(stop,p+SECOND_TRACK,.2,back)]));
-    const from=all[0].from,to=all.at(-1)!.to;const flip=start?-1:1;add('concourse',()=>kit().box(flip*(from+to)/2,.38,0,to-from,1.2,22,[.62,.60,.56]).box(flip*(from+to)/2,.985,-10.75,to-from,.02,.35,yellow),[at(start?LINE_START-11.2:LINE_END+11.2,0,0,back)]);
+    const start=LINE_START>-1e6,stop=start?LINE_START+1.2:LINE_END-1.2,about=start?Math.PI:0,pairs=extraPairs(m0,m0+1).map(k=>pairOffset(k,m0));add('buffer',buffer,[0,...pairs].flatMap(p=>[at(stop,p,.2,about),at(stop,p+SECOND_TRACK,.2,about)]));
+    const from=all[0].from,to=all.at(-1)!.to;const flip=start?-1:1;add('concourse',()=>kit().box(flip*(from+to)/2,.38,0,to-from,1.2,22,[.62,.60,.56]).box(flip*(from+to)/2,.985,-10.75,to-from,.02,.35,yellow),[at(start?LINE_START-11.2:LINE_END+11.2,0,0,about)]);
     if(canvas){if(!dial){dial=new DynamicTexture('terminus clock',{width:256,height:256},scene,true);dial.anisotropicFilteringLevel=8;dialFace=mats.print(dial);hands(dial,time);}const f=MeshBuilder.CreateDisc('terminus clock',{radius:FRONT.clockR,tessellation:28},scene);f.position.set(0,FRONT.clockY,FRONT.clockZ);f.bakeCurrentTransformIntoVertices();f.parent=root;f.material=dialFace!;f.isPickable=false;fill(f,[mid]);flat.push(f);}}
    if(canvas){
     const quads=(mesh:string,mat:Material,list:{s:Spot;x:number;y:number;z:number;w:number;h:number;v0:number;v1:number}[])=>{const pos:number[]=[],uv:number[]=[],idx:number[]=[],nor:number[]=[];for(const {s,x,y,z,w,h,v0,v1} of list){const c=Math.cos(s.a),n=Math.sin(s.a),q=pos.length/3;for(const [u,v] of [[0,0],[0,1],[1,1],[1,0]]){const px=x+(u-.5)*w;pos.push(s.x+c*px+n*z,s.y+y+(v-.5)*h,s.z-n*px+c*z);uv.push(u,v0+(v1-v0)*v);nor.push(-n,0,-c);}idx.push(q,q+2,q+1,q,q+3,q+2);}

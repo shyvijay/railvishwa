@@ -79,19 +79,21 @@ export function fitModel(scene:Scene,air:Air,train:Train,parts:Part[],coaches:nu
  const S=32,px=new Uint8Array(S*S*4);for(let y=0;y<S;y++)for(let x=0;x<S;x++){const u=1-Math.abs(x/(S-1)*2-1),v=1-Math.abs(y/(S-1)*2-1),e=(t:number)=>{const q=Math.min(1,t);return q*q*(3-2*q);};px[(y*S+x)*4+3]=Math.round(205*e(u*1.7)*e(v*14));}
  const soft=look(scene,air,'shade under train','solid',{color:'#000000'}),mask=RawTexture.CreateRGBATexture(px,S,S,scene,false,false,Texture.BILINEAR_SAMPLINGMODE);mask.hasAlpha=true;mask.wrapU=mask.wrapV=Texture.CLAMP_ADDRESSMODE;soft.opacityTexture=mask;soft.disableDepthWrite=true;
  const casters:AbstractMesh[]=[],solid=/livery|grey|sand|blue|cream|roof|under|steel/;
- function fit(vehicle:string,group:TransformNode,length:number,last=false){
+ let shades:Mesh|undefined;
+ function fit(vehicle:string,group:TransformNode,length:number,last=false,near=true){
   for(const old of group.getChildMeshes())old.dispose();
   for(const source of sources.get(vehicle)??[]){if(vehicle==='coach'&&source.name.endsWith('tail')){source.isVisible=false;if(!last)continue;} // red lamps mark the end of the train
-   let m:AbstractMesh=source;if(vehicle==='coach'){source.isVisible=false;m=source.createInstance(source.name);}m.parent=group;m.isPickable=false;if(solid.test(source.name))casters.push(m);}
-  const shade=MeshBuilder.CreateGround('shade under train',{width:4.4,height:length},scene);shade.parent=group;shade.position.y=-.08;shade.material=soft;shade.isPickable=false;
+   let m:AbstractMesh=source;if(vehicle==='coach'){source.isVisible=false;m=source.createInstance(source.name);}m.parent=group;m.isPickable=false;if(near&&solid.test(source.name))casters.push(m);}
+  if(!shades){shades=MeshBuilder.CreateGround('shade under train',{width:4.4,height:1},scene);shades.material=soft;shades.isVisible=false;}
+  const shade=shades.createInstance('shade under train');shade.parent=group;shade.position.y=-.08;shade.scaling.z=length;shade.isPickable=false;
  }
  const at=(group:TransformNode,offset:number)=>{const have=train.alignment.find(a=>a.group===group);if(have)have.offset=offset;else train.alignment.push({group,offset});};
  fit('loco',train.locomotiveExterior,20.4);at(train.locomotiveExterior,HEAD);at(train.cab,HEAD);fit('coach',train.exterior,PITCH,coaches===1);
  for(const a of [...train.alignment])if(a.group.name==='carriage'){a.group.dispose();train.alignment.splice(train.alignment.indexOf(a),1);}
- for(let k=1;k<coaches;k++){const g=new TransformNode('carriage',scene);g.parent=train.root;fit('coach',g,PITCH,k===coaches-1&&!VANDE);at(g,-k*PITCH);}
+ for(let k=1;k<coaches;k++){const g=new TransformNode('carriage',scene);g.parent=train.root;fit('coach',g,PITCH,k===coaches-1&&!VANDE,k<18);at(g,-k*PITCH);}
  if(VANDE){ // a driving car at each end
   const g=new TransformNode('carriage',scene),turned=new TransformNode('last car',scene);g.parent=train.root;turned.parent=g;turned.rotation.y=Math.PI;at(g,-(coaches-1)*PITCH-HEAD);
-  for(const s of sources.get('loco')??[]){const lamp=/(lamp|tail)$/.exec(s.name)?.[1],m:AbstractMesh=lamp?s.clone(s.name+' last',turned):s.createInstance(s.name+' last');if(lamp)m.material=lamp==='tail'?mats.tail:mats.grey;m.parent=turned;m.isPickable=false;if(solid.test(s.name))casters.push(m);}
+  for(const s of sources.get('loco')??[]){const lamp=/(lamp|tail)$/.exec(s.name)?.[1],m:AbstractMesh=lamp?s.clone(s.name+' last',turned):s.createInstance(s.name+' last');if(lamp)m.material=lamp==='tail'?mats.tail:mats.grey;m.parent=turned;m.isPickable=false;if(coaches<18&&solid.test(s.name))casters.push(m);}
  }
  // Furnish the rooms. The curtain stays, moved to the edge of the new window.
  const furnished=sources.has('saloon')&&sources.has('seat')&&sources.has('cab');

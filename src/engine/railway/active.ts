@@ -5,6 +5,9 @@ export type {LineFile} from './choice';
 /** Undefined for the Deccan Queen, whose line is part of the program. */
 export const chosen=store.railvishwaTrain;
 export const train=chosen?.info??DECCAN;
+/** How far the train reaches behind the middle of its first coach, in metres. Coaches stand 23.6 m apart; a Vande Bharat
+ * has its own driving cars at both ends, the first of them ahead of that coach. */
+export const TAIL=(train.coaches-(train.rake==='vande'?2:1))*23.6+12;
 /** Which mapped line it runs on. */
 export const lineId=chosen&&(chosen.info.line??chosen.info.id);
 type Span=[number,number];
