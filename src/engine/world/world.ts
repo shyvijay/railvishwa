@@ -33,7 +33,7 @@ export function createWorld(scene:Scene,low:boolean,heights?:Heights,shores?:Sho
  const land=createLand(heights,shores),root=new TransformNode('world',scene),air=createAir(scene,noiseTexture(scene),low?170:420),stones=stoneTexture(scene);
  const lamp=look(scene,air,'station lamps','solid',{color:'#e8e4d6'}),concrete=look(scene,air,'concrete','solid',{color:'#a8a39a'}),paving=look(scene,air,'platform paving','solid',{color:'#a59c8c'}),pole=look(scene,air,'galvanised steel','gloss',{color:'#8b918f',spec:.1});
  const terrain=createTerrain(scene,root,land,look(scene,air,'ground','ground'),low);
- const plants=createPlants(scene,root,land,{leaf:look(scene,air,'leaves and bark','leaf',{map:leafTexture(scene),alphaTest:true,doubleSided:true}),frond:look(scene,air,'palm fronds','leaf',{map:frondTexture(scene),alphaTest:true,doubleSided:true}),grass:look(scene,air,'grass','grass',{map:grassTexture(scene),alphaTest:true,doubleSided:true}),stone:look(scene,air,'basalt','stone',{map:stones})},low);
+ const plants=createPlants(scene,root,land,{leaf:look(scene,air,'leaves and bark','leaf',{map:leafTexture(scene),alphaTest:true,doubleSided:true}),frond:look(scene,air,'palm fronds','leaf',{map:frondTexture(scene),alphaTest:true,doubleSided:true}),grass:look(scene,air,'grass','grass',{map:grassTexture(scene,ultra),alphaTest:true,doubleSided:true}),stone:look(scene,air,'basalt','stone',{map:stones})},low,ultra);
  const track=createTrack(scene,root,{sleeper:look(scene,air,'sleepers','tie',{map:sleeperTexture(scene)}),ballast:look(scene,air,'ballast','ballast',{map:stones}),rail:look(scene,air,'rail steel','rail',{color:'#7d746c',spec:.45}),concrete,pole,wire:look(scene,air,'copper wire','solid',{color:'#3c342e'}),lamp},low);
  const masonry=masonryTexture(scene),tunnelLamp=look(scene,air,'tunnel lamp','solid',{color:'#ffffff'});tunnelLamp.emissiveColor=new Color3(1.0,.62,.28);
  air.snow=SNOW;const ice=look(scene,air,'ice','gloss',{color:'#eaf6ff',spec:.5}),winter=createWinter(scene,root,ice,low),monkeys=createMonkeys(scene,land,look(scene,air,'monkey fur','solid',{color:'#ffffff'}),low);
@@ -56,7 +56,7 @@ export function createWorld(scene:Scene,low:boolean,heights?:Heights,shores?:Sho
   const left=terrain.update(o.x,o.z,budgetMs,place)+(track.update(meters,place),works.update(meters,place),rivers.update(o.x,o.z,place),streetlife.update(meters,life,place),trackside.update(meters,meters+30,place),city.update(o.x,o.z,o.y,meters,place),places.update(o.x,o.z,meters,place,budgetMs)+overpasses.update(meters,life,place)+scenery.update(o.x,o.z,meters,life,place,air.hollows,o.heading)+winter.update(meters,place))+plants.update(o.x,o.z,budgetMs,place,()=>fallsNear(land,meters,2200));monkeys.update(meters,life,RAIL);
   const c=Math.cos(o.heading),s=Math.sin(o.heading),dx=ax-o.x,dz=az-o.z;root.position.set(dx*c-dz*s,ay-o.y-RAIL,dx*s+dz*c);root.rotation.y=-o.heading;
   const offset=meters-crest;
-  air.ghat=ultra?smooth(0,300,offset)*(1-smooth(4700,5000,offset)):0;
+  air.ghat=ultra?smooth(-600,-100,offset)*(1-smooth(4700,5000,offset)):0;
   air.x=o.x-WRAP*Math.round(o.x/WRAP);air.y=o.y;air.z=o.z-WRAP*Math.round(o.z/WRAP);air.cos=c;air.sin=s;
  // Where daylight ends, for the two nearest tunnels.
   const close=tunnels.filter(t=>t.from<meters+4000&&t.to>meters-2000).sort((a,b)=>Math.max(a.from-meters,meters-a.to)-Math.max(b.from-meters,meters-b.to));
