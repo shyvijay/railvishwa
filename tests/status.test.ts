@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {trackAtKm} from '../src/engine/railway/geography';
 import {statusAt,timeAtKm} from '../src/engine/status/status';
 import {stops,START,END,istSeconds,istMidnight,clockText,durationText} from '../src/engine/status/timetable';
 import {readClock,replay} from '../src/engine/status/clock';
@@ -25,8 +26,8 @@ test('phases: waiting, running, halts, arrived',()=>{
 });
 test('position is continuous, forward only, and agrees with speed',()=>{
  let last=statusAt(START-1).km;
- for(let t=START;t<=END;t++){const s=statusAt(t);assert.ok(s.km>=last-1e-9,`backwards at ${t}`);assert.ok(s.km-last<.034,`jump at ${t}`);assert.ok(s.speed>=0&&s.speed<=110);last=s.km;}
- for(const t of [at(7,40),at(9,0),at(10,15)]){const v=(statusAt(t+1).km-statusAt(t-1).km)*1800;assert.ok(Math.abs(v-statusAt(t).speed)<1);}
+ for(let t=START;t<=END;t++){const s=statusAt(t);assert.ok(s.km>=last-1e-9,`backwards at ${t}`);assert.ok(trackAtKm(s.km)-trackAtKm(last)<30.6,`jump at ${t}`);assert.ok(s.speed>=0&&s.speed<=110);last=s.km;}
+ for(const t of [at(7,40),at(9,0),at(10,15)]){const v=(trackAtKm(statusAt(t+1).km)-trackAtKm(statusAt(t-1).km))*1.8;assert.ok(Math.abs(v-statusAt(t).speed)<1);}
 });
 test('distance and time convert both ways',()=>{
  for(const km of [.05,10,63.99,65.4,92,138,182.9,191])assert.ok(Math.abs(statusAt(timeAtKm(km)).km-km)<.002,String(km));

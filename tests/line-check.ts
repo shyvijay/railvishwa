@@ -16,6 +16,9 @@ for(let i=1;i<route.points.length;i++)assert.ok(route.points[i].km>route.points[
 let top=0;for(let i=1;i<stops.length;i++){const a=stops[i-1],b=stops[i],v=(b.km-a.km)/((b.arrive!-a.depart!)/3600);assert.ok(b.arrive!>a.depart!,b.name);top=Math.max(top,v);assert.ok(v<102,`${a.name} to ${b.name}: ${v.toFixed(0)} km/h`);}
 let last=-1,peak=0;for(let t=START;t<=END;t+=7){const s=statusAt(t);assert.ok(s.km>=last-1e-9);last=s.km;peak=Math.max(peak,s.speed);}
 at.push(`fastest leg ${top.toFixed(0)}, peak ${peak.toFixed(0)} km/h`);assert.ok(peak<=132,`peak ${peak}`);
+// The view moves as fast as the speed shown, and a Vande Bharat reaches its line's limit without passing it.
+for(let t=START;t<END-1;t+=23){const a=statusAt(t),b=statusAt(t+1);if(a.phase!=='running'||b.phase!=='running'||a.speed<30)continue;const p=poseAtMeters(metersAtKm(a.km)),q=poseAtMeters(metersAtKm(b.km)),v=Math.hypot(p.x-q.x,p.z-q.z)*3.6;assert.ok(Math.abs(v-(a.speed+b.speed)/2)<1.5,`shows ${a.speed.toFixed(1)}, moves ${v.toFixed(1)} at ${t}`);}
+if(chosen?.info.rake==='vande'){const limit=chosen.info.fast?.kmh??chosen.info.vmax;assert.ok(peak>limit-1.5&&peak<limit+1.5,`peak ${peak}, limit ${limit}`);}
 for(const km of [1,route.distance*.37,route.distance*.81])assert.ok(Math.abs(statusAt(timeAtKm(km)).km-km)<.01);
 assert.equal(statusAt(END).phase,'arrived');assert.ok(Math.abs(metersAtKm(route.distance)-totalGeometryM)<1);
 // The track itself.

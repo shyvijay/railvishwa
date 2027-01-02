@@ -107,3 +107,9 @@ export function terrainElevation(x:number,z:number,fallback:number):{height:numb
  return {height:sum/weight,sampled:near[0].d<600**2};
 }
 export function geographyStatus(km:number){const segment=segmentAtKm(km);const pose=poseAtKm(km);const location=unproject(pose.x,pose.z);const demReady=centerRows.some(r=>r.segment===segment.index&&Math.abs(r.km-km)<1.0);return {...location,elevation:demReady?pose.y:null,mapped:segment.source==='osm',demReady,feature:pose.feature};}
+
+// Metres really covered along the drawn centre line. Published distances are rounded and smoothing shortens corners,
+// so speed has to be worked out on this length for the view to move as fast as the speed shown.
+const covered=new Float64Array(count);for(let i=1;i<count;i++)covered[i]=covered[i-1]+Math.hypot(line.x[i]-line.x[i-1],line.z[i]-line.z[i-1]);
+export function trackAtKm(km:number){const m=metersAtKm(km)/STEP,i=Math.min(count-2,Math.floor(m));return covered[i]+(covered[i+1]-covered[i])*(m-i);}
+export function kmAtTrack(d:number){let a=0,b=count-1;while(b-a>1){const c=(a+b)>>1;if(covered[c]<=d)a=c;else b=c;}return kmAtMeters((a+(d-covered[a])/(covered[b]-covered[a]))*STEP);}
