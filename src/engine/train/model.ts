@@ -1,5 +1,5 @@
 import {Color3,DynamicTexture,Mesh,MeshBuilder,RawTexture,Texture,TransformNode,VertexData,type AbstractMesh,type Scene,type StandardMaterial} from '@babylonjs/core';
-import {train as service,chosen} from '../railway/active';
+import {train as service,chosen,region} from '../railway/active';
 import {look,type Air} from '../world/look';
 // The detailed locomotive and coach, modelled by scripts/models/build_train.py.
 export type Part={vehicle:string;material:string;positions:Float32Array;normals:Float32Array;uvs:Float32Array;colors:Float32Array;indices:Uint32Array};
@@ -19,7 +19,7 @@ export function readModel(glb:ArrayBuffer):Part[]{
   return {vehicle:m.name,material:g.materials[p.material].name,positions,normals,uvs,colors,indices:Uint32Array.from(read(p.indices).data)};
  }));
 }
-const VANDE=service.rake==='vande';
+const VANDE=service.rake==='vande',ICF=service.rake==='icf';
 export async function loadModel():Promise<Part[]|undefined>{
  // The Vande Bharat trainset has a file of its own. It takes the places of the locomotive and the coach.
  const [base,set]=await Promise.all([loadFile('train'),VANDE?loadFile('vande'):undefined]);if(!base||!set)return base;
@@ -35,7 +35,7 @@ export function lettering(scene:Scene,dark=false){
  const ink=VANDE?'#f4f4f0':dark?'#20262b':'#f3ead0',name=service.name.replace(/^(Mumbai|Pune|Solapur) (?=Vande)/,'').toUpperCase(),short=chosen?chosen.info.mr:'डेक्कन क्वीन',ends=chosen?`${chosen.info.halts[0].mr} – ${chosen.info.halts.at(-1)!.mr}   ${service.from} – ${service.to}`.toUpperCase():'पुणे – मुंबई   PUNE – MUMBAI';
  const t=new DynamicTexture('train lettering'+(dark?' dark':''),{width:2048,height:512},scene,true),c=t.getContext() as unknown as CanvasRenderingContext2D,font=(px:number)=>{c.font=`700 ${px}px "Noto Sans Devanagari","Mukta","Kohinoor Devanagari","Nirmala UI",Arial,sans-serif`;};
  c.clearRect(0,0,2048,512);c.textAlign='center';c.textBaseline='middle';c.fillStyle=ink;
- font(112);c.fillText(VANDE?'वंदे भारत  VANDE BHARAT':`${short}  ${name}`,768,70,1500);font(76);c.fillText(ends,512,194,980);font(96);c.fillText(service.number,1280,196,480);c.fillText('WAP-4',256,324,480);c.fillStyle='#20262b';c.fillText('WAP-4',768,324,480);c.fillText('मध्य  CR',1280,324,480);font(70);c.fillText(/Deccan/.test(service.name)||VANDE?'AC CHAIR CAR':'AC 3 TIER',1280,452,490);c.fillStyle='#ffb52e';font(96);c.fillText('मुंबई लोकल  LOCAL',512,452,980);c.fillStyle='#f3ead0';
+ font(112);c.fillText(VANDE?'वंदे भारत  VANDE BHARAT':`${short}  ${name}`,768,70,1500);font(76);c.fillText(ends,512,194,980);font(96);c.fillText(service.number,1280,196,480);c.fillText('WAP-4',256,324,480);c.fillStyle='#20262b';c.fillText('WAP-4',768,324,480);c.fillText(region==='tamil'?'दक्षिण  SR':region?'उत्तर  NR':'मध्य  CR',1280,324,480);font(70);c.fillText(/Deccan/.test(service.name)||VANDE?'AC CHAIR CAR':ICF?'UNRESERVED':'AC 3 TIER',1280,452,490);c.fillStyle='#ffb52e';font(96);c.fillText('मुंबई लोकल  LOCAL',512,452,980);c.fillStyle='#f3ead0';
  c.beginPath();c.arc(1792,256,253,0,7);c.fillStyle='#f3ead0';c.fill();c.beginPath();c.arc(1792,256,228,0,7);c.lineWidth=16;c.strokeStyle='#12356f';c.stroke();c.fillStyle='#12356f';font(104);c.fillText(short,1792,168,360);font(98);{const w=name.split(' ');c.fillText(w.slice(0,Math.ceil(w.length/2)).join(' '),1792,282,390);c.fillText(w.slice(Math.ceil(w.length/2)).join(' '),1792,380,300);}
  t.update();t.anisotropicFilteringLevel=8;return t;
 }
@@ -63,6 +63,7 @@ export function fitModel(scene:Scene,air:Air,train:Train,parts:Part[],coaches:nu
  const letters=typeof document==='undefined'?undefined:lettering(scene),make=(name:string,kind:Parameters<typeof look>[3],color:string,spec=0,power=48)=>{const m=look(scene,air,'train '+name,kind,{color,spec});m.specularPower=power;return m;};
  const mats:Record<string,StandardMaterial>={livery:make('livery','paint','#d63a1a',.28,260),sand:make('sand','paint','#f0c46c',.28,260),grey:make('grey','paint','#a9aeb0',.22,200),slate:make('slate','paint','#565c61',.18,160),louvre:make('louvre','paint','#8c2114',.16,120),blue:make('blue','paint','#1f4680',.28,260),cream:make('cream','paint','#e9e2cd',.28,260),red:make('red','paint','#8e2a20',.2,120),roof:make('roof','paint','#8f979b',.10,40),rubber:make('rubber','solid','#1b1d1f',.04,24),under:make('underframe','solid','#3b3a39',.05,20),steel:make('steel','steel','#a3a6a8',.5,60),copper:make('copper','steel','#a5653d',.4,60),lamp:make('lamp','solid','#f4eedb'),tail:make('tail lamp','paint','#a01410',.4,120),amber:make('door lamp','paint','#d08a2a',.3,120),black:make('lamp housing','paint','#15181a',.4,200)};
  if(VANDE){for(const [m,c] of [['livery','#ee5a12'],['sand','#8f877a'],['blue','#2c3135'],['grey','#9a9fa1'],['roof','#454a4e']] as const)mats[m].diffuseColor=Color3.FromHexString(c).toLinearSpace();}
+ if(ICF){mats.icf=make('icf blue','paint','#1b3a70',.24,200);mats.icfBand=make('icf light blue','paint','#6f9cc6',.24,200);}
  const unlit=make('unlit tail lamp','paint','#7a1512',.4,120);mats.decal=letters?look(scene,air,'train lettering','solid',{map:letters,alphaTest:true}):mats.cream;
  const plain=letters&&look(scene,air,'train dark lettering','solid',{map:lettering(scene,true),alphaTest:true});
  const pane=make('coach window','pane','#141b20',.8,500),cabPane=make('cab window','pane','#141b20',.8,500);
@@ -74,11 +75,11 @@ export function fitModel(scene:Scene,air:Air,train:Train,parts:Part[],coaches:nu
   if(name==='clear')m.alpha=.06;if(name==='panel'||name==='cover')m.backFaceCulling=false;(name==='light'?lit:name==='clear'||name==='glass'?[]:rooms).push({m,cab});made.set(key,m);return m;}
  const sources=new Map<string,Mesh[]>();
  for(const p of parts){if(/^(emu|pass|person|walk)/.test(p.vehicle))continue;const m=meshOf(scene,p);
-  m.material=ROOMS.has(p.vehicle)?room(p.vehicle==='cab',p.material):p.material==='glass'?(p.vehicle==='coach'?pane:cabPane):p.material==='tail'&&p.vehicle==='loco'?unlit:p.material==='grey'&&p.vehicle==='loco'&&!VANDE?mats.slate:p.material==='decal'&&p.vehicle==='coach'&&plain?plain:mats[p.material];const list=sources.get(p.vehicle)??[];list.push(m);sources.set(p.vehicle,list);}
+  m.material=ROOMS.has(p.vehicle)?room(p.vehicle==='cab',p.material):p.material==='glass'?(p.vehicle==='coach'?pane:cabPane):p.material==='tail'&&p.vehicle==='loco'?unlit:p.material==='grey'&&p.vehicle==='loco'&&!VANDE?mats.slate:p.material==='decal'&&p.vehicle==='coach'&&plain?plain:ICF&&p.vehicle==='coach'&&(p.material==='livery'||p.material==='grey'||p.material==='sand')?mats[p.material==='grey'?'icf':'icfBand']:mats[p.material];const list=sources.get(p.vehicle)??[];list.push(m);sources.set(p.vehicle,list);}
  // A soft shade beneath each vehicle, where little daylight reaches.
  const S=32,px=new Uint8Array(S*S*4);for(let y=0;y<S;y++)for(let x=0;x<S;x++){const u=1-Math.abs(x/(S-1)*2-1),v=1-Math.abs(y/(S-1)*2-1),e=(t:number)=>{const q=Math.min(1,t);return q*q*(3-2*q);};px[(y*S+x)*4+3]=Math.round(205*e(u*1.7)*e(v*14));}
  const soft=look(scene,air,'shade under train','solid',{color:'#000000'}),mask=RawTexture.CreateRGBATexture(px,S,S,scene,false,false,Texture.BILINEAR_SAMPLINGMODE);mask.hasAlpha=true;mask.wrapU=mask.wrapV=Texture.CLAMP_ADDRESSMODE;soft.opacityTexture=mask;soft.disableDepthWrite=true;
- const casters:AbstractMesh[]=[],solid=/livery|grey|sand|blue|cream|roof|under|steel/;
+ const casters:AbstractMesh[]=[],solid=/livery|icf|grey|sand|blue|cream|roof|under|steel/;
  let shades:Mesh|undefined;
  function fit(vehicle:string,group:TransformNode,length:number,last=false,near=true){
   for(const old of group.getChildMeshes())old.dispose();

@@ -2,7 +2,7 @@ import {outside} from './corridor';
 import {Mesh,VertexData,type Scene,type TransformNode,type Material} from '@babylonjs/core';
 import type {Land} from './land';
 import {clamp,smooth} from './noise';
-import {tunnelAt} from '../railway/structures';
+import {tunnelAt,bridgeAt} from '../railway/structures';
 const Q=32,W=Q+1;
 let shared:{index:Uint16Array}|undefined;
 function indices(){
@@ -19,7 +19,7 @@ export function tileData(land:Land,x0:number,z0:number,size:number){
  for(let j=0;j<W;j++)for(let i=0;i<W;i++){
   const k=j*W+i,e=(j+1)*E+i+1,dx=(h[e-1]-h[e+1])/(2*step),dz=(h[e-E]-h[e+E])/(2*step),l=1/Math.hypot(dx,1,dz),x=x0+i*step,z=z0+j*step,near=land.nearest(x,z);
   pos.set([i*step-size/2,h[e],j*step-size/2],k*3);nor.set([dx*l,l,dz*l],k*3);
-  const edge=Number.isFinite(near.d)&&!tunnelAt(near.m,-14)?Math.max(0,outside(near.side,near.m)-3.6):200,town=land.town(x,z,near);
+  const edge=Number.isFinite(near.d)&&!tunnelAt(near.m,-14)&&!bridgeAt(near.m,-10)?.open?Math.max(0,outside(near.side,near.m)-3.6):200,town=land.town(x,z,near);
   col.set([land.forest(x,z,h[e])*smooth(8,60,edge)*(1-town),town,clamp(edge/26),1],k*4);
  }
  let k=W*W;const drop=size*.012+.5,skirt=(a:number)=>{pos.set([pos[a*3],pos[a*3+1]-drop-Math.min(60,step*2*Math.sqrt(Math.max(0,1/nor[a*3+1]**2-1))),pos[a*3+2]],k*3);nor.set(nor.subarray(a*3,a*3+3),k*3);col.set(col.subarray(a*4,a*4+4),k*4);k++;};

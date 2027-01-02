@@ -32,7 +32,7 @@ export function createPlaces(scene:Scene,root:TransformNode,land:Land,mats:{faca
  function build(i:number,j:number,place:Place):Cell{
   const r=random(i,j,303),lists:Spot[][]=[[],[],[]],cx=(i+.5)*SIZE,cz=(j+.5)*SIZE,LOT=32;
   for(let a=0;a<SIZE/LOT;a++)for(let b=0;b<SIZE/LOT;b++){
-   const q=r(),kind=r(),x=i*SIZE+(a+.35+r()*.3)*LOT,z=j*SIZE+(b+.35+r()*.3)*LOT,tone=plaster[Math.floor(r()*plaster.length)],g=.72+r()*.3,vary=r(),p=land.nearest(x,z);if(p.d<200&&(outside(p.side,p.m)<27.6||land.wet(p)||underOverpass(p.m,outside(p.side,p.m),16))||onTerminus(p.m,p.side,12))continue;
+   const q=r(),kind=r(),x=i*SIZE+(a+.35+r()*.3)*LOT,z=j*SIZE+(b+.35+r()*.3)*LOT,tone=plaster[Math.floor(r()*plaster.length)],g=.72+r()*.3,vary=r(),p=land.nearest(x,z);if(p.d<200&&(outside(p.side,p.m)<27.6||land.wet(p,x,z)||underOverpass(p.m,outside(p.side,p.m),16))||onTerminus(p.m,p.side,12))continue;
    if((a+i*16)%5===0||(b+j*16)%6===0)continue;const t=land.town(x,z,p);if(t<.12||q>t*.95+.08)continue;const h=land.height(x,z);if(Math.abs(land.height(x+9,z)-h)+Math.abs(land.height(x,z+9)-h)>4)continue;
    const v=t>.72&&kind<.16&&h<60?2:t>.55&&kind<.72?1:0;lists[v].push({x:x-cx,y:h-.3,z:z-cz,s:1,tall:v===0?1:v===1?[.4,.6,.8,1][Math.floor(vary*4)]:.6+.7*vary,w:.85+vary*.3,d:.9+.25*q,a:(Math.floor(vary*8)%2)*Math.PI/2+.3,r:tone[0]*g,g:tone[1]*g,b:tone[2]*g});
   }

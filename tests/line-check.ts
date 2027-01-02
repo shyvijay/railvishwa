@@ -32,7 +32,7 @@ const land=createLand(unpackRelief(raw,chosen!.file.grids));at.push(`relief ${(p
 let worst=0,rough=0,n=0;t=performance.now();
 for(let m=30;m<totalGeometryM;m+=370){const p=poseAtMeters(m),c=Math.cos(p.heading),s=Math.sin(p.heading),h=(d:number)=>land.height(p.x+c*d,p.z-s*d);
  if(!tunnelAt(m,20)&&!bridgeAt(m,20))for(const d of [0,lastTrack(m)]){const v=h(d)-p.y;worst=Math.max(worst,Math.abs(v+.55));n++;}
- for(const d of [-9000,-1200,-400,400,1200,9000]){const v=h(d);assert.ok(Number.isFinite(v)&&v>-60&&v<1700,`height ${v} at ${m}`);n++;}
+ for(const d of [-9000,-1200,-400,400,1200,9000]){const v=h(d);assert.ok(Number.isFinite(v)&&v>-60&&v<(lineOf(id)==='26401'?4800:1700),`height ${v} at ${m}`);n++;}
  rough=Math.max(rough,Math.abs(h(260)-p.y));}
 assert.ok(worst<.65,`ground off by ${worst}`);at.push(`${(1000*(performance.now()-t)/n).toFixed(0)} us a height, up to ${rough.toFixed(0)} m above or below the line`);
 for(const b of bridges)if(!b.water)assert.ok(gapAt(b,(b.from+b.to)/2)>.5);

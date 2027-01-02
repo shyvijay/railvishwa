@@ -23,8 +23,8 @@ export default function Picker(){
   {open&&<div className="picker-panel" role="dialog" aria-label="Choose a train">
    <input autoFocus type="text" enterKeyHint="go" autoComplete="off" spellCheck={false} placeholder="Number, name or station" aria-label="Search trains by number, name or station" role="combobox" aria-expanded="true" aria-autocomplete="list" aria-controls="train-list" aria-activedescendant={found[at]?`train-${found[at].t.id}`:undefined} value={query} onChange={e=>{setQuery(e.target.value);setAt(0);}} onKeyDown={key}/>
    <ul id="train-list" role="listbox" aria-label="Trains" ref={list}>{found.map(({t,via},i)=><li key={t.id} id={`train-${t.id}`} role="option" aria-selected={t.id===train.id} className={(i===at?'at':'')+(t.id===train.id?' current':'')} onPointerMove={()=>{if(i!==at)setAt(i);}} onClick={()=>go(t.id)}>
-    <span className="picker-name"><b>{t.number}</b> {t.name}<em>{t.up?'Up':'Down'}</em></span><small>{t.from} to {t.to}{via&&`, stops at ${via}`}</small></li>)}</ul>
-   <p role="status">{found.length?`${found.length} train${found.length===1?'':'s'}. Up runs towards Mumbai, down runs away from it.`:'No train matches. Try a number, a name or a station.'}</p>
+    <span className="picker-name"><b>{t.number}</b> {t.name}{!t.away&&<em>{t.up?'Up':'Down'}</em>}</span><small>{t.from} to {t.to}{via&&`, stops at ${via}`}</small></li>)}</ul>
+   <p role="status">{found.length?`${found.length} train${found.length===1?'':'s'}. Up runs towards Mumbai, down runs away from it; trains elsewhere are marked with neither.`:'No train matches. Try a number, a name or a station.'}</p>
   </div>}
  </div>;
 }

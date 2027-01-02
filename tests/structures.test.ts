@@ -29,7 +29,7 @@ test('both tracks and the wires fit inside the bore',()=>{
  const [lo,hi]=half(3);assert.ok(lo<-1.9&&hi>SECOND_TRACK+1.9);const crown=(x:number)=>Math.max(...wall.filter(p=>Math.abs(p[0]-x)<.5).map(p=>p[1]));for(const x of [0,SECOND_TRACK])assert.ok(crown(x)>6.9);
 });
 test('every tunnel and bridge builds clean geometry and is removed once passed',()=>{
- const engine=new NullEngine(),scene=new Scene(engine),m=new StandardMaterial('x',scene),works=createWorks(scene,new TransformNode('r',scene),{lining:m,stone:m,trim:m,steel:m,water:m,lamp:m},true),seen=new Set<unknown>();
+ const engine=new NullEngine(),scene=new Scene(engine),m=new StandardMaterial('x',scene),works=createWorks(scene,new TransformNode('r',scene),{lining:m,stone:m,trim:m,steel:m,pale:m,water:m,lamp:m},true),seen=new Set<unknown>();
  for(let at=40000;at<155000;at+=900){works.update(at,()=>{});for(const [s,list] of works.live){seen.add(s);for(const mesh of list)for(const v of mesh.getVerticesData('position')!)assert.ok(Number.isFinite(v));}}
  assert.equal(seen.size,tunnels.length+bridges.length);works.update(0,()=>{});assert.equal(works.live.size,0);assert.equal(works.shadow.size,0);scene.dispose();engine.dispose();
 });

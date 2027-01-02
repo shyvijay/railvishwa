@@ -140,7 +140,13 @@ VIA={'22225':SUB+['Pune Junction','Daund Junction','Kurduvadi Junction','Solapur
 '20706':SUB+['Igatpuri','Nashik Road','Manmad Junction','Chhatrapati Sambhajinagar','Jalna','Parbhani Junction','Purna Junction','Hazur Sahib Nanded'],
 # Also the line of 11029.
 '17411':SUB+['Pune Junction','Satara','Karad','Sangli','Miraj Junction','Shri Chatrapati Shahu Maharaj Terminus'],
-'20670':['Pune Junction','Satara','Kirloskarvadi','Sangli','Miraj Junction','Belagavi','Dharwad','Hubballi']}
+'20670':['Pune Junction','Satara','Kirloskarvadi','Sangli','Miraj Junction','Belagavi','Dharwad','Hubballi'],
+# These two need their own downloads: 74.5,32.5,75.3,34.3 and 77.9,9.0,79.6,10.1.
+'26401':['Jammu Tawi','Shri Mata Vaishno Devi Katra','Reasi Road','Sangaldan','Banihal','Anantnag','Srinagar Railway Station'],
+'56711':['Madurai Junction','Manamadurai Junction','Ramanathapuram','Mandapam','Pamban','Rameswaram']}
+# Well-known bridges, drawn from their published sizes (src/engine/world/landmarks.ts). The map gives the place.
+# Chenab: 1315 m, its 467 m arch centred over the river, 185 m of viaduct before it. Anji Khad: the 473 m cable-stayed part.
+LANDMARKS={'26401':[('chenab',(74.88243,33.15111),-418.5,896.5),('anji',None,None,None)],'56711':[('pamban',None,None,None)]}
 FINE,WIDE,Q=48,192,32          # grid steps in metres, and points along a tile
 NEAR,FAR_=2400,16500          # how far from the line each grid reaches
 def rings(b):
@@ -191,7 +197,7 @@ def build(num):
   stations=[]
   for n,en,mr,hi,q in allst:
     d,i,t=project(q)
-    if d<140:stations.append([round(float(cum[i]+(cum[i+1]-cum[i])*t)),en,mr or '',hi or ''])
+    if d<140 and not any(s[1]==en and abs(s[0]-cum[i])<400 for s in stations):stations.append([round(float(cum[i]+(cum[i+1]-cum[i])*t)),en,mr or '',hi or ''])
   stations.sort(key=lambda s:s[0])
   def spans(kind,join):
     o=[]
@@ -200,17 +206,26 @@ def build(num):
         if o and cum[i-1]-o[-1][1]<join:o[-1][1]=float(cum[i])
         else:o.append([float(cum[i-1]),float(cum[i])])
     return o
-  tunnels=spans('tunnel',30);bridges=[b for b in spans('bridge',5) if b[1]-b[0]>14]
+  tunnels=spans('tunnel',30);bridges=[b for b in spans('bridge',5) if b[1]-b[0]>14];known={}
+  for name,q,before,after in LANDMARKS.get(num,()):
+    if before is None: # the mapped bridge of that length
+      a,b=min((b for b in bridges if name=='pamban' or dict((s[1],s[0]) for s in stations)['Shri Mata Vaishno Devi Katra']<b[0]),key=lambda b:abs(b[1]-b[0]-{'anji':473,'pamban':2078}[name]))
+    else:
+      _,i,t=project(q);c=float(cum[i]+(cum[i+1]-cum[i])*t);a,b=c+before,c+after
+      bridges=sorted([x for x in([p,min(r,a-1)] if p<a else [max(p,b+1),r] for p,r in bridges) if x[1]-x[0]>14]+[[a,b]])
+    known[round(a)]=name
   # Height of the rails: the ground beside the line, without the hills above tunnels or the valleys under bridges.
   m=np.arange(0,L,25.);y=dem(*ll(at(m)));ok=np.ones(len(m),bool)
   for a,b in tunnels:ok&=(m<a-40)|(m>b+40)
   for a,b in bridges:ok&=(m<a-15)|(m>b+15)
   y=np.interp(m,m[ok],y[ok]);pad=np.pad(y,12,'edge');y=np.median(np.lib.stride_tricks.sliding_window_view(pad,25),1)
+  for a,b in bridges: # 17 m of lift gives ships 22 m: the girders of the Pamban bridge lie 5 m above the sea, the rails above them
+    if known.get(round(a))=='pamban':y=np.maximum(y,7.5-np.maximum(0,np.maximum(a-60-m,m-b-60))/110)
   profile=[int(round(v*10)) for v in y[::4]]
   out=[]
   for a,b in bridges:
     s=np.linspace(a,b,max(5,int((b-a)/20)));p=at(s);h=float(np.interp((a+b)/2,m,y));lo=float(dem(*ll(p)).min());la,lo_=ll(p);w=sum(wet(float(u),float(v)) for u,v in zip(lo_,la)) if b-a>24 else 0
-    out.append([round(a),round(b),round(max(0,h-lo)),1 if w>=max(1,len(s)*.12) else 0])
+    out.append([round(a),round(b),round(max(0,h-lo)),1 if w>=max(1,len(s)*.12) else 0]+([known[round(a)]] if round(a) in known else []))
   # Relief: tiles of 32 by 32 heights in metres, fine beside the line and coarse out to the skyline.
   path_=at(np.arange(0,L+400,400.));grids=[];blobs=[]
   for step,reach in((FINE,NEAR),(WIDE,FAR_)):
@@ -233,5 +248,5 @@ def build(num):
   dm=np.round(X*10).astype(int);dd=np.diff(dm,axis=0,prepend=0)
   js={'source':'OpenStreetMap contributors, through Overture Maps 2026-12-16 (ODbL 1.0); SRTM heights','lat0':lat0,'lon0':lon0,'metersLon':kx,'length':round(L,1),'points':dd.reshape(-1).tolist(),'stations':stations,'tunnels':[[round(a),round(b)] for a,b in tunnels],'bridges':out,'profile':profile,'grids':grids}
   open(f'{OUT}/{num}.json','w').write(json.dumps(js,ensure_ascii=False,separators=(',',':')))
-  print(num,f'{L/1000:.1f} km',len(X),'points',len(stations),'stations',len(tunnels),'tunnels',len(out),'bridges',sum(b[3] for b in out),'over rivers','deepest',max(b[2] for b in out),'json',os.path.getsize(f'{OUT}/{num}.json')//1024,'KB relief',len(g)//1024,'KB',flush=True)
+  print(num,known,f'{L/1000:.1f} km',len(X),'points',len(stations),'stations',len(tunnels),'tunnels',len(out),'bridges',sum(b[3] for b in out),'over rivers','deepest',max(b[2] for b in out),'json',os.path.getsize(f'{OUT}/{num}.json')//1024,'KB relief',len(g)//1024,'KB',flush=True)
 for n in sys.argv[3:] or VIA:build(n)

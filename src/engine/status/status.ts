@@ -1,5 +1,5 @@
 import {route,clampKm} from '../railway/route';
-import {chosen,lineId,inGhats,inCity} from '../railway/active';
+import {chosen,lineId,region,inGhats,inCity} from '../railway/active';
 import {trackAtKm,kmAtTrack} from '../railway/geography';
 import {smooth} from '../world/noise';
 import {stops,START,END,type Stop} from './timetable';
@@ -11,7 +11,7 @@ const vande=chosen?.info.rake==='vande';
 function sectionKmh(km:number){
   if(!chosen)return km>=60&&km<100?48:km>=138?75:105;
   const {vmax,fast,back}=chosen.info;
-  if(inGhats(km))return lineId==='11003'?vmax:50;
+  if(inGhats(km))return lineId==='11003'||region?vmax:50;
   if(inCity(km))return vande?100:75;
   if(!fast)return vmax;
   const from=chosen.file.stations.find(s=>s[1]===fast.beyond)![0]/1000;return (back?km<from:km>from)?fast.kmh:vmax;

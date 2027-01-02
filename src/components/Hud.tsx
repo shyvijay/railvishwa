@@ -12,7 +12,7 @@ export function headline(s:TrainStatus,time:number,day=''){
   if(s.phase==='arrived')return `Arrived at ${s.at!.name}`;
   return `Next stop ${s.next!.name} in ${durationText(s.eta!-time)}`;
 }
-const BOARD={stopped:'Stopped here',arriving:'Arriving',leaving:'Leaving',crossing:'Crossing, no stop'};
+const BOARD={stopped:'Stopped here',arriving:'Arriving',leaving:'Leaving',crossing:'Crossing, no stop',bridge:'Crossing the bridge'};
 /** A station's yellow name board, shown while the train stands there or runs through. */
 export function StationLabel({at,status:s}:{at:AtStation;status:TrainStatus}){
   const [mr,,en]=NAMES[at.name]??['','',at.name.toUpperCase()];

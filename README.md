@@ -1,6 +1,6 @@
 # RailVishwa
 
-A train status site you can ride. It shows where the train is, its next stop and when it is due, from the coach window, the cab or overhead. Eleven pairs of trains so far, up (towards Mumbai) and down (away from it). Search the list at the top of the page by number, name or station, in English or Marathi, or open `/?train=<number>`:
+A train status site you can ride. It shows where the train is, its next stop and when it is due, from the coach window, the cab or overhead. Thirteen pairs of trains so far: eleven up (towards Mumbai) and down (away from it), and two far from Maharashtra that cross India's best-known railway bridges. Search the list at the top of the page by number, name or station, in English or Marathi, or open `/?train=<number>`:
 
 | Train | Down | Days | Up | Days |
 |---|---|---|---|---|
@@ -15,6 +15,8 @@ A train status site you can ride. It shows where the train is, its next stop and
 | Pune Hubballi Vande Bharat, Pune – Belagavi – SSS Hubballi | 20670 | Mon, Thu, Sat | 20669 | Sun, Wed, Fri |
 | Nandigram Express, Mumbai CSMT – Jalna – Ballarshah | 11001 | daily | 11002 | daily |
 | Sambhajinagar Nanded Vande Bharat, Mumbai CSMT – Jalna – Nanded | 20706 | not Thu | 20705 | not Wed |
+| Kashmir Vande Bharat, Jammu Tawi – Katra – Srinagar (Anji Khad and Chenab bridges) | 26401 | not Tue | 26402 | not Tue |
+| Rameswaram Passenger, Madurai – Rameswaram (Pamban Bridge) | 56711 | daily | 56712 | daily |
 
 **The newer lines.** Track, stations, tunnels, bridges and river crossings come from OpenStreetMap through Overture Maps, and the hills from SRTM heights (48 m apart near the line, 192 m further out). Timetables were compared across public timetable sites on 2026-12-31 and 2027-01-02 and are not an official feed. Where the sites disagree, give no time, or give one no train could keep, the page says the time is not confirmed. Some smaller halts of the Koyna Express are left out for the same reason. Simplified: every line is drawn with two tracks, although parts are single; the driver's cab in the Vande Bharat is the locomotive's; which stations have which buildings is generated; the Vande Bharat model follows the general shape and is not a measured copy.
 
@@ -23,6 +25,10 @@ A train status site you can ride. It shows where the train is, its next stop and
 - `src/engine/status/timetable.ts`: stops and times, with sources. Check them when the timetable changes.
 - `src/engine/status/status.ts`: turns a time into position, speed, next stop and phase. `statusAt` also accepts a `LiveReport` (delay, observation time, source); reports older than ten minutes are ignored.
 - `src/engine/status/daylight.ts`: where the real sun is.
+
+**The three great bridges** (`src/engine/world/landmarks.ts`) stand where the map has them and are drawn from published sizes: the Chenab arch (1,315 m long, 467 m span), Anji Khad (473 m on 96 cables from one pylon 193 m tall) and the new Pamban bridge (99 spans of 18.3 m, a 72.5 m lift span, 34 m towers). Not surveyed: the thickness and bracing of the steel, the shape of the piers, the exact places of the foundations. The valleys come from SRTM heights: the Chenab lies 333 m below the deck here (published: 322 m above the water, 359 m above its bed); Anji Khad comes out 150 to 180 m deep, where sources give 196 m and 331 m. The decks carry two tracks here; really one is laid. The Pamban lift span always stays down. Beside it stands the 1914 bridge with a gap for its rolling lift span, whose removal began in 2026. Sources: Press Information Bureau, Konkan Railway's description of the line, Wikipedia. Near Rameswaram all ground at sea level is drawn as sea.
+
+Timetable notes for these two pairs: 26402 may also stop at Udhampur (one site says so, others do not). Some halts of 56711 and 56712 are marked as not confirmed, because their listed times would need an impossible speed over the mapped distance. The passenger train is drawn with 11 blue coaches behind a WAP-4; the railway also uses diesels. Station boards there show Hindi and English, or Tamil, Hindi and English.
 
 ## The view
 

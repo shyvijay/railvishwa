@@ -5,7 +5,7 @@ import {createCurtain} from './cinematic/cloth';
 import {createPeople} from './world/people';
 import {createTraffic} from './world/traffic';
 import {CSMT} from './world/stationplan';
-import {watched,stand,standAt,type Stand} from './world/sideshot';
+import {watched,stand,standAt,aimAt,type Stand} from './world/sideshot';
 import {createBirds} from './world/birds';
 import {createMirror} from './world/mirror';
 import {createPassing} from './world/passing';
@@ -150,8 +150,8 @@ export async function createSimulation(canvas:HTMLCanvasElement,quality:Quality)
   const bridge=view==='aerial'?watched(metersAtKm(km)+head):undefined;
   if(bridge){ // from beside the bridge, turning to follow the train across
    const m=metersAtKm(km);let s=stands.get(bridge);if(!s)stands.set(bridge,s=stand(bridge,world.land));
-   const at=standAt(bridge,m+head),p=w.carriage(at-m),x=s.side<0?-s.out:lastTrack(at)+s.out,aim=w.carriage(Math.max(bridge.from-8,Math.min(bridge.to+4,m+head-24))-m);
-   camera.fov=.86;camera.position.set(p.x+Math.cos(p.yaw)*x,p.y+s.y,p.z-Math.sin(p.yaw)*x);camera.setTarget(new Vector3(aim.x,aim.y+(bridge.water?1:-1.5),aim.z));
+   const at=standAt(bridge,m+head),p=w.carriage(at-m),x=s.side<0?-s.out:lastTrack(at)+s.out,look_=aimAt(bridge,m+head),aim=w.carriage(look_.m-m);
+   camera.fov=.86;camera.position.set(p.x+Math.cos(p.yaw)*x,p.y+s.y,p.z-Math.sin(p.yaw)*x);camera.setTarget(new Vector3(aim.x,aim.y+look_.y,aim.z));
   }else if(view==='aerial'&&!telephoto&&(line.terminus==='start'?metersAtKm(km)<30:metersAtKm(km)>CSMT.m-30)){ // arriving at CSMT, seen from the street corner with the building in front
    const p=w.carriage(CSMT.m+ARRIVE.along-metersAtKm(km)),q=w.carriage(CSMT.m+ARRIVE.aim-metersAtKm(km));camera.fov=.86;camera.position.set(p.x+Math.cos(p.yaw)*ARRIVE.side,p.y+ARRIVE.high,p.z-Math.sin(p.yaw)*ARRIVE.side);camera.setTarget(new Vector3(q.x+Math.cos(q.yaw)*ARRIVE.aside,q.y+ARRIVE.up,q.z-Math.sin(q.yaw)*ARRIVE.aside));
   }else if(view==='aerial'&&!telephoto){camera.fov=.86; // clear of the masts, and higher still over platform roofs

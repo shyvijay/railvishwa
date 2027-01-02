@@ -1,7 +1,7 @@
 import {Color3,DynamicTexture,Mesh,MeshBuilder,VertexBuffer,VertexData,type BaseTexture,type Material,type Scene,type StandardMaterial,type TransformNode} from '@babylonjs/core';
 import {poseAtMeters,metersAtKm,kmAtMeters,totalGeometryM} from '../railway/geography';
-import {spans,tunnelAt,bridgeAt} from '../railway/structures';
-import {chosen,inGhats,inCity} from '../railway/active';
+import {spans,tunnelAt,bridgeAt,LANDMARKS} from '../railway/structures';
+import {chosen,region,inGhats,inCity} from '../railway/active';
 import {stationGap} from './stations';
 import {lastTrack} from './corridor';
 import {random} from './noise';
@@ -18,7 +18,7 @@ export const SIGNALS=1020;
 export const crossings:number[]=[];
 for(let k=2;k*2900<totalGeometryM;k++){const m=k*2900+Math.floor(random(k,7,11)()*900)+30,km=kmAtMeters(m);if(!inCity(km)&&!inGhats(km,1,1)&&!nearStation(m,900)&&clear(m,150))crossings.push(m);}
 export const crossingAt=(m:number,margin:number)=>crossings.find(c=>Math.abs(c-m)<margin);
-export const boards=spans.filter(s=>s.kind==='tunnel'||s.to-s.from>30).map(s=>({m:s.from-26,text:`${s.kind==='tunnel'?'बोगदा  TUNNEL':'पूल  BRIDGE'}|${Math.round(s.to-s.from)} m`}));
+export const boards=spans.filter(s=>s.kind==='tunnel'||s.to-s.from>30).map(s=>({m:s.from-26,text:`${s.known?LANDMARKS[s.known][1].toUpperCase():region==='tamil'?'BRIDGE':region?s.kind==='tunnel'?'सुरंग  TUNNEL':'पुल  BRIDGE':s.kind==='tunnel'?'बोगदा  TUNNEL':'पूल  BRIDGE'}|${Math.round(s.to-s.from)} m`}));
 const PYLONS=280;
 /** Everything standing between two points of the line. Pure, so tests can walk the whole route. */
 export function itemsBetween(from:number,to:number):Item[]{
@@ -98,7 +98,7 @@ export function createTrackside(scene:Scene,root:TransformNode,land:Land,mats:{s
  function lights(nose:number){for(const {c,m} of lens){const list=shown.filter(i=>i.kind==='signal'&&(i.turn===0?aspect(i.m,nose):'green')===c).map(spot);m.setEnabled(list.length>0);if(list.length)fill(m,list);}}
  const spot=(i:Item):Spot=>{const p=point(i.m,i.side),t=i.tint??[1,1,1];return {x:p.x-o.x,y:ground(i)-o.y,z:p.z-o.z,s:i.s??1,a:p.a+i.turn,r:t[0],g:t[1],b:t[2]};};
  function rebuild(meters:number,place:(m:TransformNode,x:number,z:number,y?:number)=>void){
-  o=poseAtMeters(meters);const from=meters-back,to=meters+ahead,far=(i:Item)=>Math.abs(i.m-meters);shown=itemsBetween(from,to).filter(i=>{const q=point(i.m,i.side);if(i.kind==='cow'||i.kind==='stack'||i.kind==='pylon'){const n=land.nearest(q.x,q.z);if(land.town(q.x,q.z,n)>.35||land.wet(n))return i.kind==='pylon'&&!land.wet(n);}return i.kind==='pylon'||far(i)<(i.kind==='stone'?500:1300);});
+  o=poseAtMeters(meters);const from=meters-back,to=meters+ahead,far=(i:Item)=>Math.abs(i.m-meters);shown=itemsBetween(from,to).filter(i=>{const q=point(i.m,i.side);if(i.kind==='cow'||i.kind==='stack'||i.kind==='pylon'){const n=land.nearest(q.x,q.z);if(land.town(q.x,q.z,n)>.35||land.wet(n,q.x,q.z))return i.kind==='pylon'&&!land.wet(n,q.x,q.z);}return i.kind==='pylon'||far(i)<(i.kind==='stone'?500:1300);});
   for(const [k,m] of sources){const list=shown.filter(i=>i.kind===k).map(spot);m.setEnabled(list.length>0);if(list.length)fill(m,list);}
   const pos:number[]=[],uv:number[]=[],idx:number[]=[];
   if(print){for(const i of shown){if(!i.text||far(i)>420)continue;const s=spot(i),c=Math.cos(s.a),n=Math.sin(s.a),quad=(x:number,y:number,w:number,h:number,z:number,cell:[number,number,number,number])=>{const q=pos.length/3;for(const [u,v] of [[0,0],[0,1],[1,1],[1,0]]){const g=s.s,px=(x+(u-.5)*w)*g,py=(y+(v-.5)*h)*g;pos.push(s.x+c*px+n*z,s.y+py,s.z-n*px+c*z);uv.push((cell[0]+u*cell[2])/S,1-(cell[1]+(1-v)*cell[3])/(S/2));}idx.push(q,q+2,q+1,q,q+3,q+2);};
